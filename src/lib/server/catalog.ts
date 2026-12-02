@@ -24,6 +24,8 @@ const publishedRoutineFilter = and(
   eq(routines.sourceStatus, 'available'),
 );
 
+const publishedRoutineDetailFilter = eq(routines.status, 'published');
+
 export class CatalogUnavailableError extends Error {
   constructor() {
     super('Catalog unavailable');
@@ -71,7 +73,7 @@ export function getCatalogService(databaseUrl: string): CatalogService {
           .select(publishedRoutineFields)
           .from(routines)
           .innerJoin(channels, eq(routines.channelId, channels.id))
-          .where(and(publishedRoutineFilter, eq(routines.id, id)))
+          .where(and(publishedRoutineDetailFilter, eq(routines.id, id)))
           .limit(1);
         return rows[0] ?? null;
       });
