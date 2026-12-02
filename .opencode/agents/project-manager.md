@@ -4,7 +4,7 @@ mode: primary
 model: opencode-go/deepseek-v4.1-flash
 steps: 120
 permissions:
-  - {"action":"*","resource":"*","effect":"deny"}
+  - {"action":"*","resource":"*","effect":"ask"}
   - {"action":"read","resource":"*","effect":"allow"}
   - {"action":"glob","resource":"*","effect":"allow"}
   - {"action":"grep","resource":"*","effect":"allow"}
