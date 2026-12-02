@@ -29,6 +29,52 @@ const publishedRoutine = {
   durationSeconds: PUBLISHED_ROUTINE_DURATION_SECONDS,
 };
 
+const unavailableRoutineId = '55555555-5555-4555-8555-555555555555';
+const unavailableChannelId = '66666666-6666-4666-8666-666666666666';
+const unavailableChannelYoutubeId = 'UC-synthetic-unavailable-channel';
+const unavailableYoutubeId = 'synthetic-unavailable-video';
+
+const unavailableRoutine = {
+  id: unavailableRoutineId,
+  title: 'Archived Source Mobility Reset',
+  channel: 'Free Flow Archive',
+  durationSeconds: 611,
+};
+
+async function insertPublishedUnavailableRoutine(): Promise<void> {
+  const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+  try {
+    await pool.query(
+      'INSERT INTO channels (id, youtube_channel_id, display_name) VALUES ($1, $2, $3)',
+      [unavailableChannelId, unavailableChannelYoutubeId, unavailableRoutine.channel],
+    );
+    await pool.query(
+      'INSERT INTO routines (id, youtube_video_id, channel_id, title, duration_seconds, status, source_status) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [
+        unavailableRoutineId,
+        unavailableYoutubeId,
+        unavailableChannelId,
+        unavailableRoutine.title,
+        unavailableRoutine.durationSeconds,
+        'published',
+        'unavailable',
+      ],
+    );
+  } finally {
+    await pool.end();
+  }
+}
+
+async function removePublishedUnavailableRoutine(): Promise<void> {
+  const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+  try {
+    await pool.query('DELETE FROM routines WHERE id = $1', [unavailableRoutineId]);
+    await pool.query('DELETE FROM channels WHERE id = $1', [unavailableChannelId]);
+  } finally {
+    await pool.end();
+  }
+}
+
 async function updatePublishedTitle(title: string): Promise<void> {
   const pool = new Pool({ connectionString: TEST_DATABASE_URL });
   try {
@@ -65,6 +111,21 @@ describe('catalog service with real PostgreSQL', () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const routine = await service.getPublishedRoutine(DRAFT_ROUTINE_ID);
     expect(routine).toBeNull();
+  });
+
+  it('keeps a published routine with an unavailable source at its stable UUID', async () => {
+    await insertPublishedUnavailableRoutine();
+    try {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const routines = await service.listPublishedRoutines();
+      expect(routines).toEqual([publishedRoutine]);
+      const routine = await service.getPublishedRoutine(unavailableRoutineId);
+      expect(routine).toEqual(unavailableRoutine);
+      const data = await loadRoutinePage(service, unavailableRoutineId);
+      expect(data).toEqual({ routine: unavailableRoutine });
+    } finally {
+      await removePublishedUnavailableRoutine();
+    }
   });
 
   it('reads the detail from the current database record', async () => {
