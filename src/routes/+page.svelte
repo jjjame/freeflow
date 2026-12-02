@@ -5,6 +5,10 @@
   let { data }: { data: PageData } = $props();
 </script>
 
+<svelte:head>
+  <title>Routine catalog | Freeflow</title>
+</svelte:head>
+
 <h1>Routine catalog</h1>
 <ul>
   {#each data.routines as routine (routine.id)}

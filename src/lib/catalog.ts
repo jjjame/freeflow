@@ -19,11 +19,14 @@ export interface CatalogService {
 }
 
 export function isPubliclyVisible(routine: RoutineVisibility): boolean {
-  void routine;
-  throw new Error('not implemented');
+  return routine.status === 'published' && routine.sourceStatus === 'available';
 }
 
 export function formatDuration(seconds: number): string {
-  void seconds;
-  throw new Error('not implemented');
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainingSeconds = seconds % 60;
+  const paddedMinutes = String(minutes).padStart(2, '0');
+  const paddedSeconds = String(remainingSeconds).padStart(2, '0');
+  return hours > 0 ? `${hours}:${paddedMinutes}:${paddedSeconds}` : `${minutes}:${paddedSeconds}`;
 }

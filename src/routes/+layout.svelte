@@ -5,10 +5,6 @@
   let { children }: { children: Snippet } = $props();
 </script>
 
-<svelte:head>
-  <title>Freeflow</title>
-</svelte:head>
-
 <header>
   <nav aria-label="Primary">
     <a href="/">Freeflow</a>

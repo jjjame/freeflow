@@ -1,3 +1,4 @@
+import { error } from '@sveltejs/kit';
 import type { CatalogRoutine, CatalogService } from '../catalog';
 
 export interface CatalogPageData {
@@ -9,15 +10,26 @@ export interface RoutinePageData {
 }
 
 export async function loadCatalogPage(service: CatalogService): Promise<CatalogPageData> {
-  void service;
-  throw new Error('not implemented');
+  try {
+    const routines = await service.listPublishedRoutines();
+    return { routines };
+  } catch {
+    throw error(503, 'Catalog unavailable');
+  }
 }
 
 export async function loadRoutinePage(
   service: CatalogService,
   id: string,
 ): Promise<RoutinePageData> {
-  void service;
-  void id;
-  throw new Error('not implemented');
+  let routine: CatalogRoutine | null;
+  try {
+    routine = await service.getPublishedRoutine(id);
+  } catch {
+    throw error(503, 'Catalog unavailable');
+  }
+  if (!routine) {
+    throw error(404, 'Not found');
+  }
+  return { routine };
 }
