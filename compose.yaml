@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: freeflow
+      POSTGRES_PASSWORD: freeflow
+      POSTGRES_USER: freeflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - freeflow-postgres:/var/lib/postgresql
+      - ./docker/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freeflow -d freeflow"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  freeflow-postgres:

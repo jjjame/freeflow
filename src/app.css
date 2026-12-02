@@ -1,0 +1,43 @@
+:root {
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+header,
+main,
+footer {
+  margin: 0 auto;
+  max-width: 72rem;
+  padding: 1rem;
+}
+
+nav a,
+main a {
+  display: inline-block;
+  min-height: 44px;
+  min-width: 44px;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+ul {
+  display: grid;
+  gap: 1rem;
+  padding-left: 1.25rem;
+}
+
+li {
+  overflow-wrap: anywhere;
+}
+
+li span {
+  margin-left: 0.5rem;
+}
