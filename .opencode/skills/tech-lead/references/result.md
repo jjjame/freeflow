@@ -1,0 +1,77 @@
+# Tech lead result
+
+Write this object to `.git/tech-lead/result.json` and return exactly the same
+JSON as the final message, with no prose or fence. The PM reads the file and
+maps the status mechanically.
+
+```json
+{
+  "status": "done",
+  "ticket": 12,
+  "nn": "02",
+  "attempt": 1,
+  "summary": "Delivered in two review rounds.",
+  "reason": null,
+  "question": null,
+  "blocker": null,
+  "evidence": {
+    "pr": 34,
+    "prUrl": "https://github.com/owner/repo/pull/34",
+    "featureBranch": "feature/expense-claims",
+    "base": "main",
+    "ticketBranch": "ticket/02-12",
+    "mergeCommit": "<merge-sha>",
+    "head": "<reviewed-head-sha>",
+    "checks": [
+      { "name": "ci", "status": "pass", "url": "https://ci/run/1" }
+    ],
+    "testTreeUnchanged": true,
+    "criteria": [
+      { "id": "AC1", "status": "pass", "evidence": "Observed through the normal entry point." }
+    ],
+    "reviews": {
+      "general": { "verdict": "pass", "findings": 0 },
+      "security": { "verdict": "pass", "findings": 0 }
+    },
+    "qa": { "verdict": "pass", "gateExit": 0 },
+    "secrets": { "status": "pass", "findings": 0 },
+    "verification": {
+      "ok": true,
+      "commands": [{ "command": "scripts/verify-full", "exit": 0 }]
+    },
+    "handoffPath": null
+  }
+}
+```
+
+## Status meaning
+
+| Status | Use when |
+|---|---|
+| `done` | Every done invariant below holds and the PM can verify the merged PR and CI. |
+| `retryable` | Another normal attempt can fix it, or a tool or evidence source was temporarily unavailable. |
+| `human-required` | An agent cannot finish. Use `blocker.kind: direct` for credentials, access, an irreversible action, scope or judgement call. Use `blocker.kind: escalated` only after round 3 and the senior-dev recheck both failed, with a handoff path. |
+| `needs-info` | A question only a human can answer. Put it in `question`. |
+
+For `human-required`, set:
+
+```json
+{ "blocker": { "kind": "direct", "reason": "short reason" } }
+```
+
+## Done invariants
+
+- The initial red phase failed for the right reason.
+- `scripts/verify-full` passes on the current tree.
+- The test tree and test config match the red head and locked paths.
+- QA passed every criterion on the current tree.
+- The secrets scan passed on the current tree.
+- The latest general and security reviews both passed with no open route.
+- The working tree is clean and every change is committed.
+- The PR is merged into the feature branch and its merge commit contains the
+  reviewed ticket head.
+- Every required CI check passed on that merge commit.
+- No blocker or high finding remains.
+
+If an invariant fails, return a non-done status naming the missing evidence.
+Never claim `done` from prose or from a report alone.
