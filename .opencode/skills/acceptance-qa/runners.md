@@ -87,13 +87,6 @@ the supplied test account. Sign in through the normal form. From the landing
 screen, use visible navigation, links, buttons and keyboard focus. A missing
 link is a failed criterion; do not type the detail URL to continue.
 
-## Browser via browser-cli
-
-Use this when the project chooses `@browsemake/browser-cli` instead of Chrome
-DevTools MCP. The pin, commands and read-only rules are in
-[browser-cli.md](browser-cli.md). Do not use both browser runners in one
-session. The report contract is the same.
-
 ## Public API and CLI
 
 Use the public HTTP interface or the installed public CLI. Do not call an
