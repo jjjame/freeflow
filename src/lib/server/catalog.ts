@@ -35,6 +35,7 @@ function databaseFor(databaseUrl: string) {
   let pool = pools.get(databaseUrl);
   if (!pool) {
     pool = new Pool({ connectionString: databaseUrl, allowExitOnIdle: true });
+    pool.on('error', () => {});
     pools.set(databaseUrl, pool);
   }
   return drizzle(pool);
