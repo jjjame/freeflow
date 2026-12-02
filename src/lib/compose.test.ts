@@ -12,7 +12,7 @@ function dbPublishedPorts(): string[] {
   );
   const ports: string[] = [];
   for (let index = portsIndex + 1; index < lines.length; index += 1) {
-    const entry = lines[index].trimEnd().match(/^      - "?([^"]+)"?$/);
+    const entry = lines[index].trimEnd().match(/^ {6}- "?([^"]+)"?$/);
     if (!entry) {
       break;
     }
