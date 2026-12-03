@@ -4,13 +4,12 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24"
+    "node": ">=24 <25"
   },
   "scripts": {
     "dev": "vite dev --port 5173",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.migrate.config.ts && cp -R drizzle build/drizzle",
     "start": "node build",
-    "prepare": "svelte-kit sync",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "format": "prettier --write .",
@@ -20,8 +19,10 @@
     "test:integration": "vitest run --project integration",
     "test:e2e": "npm run build && playwright test",
     "test": "npm run test:unit && npm run test:integration && npm run test:e2e",
-    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test:unit && npm run test:integration && npm run build",
-    "db:migrate": "tsx src/lib/server/db/migrate-cli.ts",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run test:unit && npm run test:integration && npm run build",
+    "db:migrate": "node build/migrate.js",
+    "db:revision": "node build/revision.js",
+    "db:check": "node scripts/check-drizzle-metadata.mjs",
     "db:seed": "tsx src/lib/server/db/seed-cli.ts"
   },
   "dependencies": {
@@ -36,7 +37,7 @@
     "@eslint/js": "9.17.0",
     "@playwright/test": "1.49.1",
     "@sveltejs/vite-plugin-svelte": "5.0.3",
-    "@types/node": "22.10.2",
+    "@types/node": "24.0.0",
     "@types/pg": "8.11.10",
     "drizzle-kit": "0.30.1",
     "eslint": "9.17.0",

@@ -1,4 +1,6 @@
 import { databaseUrlFromEnv } from './config';
-import { runMigrations } from './migrate';
+import { expectedRevisionFromModule, resolveMigrationsFolder, runMigrations } from './migrate';
 
-await runMigrations(databaseUrlFromEnv());
+const migrationsFolder = resolveMigrationsFolder(import.meta.url);
+expectedRevisionFromModule(import.meta.url);
+await runMigrations(databaseUrlFromEnv(), migrationsFolder);

@@ -59,8 +59,19 @@ Integration and browser tests use `TEST_DATABASE_URL`, which defaults to
 `postgres://freeflow:freeflow@127.0.0.1:5432/freeflow_test`. The test setup
 migrates and seeds that database before running.
 
+## Deployment
+
+Railway runs the app on Node.js 24. The repository pins that version in
+`.nvmrc` and `.node-version`; if the Railway builder ignores those files, set
+`NIXPACKS_NODE_VERSION=24`. A Node upgrade updates both pin files, `engines`,
+`@types/node` and the lockfile together.
+
 ## Continuous integration
 
-GitHub Actions runs the `verify` and `e2e` jobs on every push and pull request
-with Node.js 24 and PostgreSQL 18. `verify` runs `npm run verify`; `e2e` installs
-Chromium, Firefox and WebKit and runs `npm run test:e2e`.
+GitHub Actions runs the `verify`, `e2e` and `production-smoke` jobs on every push
+and pull request with the Node.js version from `.nvmrc` and PostgreSQL 18.
+`verify` runs `npm run verify`; `e2e` installs Chromium, Firefox and WebKit and
+runs `npm run test:e2e`; `production-smoke` builds with full dependencies,
+installs production dependencies only, migrates from an unrelated working
+directory, starts the server, checks liveness and asserts the applied migration
+revision equals the build's expected revision.
