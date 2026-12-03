@@ -15,9 +15,22 @@ type Lockfile = {
   packages?: Record<string, { version?: string; devDependencies?: Record<string, string> }>;
 };
 
+type SnapshotIndex = {
+  name?: string;
+  columns?: Array<string | { expression?: string }>;
+  isUnique?: boolean;
+};
+
+type SnapshotCheckConstraint = {
+  name?: string;
+  value?: string;
+};
+
 type SnapshotTable = {
   name?: string;
   columns?: Record<string, unknown>;
+  indexes?: Record<string, SnapshotIndex>;
+  checkConstraints?: Record<string, SnapshotCheckConstraint>;
 };
 
 type SnapshotEnum = {
@@ -148,6 +161,12 @@ function snapshotEntry<T extends { name?: string }>(
   )?.[1];
 }
 
+function snapshotIndexColumns(index: SnapshotIndex | undefined): string[] {
+  return (index?.columns ?? []).map((column) =>
+    typeof column === 'string' ? column : (column.expression ?? ''),
+  );
+}
+
 describe('Node runtime pin', () => {
   it('pins Node 24 in both version files', () => {
     expect(readRequiredFile('../../.nvmrc').trim()).toBe('24');
@@ -194,6 +213,11 @@ describe('Drizzle migration metadata', () => {
     const routines = snapshotEntry(snapshot.tables, 'routines');
     const routineStatus = snapshotEntry(snapshot.enums, 'routine_status');
     const sourceStatus = snapshotEntry(snapshot.enums, 'source_status');
+    const durationConstraint = snapshotEntry(
+      routines?.checkConstraints,
+      'routines_duration_positive',
+    );
+    const discoveryIndex = snapshotEntry(routines?.indexes, 'routines_public_discovery_idx');
 
     expect(snapshot.version).toBe('7');
     expect(snapshot.dialect).toBe('postgresql');
@@ -221,6 +245,10 @@ describe('Drizzle migration metadata', () => {
     );
     expect(routineStatus?.values).toEqual(['draft', 'published', 'unpublished']);
     expect(sourceStatus?.values).toEqual(['available', 'unavailable']);
+    expect(durationConstraint?.value).toContain('duration_seconds > 0');
+    expect(discoveryIndex).toBeDefined();
+    expect(snapshotIndexColumns(discoveryIndex)).toEqual(['status', 'source_status']);
+    expect(discoveryIndex?.isUnique).toBe(false);
   });
 
   it('keeps the applied 0000_initial SQL migration and journal entry unchanged', () => {
@@ -237,7 +265,9 @@ describe('Drizzle migration metadata', () => {
     });
     expect(sql).toContain('CREATE TABLE channels');
     expect(sql).toContain('CREATE TABLE routines');
-    expect(sql).toContain("CREATE TYPE routine_status AS ENUM ('draft', 'published', 'unpublished')");
+    expect(sql).toContain(
+      "CREATE TYPE routine_status AS ENUM ('draft', 'published', 'unpublished')",
+    );
     expect(sql).toContain("CREATE TYPE source_status AS ENUM ('available', 'unavailable')");
     expect(sql).toContain('CONSTRAINT routines_duration_positive CHECK (duration_seconds > 0)');
   });
