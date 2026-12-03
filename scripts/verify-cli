@@ -9,6 +9,8 @@ fail() {
 
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 branch=$(git rev-parse --abbrev-ref HEAD)
+local_head=$(git rev-parse HEAD)
+[ -z "$(git status --porcelain)" ] || fail "working tree is not clean"
 database_url=${DATABASE_URL:-postgres://freeflow:freeflow@127.0.0.1:5432/freeflow}
 artifact=$(mktemp -d "${TMPDIR:-/tmp}/freeflow-artifact.XXXXXX")
 unrelated=$(mktemp -d "${TMPDIR:-/tmp}/freeflow-cwd.XXXXXX")
@@ -97,6 +99,7 @@ pr=$(gh pr list --head "$branch" --state open --limit 1 --json number,headRefOid
 head=$(printf '%s' "$pr" | jq -r .headRefOid)
 base=$(printf '%s' "$pr" | jq -r .baseRefName)
 url=$(printf '%s' "$pr" | jq -r .url)
+[ "$head" = "$local_head" ] || fail "pull request head $head does not match local HEAD $local_head"
 for check in verify e2e production-smoke; do
   printf '%s' "$pr" | jq -e --arg check "$check" 'any(.statusCheckRollup[]?; .name == $check and .conclusion == "SUCCESS")' >/dev/null ||
     fail "pull request check $check is not successful on $head"
