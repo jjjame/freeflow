@@ -15,21 +15,35 @@ export function resolveMigrationsFolder(moduleUrl: string | URL): string {
   return folder;
 }
 
-export function expectedRevisionFromModule(moduleUrl: string | URL): number {
-  const journalPath = join(resolveMigrationsFolder(moduleUrl), 'meta', '_journal.json');
-  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries?: unknown };
-  if (!Array.isArray(journal.entries) || journal.entries.length === 0) {
-    throw new Error(`Migrations journal is empty: ${journalPath}`);
+export function expectedRevisionFromJournal(journal: unknown): number {
+  if (
+    typeof journal !== 'object' ||
+    journal === null ||
+    !Array.isArray((journal as { entries?: unknown }).entries) ||
+    (journal as { entries: unknown[] }).entries.length === 0
+  ) {
+    throw new Error('Migrations journal is empty');
   }
-  const revisions = journal.entries.map((entry) => {
+  const revisions = (journal as { entries: unknown[] }).entries.map((entry) => {
     const when =
       typeof entry === 'object' && entry !== null ? (entry as { when?: unknown }).when : undefined;
     if (typeof when !== 'number' || !Number.isFinite(when)) {
-      throw new Error(`Migrations journal entry is invalid: ${journalPath}`);
+      throw new Error('Migrations journal entry is invalid');
     }
     return when;
   });
   return Math.max(...revisions);
+}
+
+export function expectedRevisionFromModule(moduleUrl: string | URL): number {
+  const journalPath = join(resolveMigrationsFolder(moduleUrl), 'meta', '_journal.json');
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as unknown;
+  try {
+    return expectedRevisionFromJournal(journal);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}: ${journalPath}`);
+  }
 }
 
 export async function runMigrations(

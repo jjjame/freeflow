@@ -1,15 +1,14 @@
 import type { DatabaseSslMode } from '../config';
 import { createLogger } from '../logger';
-import { queryBounded } from './pool';
-
-const logger = createLogger({ role: 'jobs', identifier: 'migration-revision' });
+import { queryBounded, type PoolRole } from './pool';
 
 export async function readAppliedRevision(
   databaseUrl: string,
   databaseSsl: DatabaseSslMode = 'disable',
+  role: PoolRole = 'jobs',
 ): Promise<number> {
   const result = await queryBounded<{ applied: string | null }>(
-    { role: 'jobs', databaseUrl, databaseSsl },
+    { role, databaseUrl, databaseSsl },
     'SELECT max(created_at) AS applied FROM drizzle.__drizzle_migrations',
   );
   const applied = result.rows[0]?.applied;
@@ -23,16 +22,20 @@ export async function checkMigrationReadiness(
   databaseUrl: string,
   expectedRevision: number,
   databaseSsl: DatabaseSslMode = 'disable',
+  role: PoolRole = 'jobs',
 ): Promise<{ ready: boolean; expectedRevision: number; appliedRevision: number | null }> {
   try {
-    const appliedRevision = await readAppliedRevision(databaseUrl, databaseSsl);
+    const appliedRevision = await readAppliedRevision(databaseUrl, databaseSsl, role);
     return {
       ready: appliedRevision >= expectedRevision,
       expectedRevision,
       appliedRevision,
     };
   } catch (error) {
-    logger.error('migration.readiness.failed', error);
+    createLogger({ role, identifier: 'migration-revision' }).error(
+      'migration.readiness.failed',
+      error,
+    );
     return { ready: false, expectedRevision, appliedRevision: null };
   }
 }
