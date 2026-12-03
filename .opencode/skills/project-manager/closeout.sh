@@ -178,7 +178,7 @@ candidate_merge=$(jq -r '.[0].mergeCommit.oid? // .[0].mergeCommit // empty' <<<
 [[ $candidate_merge == "$merge_sha" ]] || failed "PR #$pr merge commit is $candidate_merge, not $merge_sha"
 
 pr_json=$(gh pr view "$pr" --repo "$repo" \
-  --json number,state,baseRefName,mergeCommit,url,closingIssuesReferences)
+  --json number,state,baseRefName,mergeCommit,url,closingIssuesReferences,body)
 [[ $(jq -r '.state' <<<"$pr_json") == MERGED ]] || failed "PR #$pr is not merged"
 [[ $(jq -r '.baseRefName' <<<"$pr_json") == "$feature" ]] || failed "PR #$pr does not target $feature"
 pr_merge=$(jq -r '.mergeCommit.oid? // .mergeCommit // empty' <<<"$pr_json")
@@ -187,6 +187,7 @@ if ! jq -e --argjson ticket "$ticket" --arg repo "$repo" '
   any(.closingIssuesReferences[]?;
       .number == $ticket
       and ((.repository.nameWithOwner? // $repo) == $repo))
+  or ((.body // "") | test("(?i)(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+#" + ($ticket | tostring) + "\\b"))
 ' <<<"$pr_json" >/dev/null; then
   failed "PR #$pr does not close ticket #$ticket in $repo"
 fi
