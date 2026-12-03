@@ -40,6 +40,7 @@ permissions:
   - {"action":"shell","resource":"scripts/secrets","effect":"allow"}
   - {"action":"shell","resource":"gitleaks detect *","effect":"allow"}
   - {"action":"shell","resource":"git status *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager diff *","effect":"allow"}
   - {"action":"shell","resource":"git diff *","effect":"allow"}
   - {"action":"shell","resource":"git log *","effect":"allow"}
   - {"action":"shell","resource":"git show *","effect":"allow"}
@@ -77,7 +78,8 @@ source of truth for runtime, rounds, merge and result.
 
 Write only under `.git/tech-lead/`. The project owns the verification and
 runtime wrappers named in the PM dispatch. Never create, replace or edit one.
-Never run installs, package managers or build commands directly.
+Never run installs, package managers or build commands directly, except the
+one-time OCR provisioning command the skill allows for the general review lane.
 
 Never reset, revert or discard user work. A dirty tree or an ambiguous ticket,
 branch or attempt stops the run without changing branches; report

@@ -170,11 +170,13 @@ Run `scripts/verify-full` and the lock check again, then follow
 reviewers, general and security, and acceptance QA. The secrets scan is a gate,
 not a subagent. Never open an extra reviewer lane.
 
-Before the first review round, provision the OCR delegate CLI. Run
+Before the first review round, provision the OCR delegate CLI for the general
+review lane only. The security review uses `vibe-security`; acceptance QA uses
+its runner, and Chrome DevTools MCP for web tickets. Neither uses OCR. Run
 `ocr --version`; if it fails with `command not found`, run
 `npm install -g @alibaba-group/open-code-review@latest` once and re-check. If it
 still fails, return `human-required` with `blocker.kind: direct` and quote the
-output; never dispatch a reviewer without OCR.
+output; never dispatch the general reviewer without OCR.
 
 ## 5. Route findings and escalate
 

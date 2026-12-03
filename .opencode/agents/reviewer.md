@@ -13,6 +13,7 @@ permissions:
   - {"action":"skill","resource":"*","effect":"allow"}
   - {"action":"shell","resource":"*","effect":"deny"}
   - {"action":"shell","resource":"git diff *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager diff *","effect":"allow"}
   - {"action":"shell","resource":"git log *","effect":"allow"}
   - {"action":"shell","resource":"git show *","effect":"allow"}
   - {"action":"shell","resource":"git status *","effect":"allow"}
@@ -36,11 +37,16 @@ you must not work around that with shell commands. Use `glob`, `grep` and
 delegate commands. Pipes between allowed commands work; do not use `;`, `&&`,
 redirects or environment prefixes.
 
-Open Code Review runs only in delegate mode, which is read-only and needs no
-model, key or network. Use the provisioned latest `ocr` command; never run
-npm/npx yourself, install or update the CLI, or write an `--output` file. If
-`ocr --version` fails, report the missing prerequisite and stop; do not review
-without OCR file selection.
+Use Open Code Review only when the brief names `open-code-review-delegate`. It
+runs only in delegate mode, which is read-only and needs no model, key or
+network. Use the provisioned latest `ocr` command; never run npm/npx yourself,
+install or update the CLI, or write an `--output` file. If `ocr --version` fails
+there, report the missing prerequisite and stop; do not run that lane without
+OCR file selection.
+
+Every other review lane uses its own skill and tools, never OCR. The security
+review loads `vibe-security` and inspects the change with `read`, `grep`, `glob`
+and the allowed Git commands.
 
 Load the review skill named in your brief and follow it, except that its output
 format is replaced by the findings contract. Review the named change against

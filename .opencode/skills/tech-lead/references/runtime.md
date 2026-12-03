@@ -13,7 +13,7 @@ file; do not restate it elsewhere.
 | Git | 2.41 or later | branch creation, diff ranges, merge-base |
 | gh | authenticated, repo write | push, one PR, merge, merge-commit checks |
 | jq | installed | PM closeout evidence |
-| `ocr` | latest `@alibaba-group/open-code-review` (verified 1.14.8) | Open Code Review delegate file selection and rules |
+| `ocr` | latest `@alibaba-group/open-code-review` (verified 1.14.8) | General review file selection and rules only; security review and QA do not use it |
 | `opencode-go` | provider access | models below |
 
 Models: `opencode-go/deepseek-v4.1-flash` (tech lead, red, green, reviewers,
