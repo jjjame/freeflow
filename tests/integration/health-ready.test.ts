@@ -14,6 +14,14 @@ type Journal = {
   entries?: Array<{ when?: unknown }>;
 };
 
+type LogRecord = {
+  event?: unknown;
+  error?: {
+    name?: unknown;
+    message?: unknown;
+  };
+};
+
 const handleReady = GET as unknown as HealthReadyHandler;
 
 function callReady(databaseUrl: string): Promise<Response> {
@@ -41,6 +49,19 @@ function captureConsoleOutput(): () => string {
       .flatMap((spy) => spy.mock.calls)
       .map((args) => args.map(String).join(' '))
       .join('\n');
+}
+
+function parseLogRecords(output: string): LogRecord[] {
+  return output
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as LogRecord];
+      } catch {
+        return [];
+      }
+    });
 }
 
 afterEach(() => {
@@ -79,9 +100,18 @@ describe('health readiness route', () => {
     expect(body).not.toContain(unreachableDatabaseUrl);
     expect(body).not.toContain('ECONNREFUSED');
     expect(body).not.toContain('127.0.0.1');
+
+    const failureRecord = parseLogRecords(logs).find(
+      (record) => record.event === 'migration.readiness.failed',
+    );
+    expect(failureRecord).toBeDefined();
+    expect(failureRecord?.error?.name).toEqual(expect.any(String));
+    expect(failureRecord?.error?.name).not.toBe('');
+    expect(failureRecord?.error?.message).toEqual(expect.any(String));
+    expect(failureRecord?.error?.message).not.toBe('');
+    expect(failureRecord?.error?.message).toMatch(/ECONNREFUSED|connect|timeout/i);
     expect(logs).not.toContain(unreachableDatabaseUrl);
-    expect(logs).not.toContain('ECONNREFUSED');
-    expect(logs).not.toContain('127.0.0.1');
+    expect(logs).not.toContain('postgres://');
   });
 
   it('uses the committed journal revision as its expected build revision', async () => {

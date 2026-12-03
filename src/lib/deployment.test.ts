@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { loadConfig } from './server/config';
 
 const deploymentDocument = '../../docs/freeflow-v1/deployment.md';
 
@@ -119,6 +120,29 @@ describe('deployment documentation', () => {
     expect(notes).toMatch(/security[\s\S]{0,40}(?:review|update)|update[\s\S]{0,40}review/i);
     expect(notes).toMatch(/record/i);
     expect(notes).toMatch(/before\s+(?:deploy|deployment|accepting)/i);
+  });
+
+  it('documents the required staging web variables and XFF_DEPTH', () => {
+    const documentedStagingConfig: Record<string, string | undefined> = {
+      NODE_ENV: 'production',
+      DATABASE_URL: 'postgres://freeflow:staging-password@db.internal:5432/freeflow',
+      DATABASE_SSL: 'require',
+      ORIGIN: 'https://freeflow-staging.up.railway.app',
+      XFF_DEPTH: '1',
+    };
+
+    expect(() => loadConfig('web', documentedStagingConfig)).not.toThrow();
+    expect(loadConfig('web', documentedStagingConfig).xffDepth).toBe(1);
+    expect(() => loadConfig('web', { ...documentedStagingConfig, XFF_DEPTH: undefined })).toThrow(
+      /XFF_DEPTH/,
+    );
+
+    const notes = readRequiredFile(deploymentDocument);
+
+    for (const variable of ['XFF_DEPTH', 'PROTOCOL_HEADER', 'HOST_HEADER', 'ADDRESS_HEADER']) {
+      expect(notes).toContain(variable);
+    }
+    expect(notes).toContain('XFF_DEPTH=1');
   });
 
   it('documents the approved security headers', () => {
