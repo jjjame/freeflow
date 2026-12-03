@@ -17,6 +17,7 @@ permissions:
   - {"action":"shell","resource":"gh repo view *","effect":"allow"}
   - {"action":"shell","resource":"gh issue view *","effect":"allow"}
   - {"action":"shell","resource":"gh issue comment *","effect":"allow"}
+  - {"action":"shell","resource":"gh issue list *","effect":"allow"}
   - {"action":"shell","resource":"gh pr view *","effect":"allow"}
   - {"action":"shell","resource":"gh pr list *","effect":"allow"}
   - {"action":"shell","resource":"gh run list *","effect":"allow"}
