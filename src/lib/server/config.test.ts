@@ -100,6 +100,25 @@ describe('production configuration', () => {
   });
 
   it.each([
+    { name: 'sslmode', query: 'sslmode=no-verify' },
+    { name: 'sslmode disable', query: 'sslmode=disable' },
+    { name: 'ssl', query: 'ssl=true' },
+    { name: 'sslcert', query: 'sslcert=cert.pem' },
+    { name: 'sslkey', query: 'sslkey=key.pem' },
+    { name: 'sslrootcert', query: 'sslrootcert=root.pem' },
+    { name: 'uselibpqcompat', query: 'uselibpqcompat=true' },
+  ])('rejects a $name TLS override in production DATABASE_URL', ({ query }) => {
+    const databaseUrl = `postgres://freeflow:tls-secret-marker@db.internal:5432/freeflow?${query}`;
+    const error = captureError(() =>
+      loadConfig('web', { ...productionWeb, DATABASE_URL: databaseUrl }),
+    );
+
+    expect(error.message).toContain('DATABASE_URL');
+    expect(error.message).not.toContain('tls-secret-marker');
+    expect(error.message).not.toContain(databaseUrl);
+  });
+
+  it.each([
     { name: 'missing', origin: undefined },
     { name: 'blank', origin: '   ' },
     { name: 'relative', origin: '/routines' },
