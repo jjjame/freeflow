@@ -21,6 +21,27 @@ metadata:
 
 # Open Code Review — Delegation Mode
 
+## Step 0: Ensure the CLI
+
+Check the CLI before doing anything else:
+
+```bash
+ocr --version
+```
+
+If that fails because `ocr` is not installed, install the latest release once and
+check again:
+
+```bash
+npm install -g @alibaba-group/open-code-review@latest
+ocr --version
+```
+
+A read-only reviewer must not install or update tools. If `ocr` is missing there,
+stop and report that the CLI must be provisioned before the review is dispatched;
+do not substitute `ocr review`, ask for an API key, or continue without file
+selection.
+
 ## Workflow
 
 ### Step 1: Preview — Determine What to Review
@@ -202,7 +223,7 @@ condition aborts the command. When the command reports either limit:
 
 ### Troubleshooting CLI Version Compatibility
 
-If an OCR command fails with `command not found`, install the CLI with `npm install -g @alibaba-group/open-code-review` if your environment permits, then retry the same command. If installation is not permitted, explain the prerequisite and stop; do not substitute `ocr review` or ask for an API key.
+If an OCR command fails with `command not found`, follow Step 0: install the latest CLI if your environment permits, then retry the same command. If installation is not permitted, explain the prerequisite and stop; do not substitute `ocr review` or ask for an API key.
 
 The `--format` flag is available in `ocr` v1.9.0 and later. The Skill and the
 installed CLI can be updated independently. If a requested `preview` or `rule`
@@ -219,5 +240,5 @@ other JSON fields must require a JSON-capable CLI instead: verify with
 `ocr --version` and upgrade when necessary:
 
 ```bash
-npm install -g @alibaba-group/open-code-review
+npm install -g @alibaba-group/open-code-review@latest
 ```

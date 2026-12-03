@@ -22,6 +22,8 @@ permissions:
   - {"action":"subagent","resource":"senior-dev","effect":"allow"}
   - {"action":"subagent","resource":"acceptance-qa","effect":"allow"}
   - {"action":"shell","resource":"node --experimental-strip-types .opencode/skills/acceptance-qa/qa.ts *","effect":"allow"}
+  - {"action":"shell","resource":"ocr --version","effect":"allow"}
+  - {"action":"shell","resource":"npm install -g @alibaba-group/open-code-review@latest","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs search *","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs retrieve *","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/verify-red","effect":"allow"}

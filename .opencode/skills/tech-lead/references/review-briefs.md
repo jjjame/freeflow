@@ -44,9 +44,10 @@ Agent: `reviewer`. Skill: `open-code-review-delegate`.
 Load open-code-review-delegate and follow it, except that its report format is
 replaced by the findings contract and its fix step is skipped.
 
-Use the preinstalled, pinned OCR delegate CLI. Never run the npm launcher or
-update OCR during this workflow. OCR selects files and resolves rules only:
-no model, API key or network is needed on its side. From the repository root,
+Use the provisioned, latest OCR delegate CLI; run `ocr --version` first and stop
+if it is missing. Never run npm/npx or update OCR during this workflow. OCR
+selects files and resolves rules only: no model, API key or network is needed on
+its side. From the repository root,
 run these as separate commands, using the supplied feature commit:
 
 ocr delegate preview --format json --from <feature-sha> --to HEAD

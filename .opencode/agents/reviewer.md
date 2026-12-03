@@ -19,6 +19,7 @@ permissions:
   - {"action":"shell","resource":"git blame *","effect":"allow"}
   - {"action":"shell","resource":"git ls-files *","effect":"allow"}
   - {"action":"shell","resource":"git rev-parse *","effect":"allow"}
+  - {"action":"shell","resource":"ocr --version","effect":"allow"}
   - {"action":"shell","resource":"ocr delegate preview *","effect":"allow"}
   - {"action":"shell","resource":"ocr delegate rule *","effect":"allow"}
   - {"action":"shell","resource":"git * --output*","effect":"deny"}
@@ -36,8 +37,10 @@ delegate commands. Pipes between allowed commands work; do not use `;`, `&&`,
 redirects or environment prefixes.
 
 Open Code Review runs only in delegate mode, which is read-only and needs no
-model, key or network. Use the pinned native `ocr` binary; never invoke an
-npm/npx launcher, install or update the CLI, or write an `--output` file.
+model, key or network. Use the provisioned latest `ocr` command; never run
+npm/npx yourself, install or update the CLI, or write an `--output` file. If
+`ocr --version` fails, report the missing prerequisite and stop; do not review
+without OCR file selection.
 
 Load the review skill named in your brief and follow it, except that its output
 format is replaced by the findings contract. Review the named change against
