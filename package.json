@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite dev --port 5173",
-    "build": "vite build && vite build --config vite.migrate.config.ts && cp -R drizzle build/drizzle",
+    "build": "vite build && npm run build:migrate",
+    "build:migrate": "vite build --config vite.migrate.config.ts && node scripts/copy-migrations.mjs",
+    "prepare": "node scripts/prepare-migrations.mjs",
     "start": "node build",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
