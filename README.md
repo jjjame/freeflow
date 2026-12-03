@@ -57,9 +57,10 @@ forwarded host or protocol disagrees.
 | Pool connect timeout | `5000 ms` | `5000 ms` | `5000 ms` | Required (fixed) | Server-only | `5000 ms` |
 | Pool idle timeout | `30000 ms` | `30000 ms` | `30000 ms` | Required (fixed) | Server-only | `30000 ms` |
 
-The seed command refuses to run unless `NODE_ENV` is `development`, `test` or
-unset, so it cannot touch a staging or production database. `.env.example`
-lists the complete local setting set.
+The seed command refuses to run unless `NODE_ENV` is exactly `development` or
+`test`, so it cannot touch a staging or production database. The Make targets
+and operator wrappers set `NODE_ENV=development` explicitly for local seeding;
+tests use `test`. `.env.example` lists the complete local setting set.
 
 `DATABASE_SSL=disable` is permitted in staging or production only when the
 database connection stays on a documented private network with isolation, such

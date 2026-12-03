@@ -5,7 +5,7 @@ setup:
 	docker compose up -d --wait db
 	npm run build
 	npm run db:migrate
-	npm run db:seed
+	NODE_ENV=development npm run db:seed
 	npx playwright install chromium firefox webkit
 
 dev:
@@ -54,7 +54,7 @@ db-migrate: build
 	npm run db:migrate
 
 db-seed:
-	npm run db:seed
+	NODE_ENV=development npm run db:seed
 
 help:
 	@echo "setup              Install dependencies, start PostgreSQL, migrate, seed and install browsers"

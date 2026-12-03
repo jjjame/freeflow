@@ -53,7 +53,7 @@ const draftRoutine = {
 
 export function assertSeedAllowed(): void {
   const nodeEnv = process.env.NODE_ENV;
-  if (nodeEnv !== undefined && nodeEnv !== 'development' && nodeEnv !== 'test') {
+  if (nodeEnv !== 'development' && nodeEnv !== 'test') {
     throw new Error('Refusing to seed: NODE_ENV must be development or test');
   }
 }
