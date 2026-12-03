@@ -31,9 +31,10 @@ function readRequiredJson<T>(relativePath: string): T {
 
 describe('deployment documentation', () => {
   it('exists', () => {
-    expect(existsSync(repositoryPath(deploymentDocument)), `${deploymentDocument} should exist`).toBe(
-      true,
-    );
+    expect(
+      existsSync(repositoryPath(deploymentDocument)),
+      `${deploymentDocument} should exist`,
+    ).toBe(true);
   });
 
   it('documents the staging and production source branches', () => {
