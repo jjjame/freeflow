@@ -46,10 +46,24 @@ healthy deployment. Railway does not shift traffic to the new release, and the
 failure is visible to operators through the Railway deployment log and the
 failed health check.
 
-Staging sets `NODE_ENV=production`, `ORIGIN` to the public staging origin and
-`DATABASE_URL`/`DATABASE_SSL` for the staging PostgreSQL service. Secrets are
-stored in Railway platform variables and are never echoed into documentation,
-logs or build output.
+Staging sets the following web variables. `DATABASE_URL` holds the staging
+connection string and is never echoed into documentation or logs.
+
+| Variable | Staging value |
+|---|---|
+| `NODE_ENV` | `production` |
+| `DATABASE_URL` | Staging PostgreSQL connection URL (secret) |
+| `DATABASE_SSL` | `require` when the connection leaves Railway private networking, otherwise `disable` |
+| `ORIGIN` | `https://freeflow-staging.up.railway.app` |
+| `XFF_DEPTH` | `1` |
+| `PROTOCOL_HEADER` | `x-forwarded-proto` |
+| `HOST_HEADER` | `x-forwarded-host` |
+| `ADDRESS_HEADER` | `x-forwarded-for` |
+
+`XFF_DEPTH=1` selects the rightmost trusted forwarded address. A missing
+`XFF_DEPTH` stops startup before the process listens. Secrets are stored in
+Railway platform variables and are never echoed into documentation, logs or
+build output.
 
 ## Deploy staging
 

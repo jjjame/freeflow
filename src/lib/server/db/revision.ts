@@ -33,8 +33,8 @@ export async function checkMigrationReadiness(
       expectedRevision,
       appliedRevision,
     };
-  } catch {
-    logger.error('migration.readiness.failed', new Error('Database readiness check failed'));
+  } catch (error) {
+    logger.error('migration.readiness.failed', error);
     return { ready: false, expectedRevision, appliedRevision: null };
   }
 }
