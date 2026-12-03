@@ -28,7 +28,7 @@ contains no real personal data.
 Configuration is validated at process start. The database URL falls back to
 `postgres://freeflow:freeflow@127.0.0.1:5432/freeflow` only when
 `NODE_ENV=development`; an unset URL under `NODE_ENV=test` is an error. Staging
-and production both run with `NODE_ENV=production` and therefore require every
+and production must set `NODE_ENV=production` and therefore require every
 production setting. `ORIGIN` is the single canonical origin; `APP_ORIGIN` is
 retired and ignored.
 
@@ -41,7 +41,7 @@ forwarded host or protocol disagrees.
 
 | Setting | Local | Staging | Production | Required | Visibility | Default |
 |---|---|---|---|---|---|---|
-| `NODE_ENV` | `development` | `production` | `production` | Optional | Server-only | `development` |
+| `NODE_ENV` | `development` | `production` | `production` | Optional locally; required in staging and production | Server-only | `development` |
 | `DATABASE_URL` | Local PostgreSQL | Managed PostgreSQL | Managed PostgreSQL | Required except local development | Secret | `postgres://freeflow:freeflow@127.0.0.1:5432/freeflow` |
 | `DATABASE_SSL` | `disable` | `require` | `require` | Required in production | Server-only | `disable` |
 | `ORIGIN` | `http://localhost:5173` | `https://staging.example.com` | `https://app.example.com` | Required in production | Server-only | `http://localhost:5173` |
@@ -52,7 +52,7 @@ forwarded host or protocol disagrees.
 | `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
 | `BETTER_AUTH_SECRET` | Empty | Set | Set | Optional until auth lands | Secret | None |
 | `YOUTUBE_API_KEY` | Empty | Sync worker only | Sync worker only | Required for `sync` | Secret | None |
-| `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Server-only | None |
+| `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
 | Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
 | Pool connect timeout | `5000 ms` | `5000 ms` | `5000 ms` | Required (fixed) | Server-only | `5000 ms` |
 | Pool idle timeout | `30000 ms` | `30000 ms` | `30000 ms` | Required (fixed) | Server-only | `30000 ms` |
@@ -60,6 +60,11 @@ forwarded host or protocol disagrees.
 The seed command refuses to run unless `NODE_ENV` is `development`, `test` or
 unset, so it cannot touch a staging or production database. `.env.example`
 lists the complete local setting set.
+
+`DATABASE_SSL=disable` is permitted in staging or production only when the
+database connection stays on a documented private network with isolation, such
+as Railway private networking. Any connection that leaves that private network
+must use `DATABASE_SSL=require`. `rejectUnauthorized: false` is never permitted.
 
 ## Commands
 
