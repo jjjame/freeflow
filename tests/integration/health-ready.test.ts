@@ -16,6 +16,7 @@ type Journal = {
 
 type LogRecord = {
   event?: unknown;
+  role?: unknown;
   error?: {
     name?: unknown;
     message?: unknown;
@@ -105,6 +106,7 @@ describe('health readiness route', () => {
       (record) => record.event === 'migration.readiness.failed',
     );
     expect(failureRecord).toBeDefined();
+    expect(failureRecord?.role).toBe('web');
     expect(failureRecord?.error?.name).toEqual(expect.any(String));
     expect(failureRecord?.error?.name).not.toBe('');
     expect(failureRecord?.error?.message).toEqual(expect.any(String));

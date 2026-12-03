@@ -1,5 +1,6 @@
 export interface SecurityHeaderOptions {
   production: boolean;
+  nonce?: string;
 }
 
 const contentSecurityPolicy = [

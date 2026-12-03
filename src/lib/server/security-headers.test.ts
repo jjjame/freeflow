@@ -29,7 +29,7 @@ function parsePermissions(policy: string): Map<string, string> {
 
 describe('security headers', () => {
   it('sets the approved content security policy directives', () => {
-    const headers = buildSecurityHeaders({ production: false });
+    const headers = buildSecurityHeaders({ production: false, nonce: 'test-nonce-value' });
     const directives = parseDirectives(headers['Content-Security-Policy'] ?? '');
 
     expect(directives.get('default-src')).toContain("'self'");
@@ -38,13 +38,18 @@ describe('security headers', () => {
     expect(directives.get('frame-ancestors')).toContain("'none'");
     expect(directives.get('form-action')).toContain("'self'");
     expect(directives.get('script-src')).toContain("'self'");
+    expect(directives.get('script-src')).toContain("'nonce-test-nonce-value'");
+    expect(directives.get('script-src')).not.toContain("'unsafe-inline'");
     expect(directives.get('style-src')).toContain("'self'");
+    expect(directives.get('style-src')).toContain("'unsafe-inline'");
     expect(directives.get('connect-src')).toContain("'self'");
   });
 
   it('allows the required YouTube image and frame origins', () => {
     const directives = parseDirectives(
-      buildSecurityHeaders({ production: false })['Content-Security-Policy'] ?? '',
+      buildSecurityHeaders({ production: false, nonce: 'test-nonce-value' })[
+        'Content-Security-Policy'
+      ] ?? '',
     );
 
     expect(directives.get('img-src')).toContain('https://i.ytimg.com');
@@ -53,7 +58,10 @@ describe('security headers', () => {
   });
 
   it('does not allow eval, wildcard or scheme-only sources', () => {
-    const policy = buildSecurityHeaders({ production: false })['Content-Security-Policy'] ?? '';
+    const policy =
+      buildSecurityHeaders({ production: false, nonce: 'test-nonce-value' })[
+        'Content-Security-Policy'
+      ] ?? '';
     const sources = Array.from(parseDirectives(policy).values()).flat();
 
     expect(policy).not.toContain("'unsafe-eval'");
@@ -62,7 +70,7 @@ describe('security headers', () => {
   });
 
   it('sets the approved response hardening headers', () => {
-    const headers = buildSecurityHeaders({ production: false });
+    const headers = buildSecurityHeaders({ production: false, nonce: 'test-nonce-value' });
     const permissions = parsePermissions(headers['Permissions-Policy'] ?? '');
 
     expect(headers['X-Content-Type-Options']).toBe('nosniff');
@@ -74,7 +82,7 @@ describe('security headers', () => {
   });
 
   it('omits strict transport security outside production', () => {
-    const headers = buildSecurityHeaders({ production: false });
+    const headers = buildSecurityHeaders({ production: false, nonce: 'test-nonce-value' });
 
     expect(headers['Strict-Transport-Security']).toBeUndefined();
   });

@@ -3,6 +3,17 @@ import { expect, test } from '@playwright/test';
 const expectedRevision = 1735689600000;
 const securedPaths = ['/', '/health/live', '/health/ready', '/health/version'];
 
+function directiveSources(policy: string, name: string): string[] {
+  const directive = policy
+    .split(';')
+    .map((entry) => entry.trim())
+    .find((entry) => entry.startsWith(`${name} `));
+  if (!directive) {
+    return [];
+  }
+  return directive.split(/\s+/).slice(1);
+}
+
 test('liveness route reports process liveness', async ({ page }) => {
   const response = await page.goto('/health/live');
 
@@ -58,6 +69,29 @@ test('secured responses carry the approved security headers', async ({ page }) =
     expect(permissionsPolicy).toContain('microphone=()');
     expect(permissionsPolicy).toContain('geolocation=()');
   }
+});
+
+test('page scripts use a nonce without inline script permissions', async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      consoleErrors.push(message.text());
+    }
+  });
+
+  const response = await page.goto('/');
+  const contentSecurityPolicy = response?.headers()['content-security-policy'] ?? '';
+  const scriptSources = directiveSources(contentSecurityPolicy, 'script-src');
+  const nonceSource = scriptSources.find((source) => source.startsWith("'nonce-"));
+  const nonceMatch = /^'nonce-(.+)'$/.exec(nonceSource ?? '');
+  const nonce = nonceMatch?.[1] ?? '';
+
+  expect(response?.status()).toBe(200);
+  expect(scriptSources).not.toContain("'unsafe-inline'");
+  expect(nonce).not.toBe('');
+  const html = (await response?.text()) ?? '';
+  expect(html).toContain(`nonce="${nonce}"`);
+  expect(consoleErrors.filter((error) => error.includes('Content Security Policy'))).toEqual([]);
 });
 
 test('omits strict transport security outside production', async ({ page }) => {

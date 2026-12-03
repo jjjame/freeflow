@@ -22,6 +22,7 @@ export default defineConfig({
           name: 'integration',
           include: ['tests/integration/**/*.test.ts'],
           fileParallelism: false,
+          maxWorkers: 1,
           setupFiles: ['./tests/integration/setup.ts'],
           hookTimeout: 60_000,
           testTimeout: 20_000,
