@@ -3,6 +3,7 @@ import type { Handle } from '@sveltejs/kit';
 import { loadConfig } from '$lib/server/config';
 import { createLogger } from '$lib/server/logger';
 import { deriveRequestContext } from '$lib/server/proxy';
+import { buildSecurityHeaders } from '$lib/server/security-headers';
 
 const config = loadConfig('web', env);
 const logger = createLogger({ role: 'web', identifier: 'web' });
@@ -26,5 +27,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.databaseUrl = config.databaseUrl;
   event.locals.databaseSsl = config.databaseSsl;
 
-  return resolve(event);
+  const response = await resolve(event);
+  const headers = buildSecurityHeaders({ production: config.nodeEnv === 'production' });
+  for (const [name, value] of Object.entries(headers)) {
+    response.headers.set(name, value);
+  }
+  return response;
 };

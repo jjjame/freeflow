@@ -109,6 +109,13 @@ Railway runs the app on Node.js 24. The repository pins that version in
 `NIXPACKS_NODE_VERSION=24`. A Node upgrade updates both pin files, `engines`,
 `@types/node` and the lockfile together.
 
+Staging tracks `feature/freeflow-v1` and deploys to
+<https://freeflow-staging.up.railway.app/>. Production builds `main` only after
+the approved feature release. Railway runs `npm run db:migrate` as the
+pre-deploy command and uses `/health/ready` as the readiness health check. The
+full deployment and rollback runbook is in
+[`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
+
 The production release is:
 
 ```sh
@@ -128,7 +135,11 @@ environment before it listens and exits non-zero when configuration is invalid.
 The health gate uses `/health/live` for liveness and `/health/ready` for
 readiness. Readiness requires a reachable database whose applied revision is at
 least the build's expected revision: it returns `200` when healthy and `503`
-when the database is unreachable or behind.
+when the database is unreachable or behind. `/health/version` reports the
+non-secret build identity.
+
+Dependency updates keep the committed lockfile, install reproducibly with
+`npm ci`, and record a security review before deployment.
 
 ## Continuous integration
 

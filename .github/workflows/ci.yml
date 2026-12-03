@@ -120,5 +120,14 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Check readiness
+        run: curl --fail --silent http://127.0.0.1:3000/health/ready
+      - name: Assert security headers
+        run: |
+          headers="$(curl --fail --silent --dump-header - --output /dev/null http://127.0.0.1:3000/)"
+          printf '%s\n' "$headers" | grep -qi "^content-security-policy:.*default-src 'self'"
+          printf '%s\n' "$headers" | grep -qi '^x-content-type-options: nosniff'
+          printf '%s\n' "$headers" | grep -qi '^x-frame-options: DENY'
+          printf '%s\n' "$headers" | grep -qi '^referrer-policy: strict-origin-when-cross-origin'
       - name: Assert expected and applied revision
         run: node "$GITHUB_WORKSPACE/build/revision.js"
