@@ -296,6 +296,16 @@ describe('production artifact scripts', () => {
     expect(migrationBuildScript).toMatch(/&&/);
     expect(migrationBuildScript).toMatch(/migrat|drizzle|artifact/i);
   });
+
+  it('prepares the migration artifact during a full dependency install', () => {
+    const packageManifest = readRequiredJson<PackageManifest>('../../package.json');
+    const prepareScript = packageManifest.scripts?.prepare;
+    const migrateBuildScript = packageManifest.scripts?.['build:migrate'];
+
+    expect(prepareScript).toBeDefined();
+    expect(prepareScript).toMatch(/migrat|artifact/i);
+    expect(migrateBuildScript).toBeDefined();
+  });
 });
 
 describe('production smoke workflow', () => {
