@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npm run verify
@@ -54,8 +54,55 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:e2e
+
+  production-smoke:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: freeflow
+          POSTGRES_PASSWORD: freeflow
+          POSTGRES_DB: freeflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U freeflow -d freeflow"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://freeflow:freeflow@localhost:5432/freeflow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm ci --omit=dev
+      - run: npm run db:migrate
+      - name: Migrate from an unrelated working directory
+        working-directory: ${{ runner.temp }}
+        run: node "$GITHUB_WORKSPACE/build/migrate.js"
+      - name: Start the production server
+        run: |
+          nohup npm run start > "$RUNNER_TEMP/freeflow.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/freeflow.pid"
+      - name: Check liveness
+        run: |
+          for _ in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/health/live; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Assert expected and applied revision
+        run: node "$GITHUB_WORKSPACE/build/revision.js"

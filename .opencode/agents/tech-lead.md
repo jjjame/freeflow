@@ -22,6 +22,7 @@ permissions:
   - {"action":"subagent","resource":"senior-dev","effect":"allow"}
   - {"action":"subagent","resource":"acceptance-qa","effect":"allow"}
   - {"action":"shell","resource":"node --experimental-strip-types .opencode/skills/acceptance-qa/qa.ts *","effect":"allow"}
+  - {"action":"shell","resource":"ocr --version","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs search *","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs retrieve *","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/verify-red","effect":"allow"}
@@ -38,8 +39,10 @@ permissions:
   - {"action":"shell","resource":"scripts/secrets","effect":"allow"}
   - {"action":"shell","resource":"gitleaks detect *","effect":"allow"}
   - {"action":"shell","resource":"git status *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager diff *","effect":"allow"}
   - {"action":"shell","resource":"git diff *","effect":"allow"}
   - {"action":"shell","resource":"git log *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager log *","effect":"allow"}
   - {"action":"shell","resource":"git show *","effect":"allow"}
   - {"action":"shell","resource":"git rev-parse *","effect":"allow"}
   - {"action":"shell","resource":"git ls-files *","effect":"allow"}
@@ -75,7 +78,9 @@ source of truth for runtime, rounds, merge and result.
 
 Write only under `.git/tech-lead/`. The project owns the verification and
 runtime wrappers named in the PM dispatch. Never create, replace or edit one.
-Never run installs, package managers or build commands directly.
+Never run installs, package managers or build commands directly. The pinned
+OCR CLI is provisioned outside the agent; only its `ocr --version` preflight is
+allowed.
 
 Never reset, revert or discard user work. A dirty tree or an ambiguous ticket,
 branch or attempt stops the run without changing branches; report

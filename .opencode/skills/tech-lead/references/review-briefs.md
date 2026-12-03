@@ -6,6 +6,14 @@ with exactly one fenced `json` block matching
 [findings-contract.md](findings-contract.md). It never edits files, fixes code, writes a report
 file, asks questions or makes external requests.
 
+Each lane uses only its own tooling. Never mix them:
+
+| Lane | Skill | Tools |
+|---|---|---|
+| General review | `open-code-review-delegate` | `ocr` delegate CLI plus the allowed Git commands |
+| Security review | `vibe-security` | `read`, `grep`, `glob` and the allowed Git commands; no OCR |
+| Acceptance QA | `acceptance-qa` | The configured runner; Chrome DevTools MCP for web tickets; no OCR |
+
 Common wording for every review brief:
 
 ```text
@@ -44,9 +52,11 @@ Agent: `reviewer`. Skill: `open-code-review-delegate`.
 Load open-code-review-delegate and follow it, except that its report format is
 replaced by the findings contract and its fix step is skipped.
 
-Use the preinstalled, pinned OCR delegate CLI. Never run the npm launcher or
-update OCR during this workflow. OCR selects files and resolves rules only:
-no model, API key or network is needed on its side. From the repository root,
+Use the provisioned, pinned OCR delegate CLI (`1.14.8`); run `ocr --version`
+first and stop if it is missing. Never run npm/npx, install or update OCR during
+this workflow. OCR
+selects files and resolves rules only: no model, API key or network is needed on
+its side. From the repository root,
 run these as separate commands, using the supplied feature commit:
 
 ocr delegate preview --format json --from <feature-sha> --to HEAD
@@ -69,7 +79,8 @@ Agent: `reviewer`. Skill: `vibe-security`.
 ```text
 Load vibe-security and audit only the code changed in this ticket. Load the
 reference files for technologies the changed code actually uses. Report a
-finding only where the change introduces or worsens it.
+finding only where the change introduces or worsens it. Do not use OCR; it
+belongs only to the general review lane.
 
 This is a defensive source audit. Do not reproduce, execute or weaponise an
 exploit; do not send crafted or external requests; do not run offensive
@@ -92,6 +103,9 @@ When the ticket criteria have no stable IDs, the manifest uses AC1..ACn
 in their original order; never invent, merge, split or drop a criterion.
 Runner: <browser/API/CLI/native>. Base URL: <url>. Supplied synthetic account:
 <name>; credentials come from the environment, never print them.
+Shell wrapper (the only shell you may run): <exact project-owned wrapper, for
+example scripts/verify-cli>. Use only that fixed wrapper; never run raw npm,
+migration, CI or database commands.
 ```
 
 The agent follows the skill and its report contract; do not restate them in the

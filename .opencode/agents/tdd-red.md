@@ -31,6 +31,8 @@ permissions:
   - {"action":"shell","resource":"scripts/verify-red","effect":"allow"}
   - {"action":"shell","resource":"./scripts/verify-red","effect":"allow"}
   - {"action":"shell","resource":"git status *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager diff *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager log *","effect":"allow"}
   - {"action":"shell","resource":"git diff *","effect":"allow"}
   - {"action":"shell","resource":"git log *","effect":"allow"}
   - {"action":"shell","resource":"git show *","effect":"allow"}

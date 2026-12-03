@@ -35,7 +35,10 @@ and contract. If it is still malformed, return `retryable`.
 2. Write the criterion IDs, in ticket order, to
    `.git/tech-lead/qa-manifest.json` when the PM did not supply a manifest.
 3. Give `acceptance-qa` the manifest, ticket criteria, normal entry point,
-   runner, base URL and synthetic account. Save its final message.
+   runner, base URL, synthetic account and the exact project-owned shell wrapper
+   it may run. For a CLI or artifact ticket, name `scripts/verify-cli` when it
+   exists. The QA agent never runs raw npm, migration, CI or database commands.
+   Save its final message.
 4. Validate and gate it. Run `extract`, write its printed JSON to
    `.git/tech-lead/round-<n>-qa.json` with the file tool (shell redirection is
    denied), then run `validate` and `gate`:

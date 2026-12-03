@@ -3,6 +3,7 @@
 setup:
 	npm ci
 	docker compose up -d --wait db
+	npm run build
 	npm run db:migrate
 	npm run db:seed
 	npx playwright install chromium firefox webkit
@@ -49,7 +50,7 @@ db-start:
 db-stop:
 	docker compose down
 
-db-migrate:
+db-migrate: build
 	npm run db:migrate
 
 db-seed:

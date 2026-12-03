@@ -14,6 +14,9 @@ permissions:
   - {"action":"shell","resource":"*","effect":"deny"}
   - {"action":"shell","resource":"* > *","effect":"deny"}
   - {"action":"shell","resource":"* >> *","effect":"deny"}
+  - {"action":"shell","resource":"scripts/verify-cli","effect":"allow"}
+  - {"action":"shell","resource":"./scripts/verify-cli","effect":"allow"}
+  - {"action":"shell","resource":"bash scripts/verify-cli","effect":"allow"}
   - {"action":"execute","resource":"*","effect":"deny"}
   - {"action":"chrome-devtools_click","resource":"*","effect":"allow"}
   - {"action":"chrome-devtools_fill","resource":"*","effect":"allow"}
