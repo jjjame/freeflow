@@ -28,6 +28,14 @@ document paths Discovery provides. Follow the skill's input, repository,
 pushed-doc, verbatim, verification and cleanup rules. Discovery handles user
 interaction; never call the question tool.
 
+Shell permissions apply per command. Run each allowed command on its own, with
+no `;`, `&&`, `||`, pipes through unlisted commands, `$(...)`, environment
+prefixes or `set -e`. Never probe with unlisted commands such as `pwd` or
+`gh issue list`; use the permitted equivalent (`gh api -X GET`). A single
+denial is not a shell-wide denial and not a failed check: continue with the
+remaining commands and report only a required check that has no permitted
+command.
+
 1. **Preflight only.** Run only the skill's steps 1–3 and the local input
    hashes. Enumerate the exact feature `tickets/` directory with `read` so
    gitignored drafts are visible. The only GitHub requests before confirmation
@@ -36,14 +44,15 @@ interaction; never call the question tool.
    Capture the returned paths and content SHAs. Do not inspect issues, comments,
    timelines, history or delivery state.
 
-   If a check fails, return only a concise blocker with the affected links and
-   stop. Otherwise always return the step 3 plan, even when every artifact is
-   skipped. Return `awaiting confirmation`, the plan reference, repository,
-   default branch, epic title and create/reuse (`#N`), the exact table
-   (`NN | title | blocked by | owner | initial label`, with `skip (#N)`), then
-   every cleanup path and every legacy path to retain (`none` when empty). Keep
-   the preflight record and path-to-hash list, including `workflow.md`, in this
-   session. End the round before any write or cleanup.
+   If a required check cannot be completed with a permitted command, return only
+   a concise blocker with the affected links and stop. Otherwise always return
+   the step 3 plan, even when every artifact is skipped. Return `awaiting
+   confirmation`, the plan reference, repository, default branch, epic title and
+   create/reuse (`#N`), the exact table (`NN | title | blocked by | owner |
+   initial label`, with `skip (#N)`), then every cleanup path and every legacy
+   path to retain (`none` when empty). Keep the preflight record and
+   path-to-hash list, including `workflow.md`, in this session. End the round
+   before any write or cleanup.
 
 2. **Confirm in the same session.** Require Discovery's explicit confirmation
    for this plan reference. Ticket approval, a general request to publish, an
