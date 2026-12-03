@@ -35,6 +35,14 @@ const defaultProtocolHeader = 'x-forwarded-proto';
 const defaultHostHeader = 'x-forwarded-host';
 const defaultAddressHeader = 'x-forwarded-for';
 const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const tlsOverrideParameters = new Set([
+  'sslmode',
+  'ssl',
+  'sslcert',
+  'sslkey',
+  'sslrootcert',
+  'uselibpqcompat',
+]);
 
 type Environment = Record<string, string | undefined>;
 type Issues = Set<string>;
@@ -49,6 +57,12 @@ function parseUrl(value: string): URL | null {
 
 function isLoopbackHost(hostname: string): boolean {
   return loopbackHosts.has(hostname.toLowerCase());
+}
+
+function hasTlsOverride(url: URL): boolean {
+  return Array.from(url.searchParams.keys()).some((key) =>
+    tlsOverrideParameters.has(key.toLowerCase()),
+  );
 }
 
 function isCanonicalOrigin(url: URL): boolean {
@@ -69,7 +83,8 @@ const postgresUrlSchema = nonBlankSchema.refine((value) => {
   return (
     url !== null &&
     (url.protocol === 'postgres:' || url.protocol === 'postgresql:') &&
-    url.hostname !== ''
+    url.hostname !== '' &&
+    !hasTlsOverride(url)
   );
 });
 
