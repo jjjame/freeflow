@@ -23,7 +23,6 @@ permissions:
   - {"action":"subagent","resource":"acceptance-qa","effect":"allow"}
   - {"action":"shell","resource":"node --experimental-strip-types .opencode/skills/acceptance-qa/qa.ts *","effect":"allow"}
   - {"action":"shell","resource":"ocr --version","effect":"allow"}
-  - {"action":"shell","resource":"npm install -g @alibaba-group/open-code-review@latest","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs search *","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs retrieve *","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/verify-red","effect":"allow"}
@@ -78,8 +77,9 @@ source of truth for runtime, rounds, merge and result.
 
 Write only under `.git/tech-lead/`. The project owns the verification and
 runtime wrappers named in the PM dispatch. Never create, replace or edit one.
-Never run installs, package managers or build commands directly, except the
-one-time OCR provisioning command the skill allows for the general review lane.
+Never run installs, package managers or build commands directly. The pinned
+OCR CLI is provisioned outside the agent; only its `ocr --version` preflight is
+allowed.
 
 Never reset, revert or discard user work. A dirty tree or an ambiguous ticket,
 branch or attempt stops the run without changing branches; report

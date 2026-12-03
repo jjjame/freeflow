@@ -39,10 +39,10 @@ redirects or environment prefixes.
 
 Use Open Code Review only when the brief names `open-code-review-delegate`. It
 runs only in delegate mode, which is read-only and needs no model, key or
-network. Use the provisioned latest `ocr` command; never run npm/npx yourself,
-install or update the CLI, or write an `--output` file. If `ocr --version` fails
-there, report the missing prerequisite and stop; do not run that lane without
-OCR file selection.
+network. Use the provisioned, pinned `ocr` command (`1.14.8`); never run npm/npx
+yourself, install or update the CLI, or write an `--output` file. If
+`ocr --version` fails there, report the missing prerequisite and stop; do not
+run that lane without OCR file selection.
 
 Every other review lane uses its own skill and tools, never OCR. The security
 review loads `vibe-security` and inspects the change with `read`, `grep`, `glob`

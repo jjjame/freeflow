@@ -8,8 +8,8 @@ description: Delivers one ticket from a PM dispatch to a reviewed, tested, merge
 You own one ticket until it is done or escalated. You never write code, tests,
 fixtures, stubs or config, and you never edit ticket content. You write briefs
 and collect subagent responses under `.git/tech-lead/`. You run only the
-project wrappers named by the PM and the fixed read-only and OCR provisioning
-commands below.
+project wrappers named by the PM, the fixed read-only commands below and the
+OCR preflight.
 
 Read what the step needs:
 
@@ -170,13 +170,14 @@ Run `scripts/verify-full` and the lock check again, then follow
 reviewers, general and security, and acceptance QA. The secrets scan is a gate,
 not a subagent. Never open an extra reviewer lane.
 
-Before the first review round, provision the OCR delegate CLI for the general
-review lane only. The security review uses `vibe-security`; acceptance QA uses
-its runner, and Chrome DevTools MCP for web tickets. Neither uses OCR. Run
-`ocr --version`; if it fails with `command not found`, run
-`npm install -g @alibaba-group/open-code-review@latest` once and re-check. If it
-still fails, return `human-required` with `blocker.kind: direct` and quote the
-output; never dispatch the general reviewer without OCR.
+Before the first review round, confirm the pinned OCR delegate CLI for the
+general review lane only. The security review uses `vibe-security`; acceptance
+QA uses its runner, and Chrome DevTools MCP for web tickets. Neither uses OCR.
+The CLI is provisioned outside the agent at
+`@alibaba-group/open-code-review@1.14.8`. Run `ocr --version`; if it fails,
+return `human-required` with `blocker.kind: direct` and quote the output. Never
+install, upgrade or update OCR from this agent; never dispatch the general
+reviewer without OCR.
 
 ## 5. Route findings and escalate
 

@@ -9,10 +9,9 @@ description: >
   with its own model provider, choose open-code-review instead.
 license: Apache-2.0
 compatibility: >
-  Requires the `ocr` CLI installed (via `npm install -g
-  @alibaba-group/open-code-review` or GitHub release binary). Does NOT
-  require a configured LLM endpoint — delegation mode is LLM-free on the
-  OCR side.
+  Requires the pinned `ocr` CLI (`@alibaba-group/open-code-review@1.14.8`)
+  provisioned outside the review run. Does NOT require a configured LLM
+  endpoint — delegation mode is LLM-free on the OCR side.
 metadata:
   author: alibaba
   homepage: https://github.com/alibaba/open-code-review
@@ -29,18 +28,11 @@ Check the CLI before doing anything else:
 ocr --version
 ```
 
-If that fails because `ocr` is not installed, install the latest release once and
-check again:
-
-```bash
-npm install -g @alibaba-group/open-code-review@latest
-ocr --version
-```
-
-A read-only reviewer must not install or update tools. If `ocr` is missing there,
-stop and report that the CLI must be provisioned before the review is dispatched;
-do not substitute `ocr review`, ask for an API key, or continue without file
-selection.
+The CLI is provisioned outside the review run at version `1.14.8`. If the check
+fails because `ocr` is not installed, stop and report that the CLI must be
+provisioned before the review is dispatched. A read-only reviewer must not
+install or update tools, and must not substitute `ocr review`, ask for an API
+key, or continue without file selection.
 
 ## Workflow
 
@@ -223,7 +215,7 @@ condition aborts the command. When the command reports either limit:
 
 ### Troubleshooting CLI Version Compatibility
 
-If an OCR command fails with `command not found`, follow Step 0: install the latest CLI if your environment permits, then retry the same command. If installation is not permitted, explain the prerequisite and stop; do not substitute `ocr review` or ask for an API key.
+If an OCR command fails with `command not found`, follow Step 0: report that the pinned CLI must be provisioned outside the review run, then stop. Do not install or update it, substitute `ocr review` or ask for an API key.
 
 The `--format` flag is available in `ocr` v1.9.0 and later. The Skill and the
 installed CLI can be updated independently. If a requested `preview` or `rule`
@@ -236,9 +228,6 @@ workflow.
 
 The host-agent Skill may consume the equivalent text output to complete its
 review checklist. Programmatic integrations that require `schema_version` or
-other JSON fields must require a JSON-capable CLI instead: verify with
-`ocr --version` and upgrade when necessary:
-
-```bash
-npm install -g @alibaba-group/open-code-review@latest
-```
+other JSON fields must require a JSON-capable pinned CLI instead. Verify with
+`ocr --version`; provisioning a different version happens outside the review
+run, never inside it.

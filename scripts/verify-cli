@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() {
+  echo "verify-cli: $*" >&2
+  exit 1
+}
+
+repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+branch=$(git rev-parse --abbrev-ref HEAD)
+database_url=${DATABASE_URL:-postgres://freeflow:freeflow@127.0.0.1:5432/freeflow}
+artifact=$(mktemp -d "${TMPDIR:-/tmp}/freeflow-artifact.XXXXXX")
+unrelated=$(mktemp -d "${TMPDIR:-/tmp}/freeflow-cwd.XXXXXX")
+server_pid=
+
+cleanup() {
+  if [ -n "$server_pid" ] && kill -0 "$server_pid" 2>/dev/null; then
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
+  rm -rf "$artifact" "$unrelated"
+}
+trap cleanup EXIT
+
+echo "== full verification =="
+bash scripts/verify-full
+
+echo "== production artifact =="
+for path in build/index.js build/migrate.js build/revision.js build/drizzle/meta/_journal.json; do
+  test -f "$path" || fail "missing artifact file: $path"
+done
+
+cp -R build "$artifact/build"
+cp package.json package-lock.json "$artifact/"
+(
+  cd "$artifact"
+  npm ci --omit=dev --ignore-scripts
+)
+
+run_migrate() {
+  env -C "$unrelated" DATABASE_URL="$database_url" node "$artifact/build/migrate.js"
+}
+
+echo "== migrate from an unrelated working directory =="
+run_migrate
+
+echo "== applied revision equals expected revision =="
+env -C "$unrelated" DATABASE_URL="$database_url" node "$artifact/build/revision.js"
+
+echo "== missing migrations folder fails =="
+mv "$artifact/build/drizzle" "$artifact/build/drizzle.saved"
+if run_migrate >"$artifact/missing-folder.log" 2>&1; then
+  fail "migration succeeded without a drizzle folder"
+fi
+mv "$artifact/build/drizzle.saved" "$artifact/build/drizzle"
+echo "missing migrations folder rejected"
+
+echo "== empty migrations journal fails =="
+cp "$artifact/build/drizzle/meta/_journal.json" "$artifact/journal.saved"
+printf '{"entries":[]}' >"$artifact/build/drizzle/meta/_journal.json"
+if run_migrate >"$artifact/empty-journal.log" 2>&1; then
+  fail "migration succeeded with an empty journal"
+fi
+mv "$artifact/journal.saved" "$artifact/build/drizzle/meta/_journal.json"
+echo "empty migrations journal rejected"
+
+echo "== start the production artifact =="
+port=4180
+env -C "$unrelated" PORT="$port" DATABASE_URL="$database_url" ORIGIN="http://127.0.0.1:$port" node "$artifact/build" >"$artifact/server.log" 2>&1 &
+server_pid=$!
+live=
+for _ in $(seq 1 30); do
+  if body=$(curl -fsS "http://127.0.0.1:$port/health/live" 2>/dev/null); then
+    if [ "$body" = "ok" ]; then
+      live=yes
+      break
+    fi
+  fi
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    cat "$artifact/server.log" >&2
+    fail "production server exited before becoming live"
+  fi
+  sleep 1
+done
+[ "$live" = "yes" ] || {
+  cat "$artifact/server.log" >&2
+  fail "production server did not return ok from /health/live"
+}
+kill "$server_pid" 2>/dev/null || true
+wait "$server_pid" 2>/dev/null || true
+server_pid=
+
+echo "== pull request checks =="
+pr=$(gh pr list --head "$branch" --state open --limit 1 --json number,headRefOid,baseRefName,url,statusCheckRollup --jq '.[0] // empty')
+[ -n "$pr" ] || fail "no open pull request for $branch"
+head=$(printf '%s' "$pr" | jq -r .headRefOid)
+base=$(printf '%s' "$pr" | jq -r .baseRefName)
+url=$(printf '%s' "$pr" | jq -r .url)
+for check in verify e2e production-smoke; do
+  printf '%s' "$pr" | jq -e --arg check "$check" 'any(.statusCheckRollup[]?; .name == $check and .conclusion == "SUCCESS")' >/dev/null ||
+    fail "pull request check $check is not successful on $head"
+done
+echo "pull request $url head $head has verify, e2e and production-smoke passing"
+
+echo "== required checks =="
+default_branch=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+required=$(
+  gh api "repos/$repo/rulesets" --jq '.[].id' | while read -r id; do
+    gh api "repos/$repo/rulesets/$id"
+    echo
+  done | jq -s '[.[] | select(.enforcement == "active") | {refs: (.conditions.ref_name.include // []), checks: [.rules[]? | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context]}]'
+)
+for ref in "refs/heads/$default_branch" "refs/heads/$base"; do
+  for check in verify e2e production-smoke; do
+    printf '%s' "$required" | jq -e --arg ref "$ref" --arg check "$check" 'any(.[]; ((.refs | index($ref)) != null) and ((.checks | index($check)) != null))' >/dev/null ||
+      fail "required check $check is not configured for $ref"
+  done
+  echo "$ref requires verify, e2e and production-smoke"
+done

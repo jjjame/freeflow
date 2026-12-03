@@ -52,8 +52,9 @@ Agent: `reviewer`. Skill: `open-code-review-delegate`.
 Load open-code-review-delegate and follow it, except that its report format is
 replaced by the findings contract and its fix step is skipped.
 
-Use the provisioned, latest OCR delegate CLI; run `ocr --version` first and stop
-if it is missing. Never run npm/npx or update OCR during this workflow. OCR
+Use the provisioned, pinned OCR delegate CLI (`1.14.8`); run `ocr --version`
+first and stop if it is missing. Never run npm/npx, install or update OCR during
+this workflow. OCR
 selects files and resolves rules only: no model, API key or network is needed on
 its side. From the repository root,
 run these as separate commands, using the supplied feature commit:
@@ -102,6 +103,9 @@ When the ticket criteria have no stable IDs, the manifest uses AC1..ACn
 in their original order; never invent, merge, split or drop a criterion.
 Runner: <browser/API/CLI/native>. Base URL: <url>. Supplied synthetic account:
 <name>; credentials come from the environment, never print them.
+Shell wrapper (the only shell you may run): <exact project-owned wrapper, for
+example scripts/verify-cli>. Use only that fixed wrapper; never run raw npm,
+migration, CI or database commands.
 ```
 
 The agent follows the skill and its report contract; do not restate them in the
