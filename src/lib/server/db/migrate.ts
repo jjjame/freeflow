@@ -7,6 +7,16 @@ const { Pool } = pg;
 
 const migrationsFolder = resolve('drizzle');
 
+export function resolveMigrationsFolder(moduleUrl: string | URL): string {
+  void moduleUrl;
+  throw new Error('not implemented');
+}
+
+export function expectedRevisionFromModule(moduleUrl: string | URL): number {
+  void moduleUrl;
+  throw new Error('not implemented');
+}
+
 export async function runMigrations(databaseUrl: string): Promise<void> {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
