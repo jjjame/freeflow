@@ -35,6 +35,11 @@ Read what the step needs:
   general review enforces this; route it.
 - Never claim `done` from prose. The evidence in the result must hold and the PM
   independently verifies the merged PR, merge commit and CI.
+- Report every deployment or environment configuration change a ticket requires.
+  Before returning, name each added, removed or changed variable, secret or file
+  in the PR body and the result `summary`, with its required or optional status
+  and a safe value or how to derive it. Never echo a secret value; name the
+  variable and where to set or obtain it. Never let such a change merge silently.
 - Never run a live delivery benchmark or dispatch another ticket.
 
 ## Inputs

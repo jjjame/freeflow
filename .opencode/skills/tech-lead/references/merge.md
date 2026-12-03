@@ -23,7 +23,11 @@ Check each one in the dispatch and never infer one from another.
    under `.git/tech-lead/pr-body.md`, keep `Closes #<issue>` for humans, and run
    `gh pr create --base <feature> --head <ticket-branch> --title <title>
    --body-file .git/tech-lead/pr-body.md`. The PR must target the feature
-   branch, not the base.
+   branch, not the base. Include an `Environment and configuration` section that
+   lists every added, removed or changed variable, secret or deployment setting
+   with required or optional status and a safe value or derivation; never echo a
+   secret value, and write `none` when there is none. The operator uses this
+   section to update Railway before release.
 5. When `merge` is true, merge only after the pushed PR head matches the
    reviewed local head:
    `gh pr merge <pr> --merge --match-head-commit <reviewed-head>`. Do not use

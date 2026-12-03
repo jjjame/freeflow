@@ -72,6 +72,9 @@ For `human-required`, set:
   reviewed ticket head.
 - Every required CI check passed on that merge commit.
 - No blocker or high finding remains.
+- Any added, removed or changed deployment or environment setting is named in
+  the PR body and `summary`; `done` is invalid when a configuration change would
+  otherwise merge silently.
 
 If an invariant fails, return a non-done status naming the missing evidence.
 Never claim `done` from prose or from a report alone.
