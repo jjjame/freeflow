@@ -94,9 +94,9 @@ describe('production configuration', () => {
     },
     { name: 'malformed', databaseUrl: 'not-a-database-url' },
   ])('rejects a $name production DATABASE_URL', ({ databaseUrl }) => {
-    expect(() =>
-      loadConfig('web', { ...productionWeb, DATABASE_URL: databaseUrl }),
-    ).toThrow(/DATABASE_URL/);
+    expect(() => loadConfig('web', { ...productionWeb, DATABASE_URL: databaseUrl })).toThrow(
+      /DATABASE_URL/,
+    );
   });
 
   it.each([
@@ -124,9 +124,9 @@ describe('production configuration', () => {
     { name: 'explicit verification bypass', databaseSsl: 'rejectUnauthorized:false' },
     { name: 'true', databaseSsl: 'true' },
   ])('rejects a $name production DATABASE_SSL', ({ databaseSsl }) => {
-    expect(() =>
-      loadConfig('web', { ...productionWeb, DATABASE_SSL: databaseSsl }),
-    ).toThrow(/DATABASE_SSL/);
+    expect(() => loadConfig('web', { ...productionWeb, DATABASE_SSL: databaseSsl })).toThrow(
+      /DATABASE_SSL/,
+    );
   });
 
   it('allows an explicit DATABASE_SSL disable', () => {
@@ -224,9 +224,9 @@ describe('production configuration', () => {
     };
 
     expect(() => loadConfig('sync', syncEnvironment)).toThrow(/YOUTUBE_API_KEY/);
-    expect(() =>
-      loadConfig('sync', { ...syncEnvironment, YOUTUBE_API_KEY: '   ' }),
-    ).toThrow(/YOUTUBE_API_KEY/);
+    expect(() => loadConfig('sync', { ...syncEnvironment, YOUTUBE_API_KEY: '   ' })).toThrow(
+      /YOUTUBE_API_KEY/,
+    );
     const syncConfig = loadConfig('sync', { ...syncEnvironment, YOUTUBE_API_KEY: 'youtube-key' });
 
     expect(syncConfig.youtubeApiKey).toBe('youtube-key');

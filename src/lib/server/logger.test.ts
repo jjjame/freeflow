@@ -40,8 +40,7 @@ describe('structured logger', () => {
       'connect failed for postgres://freeflow:error-secret-marker@db.internal:5432/freeflow',
     );
     error.name = 'DatabaseConnectionError';
-    const databaseUrl =
-      'postgres://freeflow:error-field-secret-marker@db.internal:5432/freeflow';
+    const databaseUrl = 'postgres://freeflow:error-field-secret-marker@db.internal:5432/freeflow';
 
     logger.error('database.connect.failed', error, {
       databaseUrl,

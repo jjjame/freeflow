@@ -50,7 +50,7 @@ function jobBlocks(lines: string[]): JobBlock[] {
   const blocks: JobBlock[] = [];
   let current: JobBlock | undefined;
   for (const line of topLevelBlock(lines, 'jobs')) {
-    const match = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+    const match = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
     if (match) {
       current = { name: match[1], lines: [] };
       blocks.push(current);
@@ -142,8 +142,7 @@ describe('GitHub Actions workflow policy', () => {
 
     const missingTimeouts = jobs
       .filter(
-        (job) =>
-          !job.lines.some((line) => /^ {4}timeout-minutes:\s*\d+\s*(?:#.*)?$/.test(line)),
+        (job) => !job.lines.some((line) => /^ {4}timeout-minutes:\s*\d+\s*(?:#.*)?$/.test(line)),
       )
       .map((job) => job.name);
 

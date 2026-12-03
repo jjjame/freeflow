@@ -73,25 +73,21 @@ describe('bounded pool query', () => {
     expect(elapsed).toBeLessThan(6000);
   });
 
-  it(
-    'rejects a non-handshaking TCP endpoint within the connect timeout',
-    async () => {
-      const server = await startNonRespondingServer();
-      try {
-        const started = performance.now();
-        const error = await captureRejection(
-          queryBounded(poolConfig(server.databaseUrl), 'SELECT 1'),
-        );
-        const elapsed = performance.now() - started;
+  it('rejects a non-handshaking TCP endpoint within the connect timeout', async () => {
+    const server = await startNonRespondingServer();
+    try {
+      const started = performance.now();
+      const error = await captureRejection(
+        queryBounded(poolConfig(server.databaseUrl), 'SELECT 1'),
+      );
+      const elapsed = performance.now() - started;
 
-        expect(error.message).not.toBe('not implemented');
-        expect(error.message).toMatch(/timeout|connect/i);
-        expect(elapsed).toBeGreaterThan(1000);
-        expect(elapsed).toBeLessThan(7000);
-      } finally {
-        await server.close();
-      }
-    },
-    15000,
-  );
+      expect(error.message).not.toBe('not implemented');
+      expect(error.message).toMatch(/timeout|connect/i);
+      expect(elapsed).toBeGreaterThan(1000);
+      expect(elapsed).toBeLessThan(7000);
+    } finally {
+      await server.close();
+    }
+  }, 15000);
 });
