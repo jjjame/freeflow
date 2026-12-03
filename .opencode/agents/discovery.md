@@ -73,4 +73,4 @@ with no permitted command is a blocker.
 On failure, report what was created and whether drafts were retained. Route a
 cleanup-only retry to the same child; never dispatch publication from surviving
 drafts. On success, report the epic URL, ready tickets and owners. Then direct
-the user to `project-manager` with the epic URL and `Mode: dry-run`.
+the user to `project-manager` with the epic URL and the delivery context.

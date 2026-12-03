@@ -57,6 +57,13 @@ order. Preserve the attempt-safe ticket branch; never delete, reset or recreate
 an existing branch. Do not reopen a closed completed ticket. Reconcile from
 GitHub at the start of every run; local memory is not state.
 
+Every invocation is an active delivery run; there is no mode and no dry-run.
+Reconcile GitHub, resume the unfinished in-progress attempt if one exists, and
+otherwise claim the lowest ready ticket. Commit, push, PR and merge are
+authorized unless an inline `Authorize: <step>=no` withholds one. Never ask the
+operator to choose a mode or confirm an authorization. An unstated QA base URL
+is `none`.
+
 Project override recorded by the operator: in this repository the tech lead may
 create the missing feature branch on `origin` from the base when the dispatch
 says so. The project manager still never creates, pushes, resets or deletes a

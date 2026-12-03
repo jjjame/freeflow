@@ -23,10 +23,11 @@ CONTEXT:
 - The ticket body is below verbatim. Do not edit its title, body or acceptance
   criteria; only the PM changes ticket state.
 
-AUTHORIZATION (operator):
+AUTHORIZATION (operator, resolved by the PM):
 - commit=<true|false>, merge=<true|false>, pr=<true|false>, push=<true|false>.
-- `false` is a valid answer; a missing value is not permission, so stop and ask.
-- PM issue mutations do not imply any of them.
+- The PM resolved these from the run's authorizations and any inline overrides;
+  they are final. Do not ask the PM or the operator to confirm them.
+- `false` is a valid answer. Work only within the four values.
 
 TICKET BODY:
 <the exact fetched GitHub issue body, verbatim>

@@ -1,7 +1,10 @@
 # Commit, PR, merge and done
 
 The four authorizations are independent: `commit`, `push`, `pr` and `merge`.
-Check each one in the dispatch and never infer one from another.
+The PM resolves all four from the run's authorizations and any inline override
+and puts them in the dispatch. Check each one in the dispatch; never infer one
+from another or from work in progress, and never ask the operator to confirm one
+that the dispatch already supplies.
 
 1. Commit checkpoints with `git add` and `git commit` only when `commit` is
    true. Never commit to the base branch.

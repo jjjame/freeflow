@@ -9,7 +9,7 @@ usage() {
 Usage: closeout.sh --repo <owner/repo> --epic <n> --ticket <n> --attempt <n>
                    --feature <branch> --pr <n> --merge-sha <sha>
                    --check <name> [--check <name>]...
-                   [--result <path>] --mode <dry-run|write>
+                   [--result <path>]
 
 Verify one done ticket from its merged PR, merge commit and CI on that merge
 commit, then post Done, close it and remove its state label. Close the epic when
@@ -40,7 +40,6 @@ feature=""
 pr=""
 merge_sha=""
 result=""
-mode=""
 checks=()
 
 while (($#)); do
@@ -90,11 +89,6 @@ while (($#)); do
       result=$2
       shift 2
       ;;
-    --mode)
-      (($# >= 2)) || die "--mode needs a value"
-      mode=$2
-      shift 2
-      ;;
     --help|-h)
       usage
       exit 0
@@ -113,7 +107,6 @@ done
 [[ $pr =~ ^[1-9][0-9]*$ ]] || die "--pr must be a positive integer"
 [[ $epic != "$ticket" ]] || die "--epic and --ticket must differ"
 [[ $merge_sha =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]] || die "--merge-sha must be a full Git SHA"
-[[ $mode == dry-run || $mode == write ]] || die "--mode must be dry-run or write"
 ((${#checks[@]} > 0)) || die "at least one --check is required"
 git check-ref-format "refs/heads/$feature" >/dev/null 2>&1 || die "invalid feature branch: $feature"
 
@@ -193,9 +186,7 @@ if ! jq -e --argjson ticket "$ticket" --arg repo "$repo" '
 fi
 pr_url=$(jq -r '.url' <<<"$pr_json")
 
-if [[ $mode == write ]]; then
-  git fetch --quiet -- origin "refs/heads/$feature" || failed "git fetch failed for $feature"
-fi
+git fetch --quiet -- origin "refs/heads/$feature" || failed "git fetch failed for $feature"
 remote_ref="origin/$feature"
 git rev-parse --verify --quiet "$remote_ref^{commit}" >/dev/null || failed "missing $remote_ref; fetch it first"
 if ! git cat-file -e "$merge_sha^{commit}" 2>/dev/null; then
@@ -287,12 +278,6 @@ done
 check_list=$(printf '%s, ' "${check_parts[@]}")
 check_list=${check_list%, }
 done_body="Done. Evidence: $pr_url, CI on merge $merge_sha: $check_list. Criteria verified: $criteria."
-
-if [[ $mode == dry-run ]]; then
-  printf 'closeout: verified ticket #%s (PR #%s, merge %s)\n' "$ticket" "$pr" "$merge_sha"
-  printf 'closeout: would post Done, close the ticket, remove its state label, and close the epic when complete\n'
-  exit 0
-fi
 
 comments_json=$(gh issue view "$ticket" --repo "$repo" --json comments)
 has_done=$(jq -r '[.comments[].body | select(startswith("Done. Evidence:"))] | length' <<<"$comments_json")
