@@ -2,8 +2,6 @@ import type { DatabaseSslMode } from '../config';
 import { createLogger } from '../logger';
 import { queryBounded, type PoolRole } from './pool';
 
-const logger = createLogger({ role: 'jobs', identifier: 'migration-revision' });
-
 export async function readAppliedRevision(
   databaseUrl: string,
   databaseSsl: DatabaseSslMode = 'disable',
@@ -34,7 +32,10 @@ export async function checkMigrationReadiness(
       appliedRevision,
     };
   } catch (error) {
-    logger.error('migration.readiness.failed', error);
+    createLogger({ role, identifier: 'migration-revision' }).error(
+      'migration.readiness.failed',
+      error,
+    );
     return { ready: false, expectedRevision, appliedRevision: null };
   }
 }

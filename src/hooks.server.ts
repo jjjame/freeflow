@@ -1,5 +1,6 @@
 import { env } from '$env/dynamic/private';
 import type { Handle } from '@sveltejs/kit';
+import { randomBytes } from 'node:crypto';
 import { loadConfig } from '$lib/server/config';
 import { createLogger } from '$lib/server/logger';
 import { deriveRequestContext } from '$lib/server/proxy';
@@ -27,8 +28,15 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.databaseUrl = config.databaseUrl;
   event.locals.databaseSsl = config.databaseSsl;
 
-  const response = await resolve(event);
-  const headers = buildSecurityHeaders({ production: config.nodeEnv === 'production' });
+  const nonce = randomBytes(16).toString('base64');
+  const response = await resolve(event, {
+    transformPageChunk: ({ html }) =>
+      html.replace(/<script(?![^>]*\bnonce=)/g, `<script nonce="${nonce}"`),
+  });
+  const headers = buildSecurityHeaders({
+    production: config.nodeEnv === 'production',
+    nonce,
+  });
   for (const [name, value] of Object.entries(headers)) {
     response.headers.set(name, value);
   }
