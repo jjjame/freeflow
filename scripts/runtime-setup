@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+chmod +x scripts/verify-red scripts/verify-full scripts/runtime-setup scripts/runtime-qa-start scripts/runtime-cleanup scripts/secrets
+if [ -f package-lock.json ] && npm ci; then
+  :
+else
+  npm install
+fi
+npx playwright install chromium firefox webkit
+docker compose up -d --wait db
+npm run db:migrate
+npm run db:seed

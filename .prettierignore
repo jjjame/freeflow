@@ -1,0 +1,16 @@
+.github/
+.opencode/
+.svelte-kit/
+build/
+compose.yaml
+coverage/
+docker/
+docs/
+drizzle/
+node_modules/
+package-lock.json
+playwright-report/
+scripts/
+test-results/
+AGENTS.md
+README.md

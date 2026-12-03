@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+env:
+  TEST_DATABASE_URL: postgres://freeflow:freeflow@localhost:5432/freeflow
+  DATABASE_URL: postgres://freeflow:freeflow@localhost:5432/freeflow
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: freeflow
+          POSTGRES_PASSWORD: freeflow
+          POSTGRES_DB: freeflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U freeflow -d freeflow"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run verify
+
+  e2e:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: freeflow
+          POSTGRES_PASSWORD: freeflow
+          POSTGRES_DB: freeflow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U freeflow -d freeflow"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e

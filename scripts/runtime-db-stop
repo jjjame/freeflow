@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if ! docker compose ps --status running --quiet db | grep -q .; then
+  exit 0
+fi
+docker compose stop db
