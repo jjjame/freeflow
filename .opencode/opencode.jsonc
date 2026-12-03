@@ -12,5 +12,24 @@
   ],
   "experimental": {
     "subagent_depth": 2
+  },
+  "mcp": {
+    "servers": {
+      "chrome-devtools": {
+        "type": "local",
+        "command": [
+          "npx", "-y", "chrome-devtools-mcp@1.14.0",
+          "--isolated",
+          "--no-usage-statistics",
+          "--no-performance-crux",
+          "--no-javascript-evaluation",
+          "--no-file-navigations",
+          "--executablePath",
+          "/home/nue/.cache/ms-playwright/chromium-1148/chrome-linux/chrome"
+        ],
+        "environment": { "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1" },
+        "codemode": false
+      }
+    }
   }
 }
