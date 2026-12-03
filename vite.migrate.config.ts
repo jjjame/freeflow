@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  esbuild: {
+    tsconfigRaw: '{}',
+  },
   build: {
     ssr: true,
     target: 'esnext',
