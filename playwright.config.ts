@@ -31,6 +31,7 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     env: {
+      NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,
       ORIGIN: 'http://127.0.0.1:4173',
       PORT: '4173',

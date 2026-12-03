@@ -70,6 +70,20 @@ describe('seed guard', () => {
     },
   );
 
+  it('refuses to seed when NODE_ENV is unset before connecting', async () => {
+    delete process.env.NODE_ENV;
+    const unsetGuardDatabaseUrl = 'postgres://freeflow:unset-secret-marker@127.0.0.1:1/freeflow';
+    const started = performance.now();
+    const error = await captureRejection(seedCatalog(unsetGuardDatabaseUrl));
+    const elapsed = performance.now() - started;
+
+    expect(error.message).toContain('NODE_ENV');
+    expect(error.message).not.toContain('unset-secret-marker');
+    expect(error.message).not.toContain(unsetGuardDatabaseUrl);
+    expect(error.message).not.toMatch(/ECONNREFUSED|timeout expired/i);
+    expect(elapsed).toBeLessThan(1000);
+  });
+
   it('keeps test seeding idempotent', async () => {
     process.env.NODE_ENV = 'test';
     const before = await seededCatalogCounts();
@@ -81,11 +95,12 @@ describe('seed guard', () => {
     expect(await seededCatalogCounts()).toEqual(before);
   });
 
-  it('keeps local seeding idempotent when NODE_ENV is unset', async () => {
-    delete process.env.NODE_ENV;
+  it('keeps local seeding idempotent when NODE_ENV is development', async () => {
+    process.env.NODE_ENV = 'development';
     const before = await seededCatalogCounts();
     expect(before).toEqual({ channels: 2, routines: 2 });
 
+    await seedCatalog(TEST_DATABASE_URL);
     await seedCatalog(TEST_DATABASE_URL);
 
     expect(await seededCatalogCounts()).toEqual(before);
