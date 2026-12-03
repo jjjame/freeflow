@@ -1,5 +1,4 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
 import {
   CHANNEL_ID,
   CHANNEL_YOUTUBE_ID,
@@ -16,9 +15,9 @@ import {
   PUBLISHED_ROUTINE_TITLE,
   PUBLISHED_YOUTUBE_ID,
 } from '../../catalog-fixture';
+import type { DatabaseSslMode } from '../config';
+import { getSharedPool } from './pool';
 import { channels, routines } from './schema';
-
-const { Pool } = pg;
 
 const publishedChannel = {
   id: CHANNEL_ID,
@@ -52,39 +51,46 @@ const draftRoutine = {
   sourceStatus: 'available' as const,
 };
 
-export async function seedCatalog(databaseUrl: string): Promise<void> {
-  const pool = new Pool({ connectionString: databaseUrl });
-  try {
-    const db = drizzle(pool);
-    for (const channel of [publishedChannel, draftChannel]) {
-      await db
-        .insert(channels)
-        .values(channel)
-        .onConflictDoUpdate({
-          target: channels.id,
-          set: {
-            youtubeChannelId: channel.youtubeChannelId,
-            displayName: channel.displayName,
-          },
-        });
-    }
-    for (const routine of [publishedRoutine, draftRoutine]) {
-      await db
-        .insert(routines)
-        .values(routine)
-        .onConflictDoUpdate({
-          target: routines.id,
-          set: {
-            youtubeVideoId: routine.youtubeVideoId,
-            channelId: routine.channelId,
-            title: routine.title,
-            durationSeconds: routine.durationSeconds,
-            status: routine.status,
-            sourceStatus: routine.sourceStatus,
-          },
-        });
-    }
-  } finally {
-    await pool.end();
+export function assertSeedAllowed(): void {
+  const nodeEnv = process.env.NODE_ENV;
+  if (nodeEnv !== undefined && nodeEnv !== 'development' && nodeEnv !== 'test') {
+    throw new Error('Refusing to seed: NODE_ENV must be development or test');
+  }
+}
+
+export async function seedCatalog(
+  databaseUrl: string,
+  databaseSsl: DatabaseSslMode = 'disable',
+): Promise<void> {
+  assertSeedAllowed();
+  const pool = getSharedPool({ role: 'seed', databaseUrl, databaseSsl });
+  const db = drizzle(pool);
+  for (const channel of [publishedChannel, draftChannel]) {
+    await db
+      .insert(channels)
+      .values(channel)
+      .onConflictDoUpdate({
+        target: channels.id,
+        set: {
+          youtubeChannelId: channel.youtubeChannelId,
+          displayName: channel.displayName,
+        },
+      });
+  }
+  for (const routine of [publishedRoutine, draftRoutine]) {
+    await db
+      .insert(routines)
+      .values(routine)
+      .onConflictDoUpdate({
+        target: routines.id,
+        set: {
+          youtubeVideoId: routine.youtubeVideoId,
+          channelId: routine.channelId,
+          title: routine.title,
+          durationSeconds: routine.durationSeconds,
+          status: routine.status,
+          sourceStatus: routine.sourceStatus,
+        },
+      });
   }
 }

@@ -1,14 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import pg from 'pg';
 import type { CatalogRoutine, CatalogService } from '../catalog';
+import type { DatabaseSslMode } from './config';
+import { getSharedPool } from './db/pool';
 import { channels, routines } from './db/schema';
 
 export type { CatalogRoutine, CatalogService };
-
-const { Pool } = pg;
-
-const pools = new Map<string, pg.Pool>();
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,14 +30,8 @@ export class CatalogUnavailableError extends Error {
   }
 }
 
-function databaseFor(databaseUrl: string) {
-  let pool = pools.get(databaseUrl);
-  if (!pool) {
-    pool = new Pool({ connectionString: databaseUrl, allowExitOnIdle: true });
-    pool.on('error', () => {});
-    pools.set(databaseUrl, pool);
-  }
-  return drizzle(pool);
+function databaseFor(databaseUrl: string, databaseSsl: DatabaseSslMode) {
+  return drizzle(getSharedPool({ role: 'web', databaseUrl, databaseSsl }));
 }
 
 async function queryCatalog<T>(operation: () => PromiseLike<T>): Promise<T> {
@@ -51,8 +42,11 @@ async function queryCatalog<T>(operation: () => PromiseLike<T>): Promise<T> {
   }
 }
 
-export function getCatalogService(databaseUrl: string): CatalogService {
-  const db = databaseFor(databaseUrl);
+export function getCatalogService(
+  databaseUrl: string,
+  databaseSsl: DatabaseSslMode = 'disable',
+): CatalogService {
+  const db = databaseFor(databaseUrl, databaseSsl);
   return {
     async listPublishedRoutines(): Promise<CatalogRoutine[]> {
       return queryCatalog(() =>

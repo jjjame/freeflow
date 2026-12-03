@@ -12,5 +12,15 @@ export interface RequestContext {
 }
 
 export function deriveRequestContext(config: ProxyConfig, headers: Headers): RequestContext {
-  throw new Error('not implemented');
+  const forwardedFor = headers.get(config.addressHeader) ?? '';
+  const addresses = forwardedFor
+    .split(',')
+    .map((address) => address.trim())
+    .filter((address) => address !== '');
+  const index = addresses.length - config.xffDepth;
+
+  return {
+    origin: config.origin,
+    clientAddress: index >= 0 ? addresses[index] : '',
+  };
 }

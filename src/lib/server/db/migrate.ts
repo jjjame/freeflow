@@ -3,9 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import pg from 'pg';
-
-const { Pool } = pg;
+import type { DatabaseSslMode } from '../config';
+import { getSharedPool } from './pool';
 
 export function resolveMigrationsFolder(moduleUrl: string | URL): string {
   const folder = join(dirname(fileURLToPath(moduleUrl)), 'drizzle');
@@ -36,11 +35,8 @@ export function expectedRevisionFromModule(moduleUrl: string | URL): number {
 export async function runMigrations(
   databaseUrl: string,
   migrationsFolder = resolveMigrationsFolder(new URL('../../../../package.json', import.meta.url)),
+  databaseSsl: DatabaseSslMode = 'disable',
 ): Promise<void> {
-  const pool = new Pool({ connectionString: databaseUrl });
-  try {
-    await migrate(drizzle(pool), { migrationsFolder });
-  } finally {
-    await pool.end();
-  }
+  const pool = getSharedPool({ role: 'migrate', databaseUrl, databaseSsl });
+  await migrate(drizzle(pool), { migrationsFolder });
 }

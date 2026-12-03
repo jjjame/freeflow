@@ -1,27 +1,15 @@
-import pg from 'pg';
+import type { DatabaseSslMode } from '../config';
+import { createLogger } from '../logger';
+import { queryBounded } from './pool';
 
-const { Pool } = pg;
+const logger = createLogger({ role: 'jobs', identifier: 'migration-revision' });
 
-const pools = new Map<string, pg.Pool>();
-
-function poolFor(databaseUrl: string) {
-  let pool = pools.get(databaseUrl);
-  if (!pool) {
-    pool = new Pool({
-      connectionString: databaseUrl,
-      max: 10,
-      connectionTimeoutMillis: 5000,
-      idleTimeoutMillis: 30000,
-      allowExitOnIdle: true,
-    });
-    pool.on('error', () => {});
-    pools.set(databaseUrl, pool);
-  }
-  return pool;
-}
-
-export async function readAppliedRevision(databaseUrl: string): Promise<number> {
-  const result = await poolFor(databaseUrl).query<{ applied: string | null }>(
+export async function readAppliedRevision(
+  databaseUrl: string,
+  databaseSsl: DatabaseSslMode = 'disable',
+): Promise<number> {
+  const result = await queryBounded<{ applied: string | null }>(
+    { role: 'jobs', databaseUrl, databaseSsl },
     'SELECT max(created_at) AS applied FROM drizzle.__drizzle_migrations',
   );
   const applied = result.rows[0]?.applied;
@@ -34,18 +22,17 @@ export async function readAppliedRevision(databaseUrl: string): Promise<number> 
 export async function checkMigrationReadiness(
   databaseUrl: string,
   expectedRevision: number,
+  databaseSsl: DatabaseSslMode = 'disable',
 ): Promise<{ ready: boolean; expectedRevision: number; appliedRevision: number | null }> {
   try {
-    const appliedRevision = await readAppliedRevision(databaseUrl);
+    const appliedRevision = await readAppliedRevision(databaseUrl, databaseSsl);
     return {
       ready: appliedRevision >= expectedRevision,
       expectedRevision,
       appliedRevision,
     };
   } catch (error) {
-    const name = error instanceof Error ? error.name : 'UnknownError';
-    const message = error instanceof Error ? error.message : String(error);
-    console.error('Migration readiness check failed', { name, message });
+    logger.error('migration.readiness.failed', error);
     return { ready: false, expectedRevision, appliedRevision: null };
   }
 }

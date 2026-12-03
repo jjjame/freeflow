@@ -1,0 +1,30 @@
+import { env } from '$env/dynamic/private';
+import type { Handle } from '@sveltejs/kit';
+import { loadConfig } from '$lib/server/config';
+import { createLogger } from '$lib/server/logger';
+import { deriveRequestContext } from '$lib/server/proxy';
+
+const config = loadConfig('web', env);
+const logger = createLogger({ role: 'web', identifier: 'web' });
+
+logger.info('web.started', { origin: config.origin });
+
+export const handle: Handle = async ({ event, resolve }) => {
+  const context = deriveRequestContext(
+    {
+      origin: config.origin as string,
+      protocolHeader: config.protocolHeader,
+      hostHeader: config.hostHeader,
+      addressHeader: config.addressHeader,
+      xffDepth: config.xffDepth ?? 1,
+    },
+    event.request.headers,
+  );
+
+  event.locals.origin = context.origin;
+  event.locals.clientAddress = context.clientAddress;
+  event.locals.databaseUrl = config.databaseUrl;
+  event.locals.databaseSsl = config.databaseSsl;
+
+  return resolve(event);
+};

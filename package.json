@@ -32,7 +32,8 @@
     "@sveltejs/kit": "2.16.0",
     "drizzle-orm": "0.38.3",
     "pg": "8.13.1",
-    "svelte": "5.16.0"
+    "svelte": "5.16.0",
+    "zod": "3.24.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.10.1",
