@@ -11,7 +11,7 @@ if curl -fsS http://localhost:5173/ >/dev/null 2>&1; then
 fi
 docker compose up -d --wait db
 npm run db:migrate
-npm run db:seed
+NODE_ENV=development npm run db:seed
 setsid nohup npm run dev >"$runtime_dir/qa.log" 2>&1 < /dev/null &
 echo $! >"$runtime_dir/qa.pid"
 for _ in $(seq 1 90); do

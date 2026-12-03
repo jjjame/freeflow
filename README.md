@@ -21,8 +21,51 @@ catalog and installs the Playwright browsers. `make dev` serves the app at
 <http://localhost:5173>.
 
 The local database is created by `compose.yaml`. Seed data is synthetic and
-contains no real personal data. Configuration is read from `DATABASE_URL` and
-defaults to `postgres://freeflow:freeflow@127.0.0.1:5432/freeflow`.
+contains no real personal data.
+
+## Environment
+
+Configuration is validated at process start. The database URL falls back to
+`postgres://freeflow:freeflow@127.0.0.1:5432/freeflow` only when
+`NODE_ENV=development`; an unset URL under `NODE_ENV=test` is an error. Staging
+and production must set `NODE_ENV=production` and therefore require every
+production setting. `ORIGIN` is the single canonical origin; `APP_ORIGIN` is
+retired and ignored.
+
+Adapter-node trusts exactly three headers: `x-forwarded-proto`,
+`x-forwarded-host` and `x-forwarded-for`, selected by `PROTOCOL_HEADER`,
+`HOST_HEADER` and `ADDRESS_HEADER`. `XFF_DEPTH=1` selects the rightmost
+`x-forwarded-for` entry; every other forwarded or platform-specific header is
+ignored. The canonical origin remains the configured `ORIGIN` even when a
+forwarded host or protocol disagrees.
+
+| Setting | Local | Staging | Production | Required | Visibility | Default |
+|---|---|---|---|---|---|---|
+| `NODE_ENV` | `development` | `production` | `production` | Optional locally; required in staging and production | Server-only | `development` |
+| `DATABASE_URL` | Local PostgreSQL | Managed PostgreSQL | Managed PostgreSQL | Required except local development | Secret | `postgres://freeflow:freeflow@127.0.0.1:5432/freeflow` |
+| `DATABASE_SSL` | `disable` | `require` | `require` | Required in production | Server-only | `disable` |
+| `ORIGIN` | `http://localhost:5173` | `https://staging.example.com` | `https://app.example.com` | Required in production | Server-only | `http://localhost:5173` |
+| `PROTOCOL_HEADER` | `x-forwarded-proto` | `x-forwarded-proto` | `x-forwarded-proto` | Optional | Server-only | `x-forwarded-proto` |
+| `HOST_HEADER` | `x-forwarded-host` | `x-forwarded-host` | `x-forwarded-host` | Optional | Server-only | `x-forwarded-host` |
+| `ADDRESS_HEADER` | `x-forwarded-for` | `x-forwarded-for` | `x-forwarded-for` | Optional | Server-only | `x-forwarded-for` |
+| `XFF_DEPTH` | `1` | `1` | `1` | Required in production | Server-only | `1` |
+| `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
+| `BETTER_AUTH_SECRET` | Empty | Set | Set | Optional until auth lands | Secret | None |
+| `YOUTUBE_API_KEY` | Empty | Sync worker only | Sync worker only | Required for `sync` | Secret | None |
+| `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
+| Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
+| Pool connect timeout | `5000 ms` | `5000 ms` | `5000 ms` | Required (fixed) | Server-only | `5000 ms` |
+| Pool idle timeout | `30000 ms` | `30000 ms` | `30000 ms` | Required (fixed) | Server-only | `30000 ms` |
+
+The seed command refuses to run unless `NODE_ENV` is exactly `development` or
+`test`, so it cannot touch a staging or production database. The Make targets
+and operator wrappers set `NODE_ENV=development` explicitly for local seeding;
+tests use `test`. `.env.example` lists the complete local setting set.
+
+`DATABASE_SSL=disable` is permitted in staging or production only when the
+database connection stays on a documented private network with isolation, such
+as Railway private networking. Any connection that leaves that private network
+must use `DATABASE_SSL=require`. `rejectUnauthorized: false` is never permitted.
 
 ## Commands
 
@@ -66,10 +109,33 @@ Railway runs the app on Node.js 24. The repository pins that version in
 `NIXPACKS_NODE_VERSION=24`. A Node upgrade updates both pin files, `engines`,
 `@types/node` and the lockfile together.
 
+The production release is:
+
+```sh
+npm ci
+npm run build
+npm ci --omit=dev
+npm run db:migrate
+npm run start
+```
+
+`npm run build` emits the application and the migration and revision modules.
+`npm run db:migrate` runs the compiled, module-relative migration entrypoint
+with production dependencies only, so it works from any working directory.
+Start the server after the migration succeeds; startup validates the
+environment before it listens and exits non-zero when configuration is invalid.
+
+The health gate uses `/health/live` for liveness and `/health/ready` for
+readiness. Readiness requires a reachable database whose applied revision is at
+least the build's expected revision: it returns `200` when healthy and `503`
+when the database is unreachable or behind.
+
 ## Continuous integration
 
 GitHub Actions runs the `verify`, `e2e` and `production-smoke` jobs on every push
 and pull request with the Node.js version from `.nvmrc` and PostgreSQL 18.
+Workflows run with `contents: read`, pinned action commits, per-job timeouts and
+non-persisted checkout credentials; superseded pull-request runs are cancelled.
 `verify` runs `npm run verify`; `e2e` installs Chromium, Firefox and WebKit and
 runs `npm run test:e2e`; `production-smoke` builds with full dependencies,
 installs production dependencies only, migrates from an unrelated working

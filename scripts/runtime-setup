@@ -10,4 +10,4 @@ fi
 npx playwright install chromium firefox webkit
 docker compose up -d --wait db
 npm run db:migrate
-npm run db:seed
+NODE_ENV=development npm run db:seed
