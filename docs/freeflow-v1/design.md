@@ -21,8 +21,11 @@ Future Capacitor static shell ── hosted public JSON only
 
 | Choice | Status and reason |
 |---|---|
-| Node.js 24 LTS, npm and committed lockfile | **Recommended:** supported LTS baseline satisfying the repository's Node 22.13+ minimum; pin the same major locally, in CI and Railway. |
+| Node.js 24 LTS, npm and committed lockfile | **Decided (D22, A15):** `.nvmrc` and `.node-version` contain `24`, `engines.node` is `>=24 <25`, and CI reads `node-version-file`; Railway uses the same pin or `NIXPACKS_NODE_VERSION=24` if its builder ignores the files. A Node upgrade changes both pin files, `engines`, `@types/node` and the lockfile together; 24.x patch levels may differ (A15). |
+| `@types/node` 24.x | **Decided (D23):** types track the Node 24 runtime line, not the former Node 22 line; refresh the lockfile with the upgrade and keep type-check and build green. |
 | SvelteKit, TypeScript, Node adapter | **Decided:** approved stack; the Node adapter is Railway's documented SSR target. Build with `npm run build`, start with `npm run start` (`node build`). |
+| Development build, production runtime and migrations | **Decided (D17, A18):** `npm ci` including devDependencies builds the app; the runtime and migrations use `npm ci --omit=dev` after the build and must not need `tsx`, `vite`, `drizzle-kit` or another devDependency. The build emits a compiled migration entrypoint and copies `drizzle/` into the runtime artifact; `npm run db:migrate` runs that entrypoint with production dependencies only. |
+| Structured logger seam | **Decided (D27):** one small structured JSON logger used by startup, pool, migration and job code; delivery is non-blocking and must not hold a public request open. Sentry exception capture and alerting remain with #3 or later. |
 | PostgreSQL 18, Drizzle ORM and checked-in Drizzle migrations | **Recommended:** Railway supports the major version; Drizzle provides typed SQL without hiding required constraints. Pin PostgreSQL 18 in Compose, CI and Railway. |
 | Zod at API, form, YouTube and local-storage boundaries | **Recommended:** one schema-validation tool for all untrusted input; types alone are insufficient. |
 | Better Auth email/password with Drizzle database sessions | **Recommended:** documented SvelteKit integration, revocable sessions and database rate limits; disable public registration and self-service reset. |
@@ -47,6 +50,10 @@ Future Capacitor static shell ── hosted public JSON only
 PostgreSQL constraints enforce required FKs, unique source IDs/normalised names, positive published duration and valid publication/review combinations. A database trigger rejects body-tag self-parenting and cycles; a recursive descendant query supports filters. `RoutineTag` queries use `EXISTS` to avoid duplicate results. Optimistic updates must match both UUID and `version`, returning a conflict on stale edits.
 
 Indexes cover unique YouTube IDs, channel FK, tag joins, parent tags, normalised email, session expiry and a partial published/available discovery index. At this scale, parameterised case-insensitive title/channel substring scans are sufficient; add trigram indexes only after measured growth. Results use keyset pagination ordered by case-insensitive title then UUID, with **24 items per page (Recommended)**. Duration ranges are versioned configuration validated at startup as ordered, non-overlapping, lower-inclusive/upper-exclusive ranges; production values still await the catalog audit.
+
+**Decided (D26, A19):** commit the regenerated `drizzle/meta/0000_snapshot.json` for the existing `0000_initial` journal entry so Drizzle's metadata describes the schema that is already applied. This is metadata only: it must not alter the applied SQL migration, and a real `drizzle-kit generate` diff becomes a separate approved change. CI runs a schema/metadata sync check that fails when the snapshot and schema drift.
+
+**Decided (D29):** the synthetic seed is idempotent for local and test use, and `npm run db:seed` refuses to run unless `NODE_ENV` is `development` or `test`. The guard applies at both the CLI and the seed function, exits non-zero before connecting, and has no production override in V1.
 
 ## Key flows
 
@@ -78,24 +85,49 @@ The root Makefile provides this command interface; each target delegates to the 
 
 Direct npm equivalents remain available for contributors without Make. Production-like acceptance can use `make prod` or `npm run build && npm run start`.
 
-**CI:** GitHub Actions uses Node 24, PostgreSQL 18, `npm ci`, migrations and disposable fixture data. **Staging:** one Railway web service/PostgreSQL environment tracks `feature/freeflow-v1`, providing the deployable acceptance URL for ticket slices. **Production:** a separate Railway environment tracks `main`.
+**CI:** GitHub Actions reads the Node 24 pin file, uses PostgreSQL 18, installs the lockfile with `npm ci` including devDependencies, runs migrations and disposable fixture data, and separately proves the production-pruned path with `production-smoke`. **Staging:** one Railway web service/PostgreSQL environment builds `feature/freeflow-v1`, providing the deployable acceptance URL for ticket slices. **Production:** a separate Railway environment builds `main` only after the approved feature release. The staging service must track `feature/freeflow-v1`; building `main` before release is a source-branch error, not an application failure (D32, A21).
 
-Ignored `.env.local` holds local configuration. Railway manages `DATABASE_URL`, `YOUTUBE_API_KEY`, `BETTER_AUTH_SECRET`, `APP_ORIGIN` and `SENTRY_DSN`; YouTube/auth secrets are server-only, never `PUBLIC_`. Staging and production use separate databases, auth secrets and YouTube quota projects. Test fixtures contain no real personal data.
+Ignored `.env.local` holds local configuration. Railway manages the staging and production variables below; staging and production use separate databases, auth secrets and YouTube quota projects. Test fixtures contain no real personal data.
+
+**Environment matrix (Decided — D19, D24):**
+
+| Variable | Local | Staging and production | Required | Secret | Default / notes |
+|---|---|---|---|---|---|
+| `NODE_ENV` | `development`; tests use `test` | `production` | Staging/production | No | `development` locally. Railway sets `production`; tests pass `test`. |
+| `DATABASE_URL` | Local Docker default | Explicit non-localhost URL | Staging/production | Yes, server-only | May fall back to the local default only when `NODE_ENV=development`; tests pass explicit URLs. A missing, blank or localhost URL in staging/production stops startup. |
+| `DATABASE_SSL` | `disable` | Explicit `disable` or `require` | Staging/production | No, server-only | `require` is mandatory when the connection leaves Railway private networking; `disable` is allowed there only with documented network isolation. Certificate verification stays enabled and `rejectUnauthorized: false` is never permitted (A17). |
+| `ORIGIN` | `http://localhost:5173` | Absolute `https://` URL matching the public host | Staging/production | No, server-only | Single canonical origin for adapter-node, Better Auth base URL, CSRF/origin checks, absolute links and secure cookies. `APP_ORIGIN` is retired (D18). |
+| `PROTOCOL_HEADER`, `HOST_HEADER`, `ADDRESS_HEADER`, `XFF_DEPTH` | Unset | `x-forwarded-proto`, `x-forwarded-host`, `x-forwarded-for`, `1` | Railway | No, server-only | Trusted-proxy configuration; only these documented headers are honoured behind Railway's edge, subject to A14. |
+| `BETTER_AUTH_SECRET` | Optional until auth lands | Optional now; required when auth lands (#4) | Not by current web entrypoint | Yes, server-only | The single config module enforces it when the auth entrypoint lands. |
+| `YOUTUBE_API_KEY` | Optional until sync is used | Required by `jobs:sync` | Sync job only | Yes, server-only | Not required by public web startup. |
+| `SENTRY_DSN` | Unset | Optional | No | Yes, server-only | Error capture remains with #3 or later. |
+| `PORT` | `5173` in dev; adapter default otherwise | Platform-provided | No | No | Adapter-node's default applies when unset. |
+| Pool and timeouts | Defaults | Defaults | No | No | `max=10` connections per process/role, `connectionTimeoutMillis=5000`, `idleTimeoutMillis=30000` and a role-specific `application_name`; initial operational values tuneable from Railway metrics (A16). One-shot CLIs may use `allowExitOnIdle`. |
+
+No secret is ever `PUBLIC_` or exposed to browser code. Startup validation names an invalid setting but never prints its value (D19). The seed command refuses to run outside `development` and `test` (D29).
 
 ## Delivery
 
-**Decided:** delivery uses GitHub and Railway. **Recommended:** staging tracks the feature branch and production tracks `main`, so every tracer slice has a public acceptance target without releasing unfinished V1 scope.
+**Decided:** delivery uses GitHub and Railway. **Recommended:** staging tracks `feature/freeflow-v1` and production tracks `main`, so every tracer slice has a public acceptance target without releasing unfinished V1 scope. The staging service must build `feature/freeflow-v1`; production builds `main` only after the approved feature release (D32). The live Railpack failure on `main` was a source-branch and configuration error, not evidence about the build contract (A21).
 
-Ticket branches target `feature/freeflow-v1`; the completed feature later merges to `main`. Required GitHub checks are exactly **`verify`** and **`e2e`** on pull requests and merge commits. Merging a ticket deploys staging; merging the release to `main` deploys production.
+Ticket branches target `feature/freeflow-v1`; the completed feature later merges to `main`. Required GitHub checks are exactly **`verify`**, **`e2e`** and **`production-smoke`** on pull requests and `main`. Merging a ticket deploys staging; merging the release to `main` deploys production.
 
-Railway runs `npm ci` and `npm run build`, then `npm run db:migrate` as a bounded pre-deploy command; failure aborts deployment. `npm run start` must pass `/health/ready` before Railway switches traffic. `/health/live` checks the process and `/health/ready` checks database connectivity and migration revision. Migrations use expand/contract steps compatible with the previous application version. Roll back by redeploying the prior Railway release; destructive migrations require a fresh backup and separate follow-up release.
+CI workflows pin every action to a full commit SHA with a version comment, default to `permissions: contents: read`, grant only required per-job scopes, set `timeout-minutes`, cancel superseded pull-request runs but not `main`, set `persist-credentials: false` on checkout, and never expose secrets to untrusted pull-request jobs (D28).
+
+**Build and start contract (Decided — D17, A18):** Railway and CI run `npm ci` with devDependencies and `npm run build`. The build emits a self-contained, compiled migration entrypoint and copies `drizzle/` into the runtime artifact. The deploy then installs production dependencies with `npm ci --omit=dev`, runs `npm run db:migrate` from that artifact, and starts `npm run start`. Migrations resolve `drizzle/` from the entrypoint's own module URL, never from `process.cwd()`, and fail non-zero when the folder or expected revision is missing. A bounded pre-deploy migration failure aborts deployment before traffic switches; the runtime must not require a dev-only tool.
+
+**Readiness gate contract (for #3):** `/health/live` checks the process; `/health/ready` checks database connectivity and that the applied migration revision is greater than or equal to the build's expected revision. A database ahead of the build is allowed because expand/contract migrations keep the previous release compatible and rollback must not be blocked; readiness returns 503 only when the database is unreachable or behind. The pre-flight supplies the module-relative revision helper and its tests; #3 owns the route, the Railway health gate and security headers (D21, D30).
+
+Migrations use expand/contract steps compatible with the previous application version. Roll back by redeploying the prior Railway release; destructive migrations require a fresh backup and separate follow-up release. Every deployment records its source branch and commit SHA in Railway deployment metadata, and the operator verifies both before accepting it; a deployment whose revision cannot be identified is not acceptable (D32, A20). If Railway does not expose that metadata, #3 adds a non-secret build identifier rather than the pre-flight absorbing it.
 
 ## Testing strategy
 
-**Recommended:** use the smallest three-level suite that covers pure rules, real database integrity and normal browser entry points.
+**Recommended:** use the smallest suite that covers pure rules, real database integrity, normal browser entry points and the production-pruned runtime path.
 
 - **Unit (Vitest):** query/facet canonicalisation, duration boundaries, rule-based tagging, deterministic daily selection, local-state migrations and validation.
 - **Integration (Vitest + real PostgreSQL 18):** migrations, uniqueness/check/trigger constraints, descendant filters, idempotent imports, optimistic locking, source-state transitions, auth revocation and audit transactions. YouTube uses sanitised recorded fixtures and an injected HTTP boundary, never live quota in CI.
+- **Production smoke (CI `production-smoke`):** in order, build with full dependencies; create the production-only install with `npm ci --omit=dev`; run `npm run db:migrate` against a disposable PostgreSQL 18 service; start `npm run start`; check `/health/live`; then query the migration-revision helper used by the future `/health/ready` and assert the applied revision equals the build's expected revision. It fails if the runtime needs a development-only tool or a working-directory-relative migration path. Once #3 adds `/health/ready`, its integration test repeats the revision assertion through the route (D25).
+- **Pre-flight coverage:** unit/integration tests cover config validation (missing, blank or localhost database URL; invalid `ORIGIN`; named setting without its value), trusted proxy headers deriving origin and client address, pool limits/timeouts and explicit TLS verification, the migration resolver and revision comparison, seed-guard refusal under a production-like environment, and logger redaction.
 - **Browser (Playwright):** public search/filter/share, daily and local-storage failures, favourites, admin review/publish and unavailable playback through normal entry points. Run Chromium, Firefox and WebKit; axe checks product-owned UI. Real iOS Safari/Android Chrome and real YouTube playback receive a pre-release smoke test.
 - **Every ticket:** write and run its narrow failing tests before implementation, then add no unrelated scope. Every browser-visible ticket includes accessibility and the relevant failure state; regressions in earlier slices block completion.
 
@@ -110,24 +142,33 @@ npm run test:integration -- <test-file>
 npm run test:e2e -- <test-file>
 ```
 
-The three narrow commands are the RED commands for their respective test levels. CI runs `npm run verify` as `verify` and `npm run test:e2e` as `e2e`.
+The three narrow commands are the RED commands for their respective test levels. CI runs `npm run verify` as `verify` and `npm run test:e2e` as `e2e`; the `production-smoke` job runs the full-dependency build, production-only install, migrate, start, liveness and revision sequence directly.
 
 ## Security
 
 - **Recommended session policy:** database-backed **12-hour absolute sessions**, no sliding refresh or cookie cache; secure, HttpOnly, SameSite=Lax cookies. Verify session and admin-enabled state on every admin request; logout, password change or disabling revokes sessions immediately.
-- **Recommended abuse limits:** database-backed limit of **5 failed sign-ins per 15 minutes per account/IP pair**, generic login errors and trusted Railway proxy-header configuration. Public reads use bounded queries/pages; mutations require origin validation and CSRF protection.
+- **Recommended abuse limits:** database-backed limit of **5 failed sign-ins per 15 minutes per account/IP pair**, generic login errors. The client address comes only from Railway's documented trusted proxy headers (`x-forwarded-for`, `XFF_DEPTH=1`), ignoring client-supplied forwarded values; A14 must be re-verified against a real staging request before client-IP rate limits depend on it. Public reads use bounded queries/pages; mutations require origin validation and CSRF protection.
+- **Decided (D18, D19):** one canonical `ORIGIN` drives the derived public origin, CSRF/origin checks, absolute links and secure-cookie policy; staging and production require an absolute `https://` URL matching the public host. A single Zod-validated config module loads at the start of every entrypoint and stops the process before it listens, migrates or seeds on a missing, blank or invalid required value, naming the setting but never its value. Adapter-node trusts only `x-forwarded-proto`, `x-forwarded-host` and `x-forwarded-for` with `XFF_DEPTH=1`.
+- **Decided (D20, A17):** database TLS is explicit through `DATABASE_SSL`, stated in staging and production. Certificate verification stays enabled, `rejectUnauthorized: false` is forbidden, and the bounded pool and readiness query share one configuration.
 - Validate all external/form/local data with Zod, parameterise SQL and rely on Svelte escaping for untrusted metadata. Use a CSP allowing only required YouTube frame/media/image origins, HSTS in production, `nosniff`, restrictive frame ancestors/referrer/permissions policies and adapter body-size limits.
-- Better Auth password hashing and cryptographic session generation remain library-owned. Secrets use Railway variables, dependency lockfiles and reviewed updates; audit login/security events. Admin recovery is operator-only.
+- Better Auth password hashing and cryptographic session generation remain library-owned. Secrets live only in Railway managed variables, dependency lockfiles and reviewed updates; they never enter source control, logs, error messages or public browser data. Log audit login/security events; admin recovery is operator-only.
 - Visitors can clear all product local keys. **Recommended retention:** purge audit events after **90 days**; retain admin accounts until disabled, then delete or anonymise their identifiers with that purge cycle. Operators handle verified admin export/deletion requests; document actual Railway/Sentry log retention in the launch runbook.
 
 ## Operations
 
-**Recommended:** emit structured JSON with request/run IDs to Railway logs; use Sentry for sanitised server/admin exceptions and Railway metrics for latency, errors, CPU/memory and database health. Track import success/failure, source-unavailable counts, request failures and latency without recording visitor preferences or favourites. Alert on failed syncs, readiness failures, elevated server errors and backup failures; secondary delivery is non-blocking.
+**Recommended:** emit structured JSON logs with timestamp, level, event, role, request or run ID and a sanitised error name and message. Logs never contain `DATABASE_URL`, secrets, SQL parameters, visitor preferences or favourites, or admin-entered content; delivery is non-blocking and never holds a public request open. The pre-flight supplies this logger seam (D27); Sentry capture, alert routing and the `/health/ready` route remain with #3 or later (D30).
+
+Track import success/failure, source-unavailable counts, request failures and latency without recording visitor preferences or favourites. Readiness returns 200 when the database is reachable and the applied migration revision is at least the build's expected revision, and 503 only when the database is unreachable or behind; a database ahead of the build is allowed so rollback is not blocked. Every deployment records its source branch and commit SHA, and rollback redeploys the prior recorded release. When #3 lands, alert on failed syncs, readiness failures, elevated server errors and backup failures with non-blocking delivery. The `jobs:sync` cron, auth and secure-cookie/rate-limit work also remain #3 or later.
+
+Backups and restore testing remain a later slice; the approved target contract is:
 
 Enable Railway **point-in-time recovery (PITR)** and **daily/weekly volume backups** (24-hour/7-day schedules with 6-day/27-day retention), plus a manual pre-migration backup. Confirm the selected Railway plan includes these features; otherwise configure an equivalent restore-tested backup before launch. Before launch, restore PITR to a new sibling PostgreSQL service and verify migrations, routine/tag counts and admin access; also rehearse the same-environment volume-restore flow on staging. Repeat after material recovery changes. No numerical RPO/RTO or availability SLA is claimed. Record that Railway project/account loss requires a future independent backup layer.
 
 ## Risks and spikes
 
+- **Railpack dev-dependency and pruning behaviour:** confirm the builder installs devDependencies before `npm run build` and that a subsequent `npm ci --omit=dev` still runs migrate and start. `production-smoke` is the guard; if Railpack prunes too early, configure the install explicitly rather than moving build tools into runtime dependencies.
+- **Wrong source branch:** staging must build `feature/freeflow-v1`; production builds `main` only after the approved release. Record and verify the branch and commit SHA on every deployment, and reject a deploy whose revision cannot be identified (D32, A20, A21).
+- **Proxy-hop assumption A14:** confirm with a real staging request that Railway presents one trusted hop and that `XFF_DEPTH=1` yields the correct client address before client-IP rate limits depend on it. If the topology differs, change the proxy configuration and tests together.
 - **YouTube semantics and quota:** before import implementation, spike the uploads-playlist/videos flow against one real channel and fixtures for private, deleted, live/upcoming and non-embeddable videos. Confirm quota budget and that only successful per-video checks change availability.
 - **Auth integration:** in the tracer/auth slice verify Better Auth's current SvelteKit/Drizzle transaction support, disabled-user revocation, secure cookies and Railway proxy/IP handling; do not build custom cryptography.
 - **Player and installability:** verify click-to-play error events, privacy-enhanced playback, manifest installation and keyboard/touch behavior on target browsers. Browser iframe limitations must not remove the source-link fallback.
@@ -136,4 +177,4 @@ Enable Railway **point-in-time recovery (PITR)** and **daily/weekly volume backu
 
 ## Definition of done
 
-A ticket is done when its acceptance criteria pass through the normal staging entry point, targeted RED tests now pass, `verify` and `e2e` pass on its merge commit, and no earlier slice regresses. Data changes include migrated integration coverage; browser changes include keyboard/responsive/axe checks; admin changes include authorisation and audit coverage. Documentation and operational runbooks change with behavior. Final production release additionally requires real-player/device smoke tests, successful Railway health checks, configured alerts/backups and a recorded restore drill.
+A ticket is done when its acceptance criteria pass through the normal staging entry point, targeted RED tests now pass, `verify`, `e2e` and `production-smoke` pass on its merge commit, and no earlier slice regresses. Data changes include migrated integration coverage; browser changes include keyboard/responsive/axe checks; admin changes include authorisation and audit coverage. Documentation and operational runbooks change with behavior. Final production release additionally requires real-player/device smoke tests, successful Railway health checks, configured alerts/backups and a recorded restore drill.

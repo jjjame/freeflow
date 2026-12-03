@@ -1,14 +1,31 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "permissions": [
-    { "action": "shell", "resource": "git *", "effect": "ask" },
-    { "action": "shell", "resource": "gh *", "effect": "ask" },
     { "action": "shell", "resource": "git status *", "effect": "allow" },
     { "action": "shell", "resource": "git diff *", "effect": "allow" },
     { "action": "shell", "resource": "git log *", "effect": "allow" },
     { "action": "shell", "resource": "gh repo view *", "effect": "allow" },
     { "action": "shell", "resource": "gh issue view *", "effect": "allow" },
-    { "action": "shell", "resource": "gh pr view *", "effect": "allow" }
+    { "action": "shell", "resource": "gh pr view *", "effect": "allow" },
+    { "action": "shell", "resource": "gh --version", "effect": "allow" },
+    { "action": "shell", "resource": "gh label create *", "effect": "allow" },
+    { "action": "shell", "resource": "gh issue create *", "effect": "allow" },
+    { "action": "shell", "resource": "gh issue edit *", "effect": "allow" },
+    { "action": "shell", "resource": "gh api -X GET *", "effect": "allow" },
+    { "action": "shell", "resource": "git hash-object --no-filters -- *", "effect": "allow" },
+    { "action": "shell", "resource": "git ls-files --with-tree=HEAD -- *", "effect": "allow" },
+    { "action": "shell", "resource": "ls -ld -- *", "effect": "allow" },
+    { "action": "shell", "resource": "mktemp .discovery-publish-*", "effect": "allow" },
+    { "action": "shell", "resource": "rm .discovery-publish-*", "effect": "allow" },
+    { "action": "shell", "resource": "node .opencode/skills/publish-tickets/cleanup.mjs *", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/verify-red", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/verify-full", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/runtime-setup", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/runtime-qa-start", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/runtime-cleanup", "effect": "allow" },
+    { "action": "shell", "resource": "bash scripts/secrets", "effect": "allow" },
+    { "action": "shell", "resource": "node --experimental-strip-types .opencode/skills/acceptance-qa/qa.ts *", "effect": "allow" },
+    { "action": "shell", "resource": "jq *", "effect": "allow" }
   ],
   "experimental": {
     "subagent_depth": 2
