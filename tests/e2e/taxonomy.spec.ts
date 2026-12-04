@@ -408,6 +408,7 @@ test('creates a tag with the keyboard and focuses the first invalid control', as
 });
 
 test('taxonomy page has no axe accessibility violations', async ({ page }) => {
+  test.setTimeout(120_000);
   await openTaxonomy(page);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);

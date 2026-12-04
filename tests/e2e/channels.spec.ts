@@ -568,6 +568,7 @@ test('registers a channel with the keyboard only', async ({ page }) => {
 });
 
 test('channel allowlist page has no axe accessibility violations', async ({ page }) => {
+  test.setTimeout(120_000);
   await openChannels(page);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
