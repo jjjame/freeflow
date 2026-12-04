@@ -10,6 +10,7 @@
 
 <h1>Admin</h1>
 <p><a href="/admin/taxonomy">Taxonomy</a></p>
+<p><a href="/admin/channels">Channels</a></p>
 <section>
   <h2>Session</h2>
   <dl>

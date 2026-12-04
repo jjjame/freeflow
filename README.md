@@ -118,6 +118,12 @@ password changes and enable/disable operations. They store the email and client
 address but never a password, session token, cookie value, auth secret or
 database URL.
 
+The channel allowlist stores each YouTube channel ID, display name and default
+body-focus, discipline, experience-level and equipment tags. Default tags apply
+only to future imports; changing them never rewrites existing routine titles,
+tags or publication state. Registering a channel and changing its defaults are
+both recorded in the audit log.
+
 Operator recovery uses the interactive commands, which read passwords from
 stdin without echoing:
 
