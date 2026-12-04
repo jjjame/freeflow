@@ -59,16 +59,20 @@ The agent's default permission lists the only browser tools it may call:
 click  fill  fill_form  hover  press_key
 list_pages  navigate_page  new_page  select_page
 take_snapshot  take_screenshot
+emulate  get_css_styles  lighthouse_audit
 ```
 
 These are the tool names in `chrome-devtools-mcp@1.14.0`, with the
 `chrome-devtools_` server prefix OpenCode adds. If the project renames the
 server, update each explicit name to the new prefix; do not replace them with
 a wildcard. Do not add script evaluation, network or console reading,
-performance, memory, PWA, extension or WebMCP tools. The pinned package has no
-dedicated scroll tool; scroll with `press_key` (`PageDown`, `ArrowDown`, tabs)
-as a keyboard user would. If a ticket truly needs one more normal UI tool, such
-as `handle_dialog`, `upload_file` or mobile viewport emulation, add only that
+performance, memory, PWA, extension or WebMCP tools. Use `emulate` only for the
+`viewport` parameter; never use its network, header, geolocation or user-agent
+overrides. Use `lighthouse_audit` only for accessibility and touch-target
+evidence, and never pass `outputDirPath`. The pinned package has no dedicated
+scroll tool; scroll with `press_key` (`PageDown`, `ArrowDown`, tabs) as a
+keyboard user would. If a ticket truly needs one more normal UI tool, such as
+`handle_dialog`, `upload_file` or mobile viewport emulation, add only that
 explicit tool for that project; never add a wildcard.
 
 Call `take_snapshot` and `take_screenshot` without `filePath`; both return
@@ -81,6 +85,35 @@ required for this policy; it disables `evaluate_script`, logpoints and the
 `initScript` parameter on `navigate_page`, and blocks `javascript:`, `data:`
 and `vbscript:` navigation. `--no-file-navigations` blocks `file:` URLs; the
 journey starts at the supplied http(s) app.
+
+### Mobile, accessibility and touch evidence
+
+For a criterion about responsive layout, mobile use, touch targets, keyboard
+focus or screen-reader labels, verify it with the enabled browser tools:
+
+- `emulate` sets the viewport. Pass only `viewport`, for example
+  `375x667x3,mobile,touch`. Do not use `networkConditions` to simulate a
+  server-side database failure; that only disconnects the browser.
+- `take_snapshot` is the accessibility tree a screen reader consumes. Check
+  landmarks, accessible names, heading levels, focused state and the text of
+  `status` and `alert` live regions before and after an interaction.
+- `get_css_styles` reports computed values for a snapshot UID. Use `width`,
+  `height`, `min-width` and `min-height` to check the 24x24 touch-target
+  baseline, and `outline-style`, `outline-width`, `outline-color` and
+  `outline-offset` to check visible keyboard focus. Read the computed values,
+  not the matched rule declarations.
+- `lighthouse_audit` with `device: "mobile"` runs the accessibility category,
+  including the `target-size` audit. Read the inline category scores and
+  failing audits. Ignore the SEO `meta-description` audit unless the ticket
+  asks for it. Never set `outputDirPath`; the tool writes temporary reports on
+  its own, but they are not evidence and must not be cited or opened.
+- Use `click` for touch navigation under touch emulation and `press_key` for
+  keyboard operation.
+
+A database failure is not a browser-emulation state. The lead starts a
+disposable app instance whose `DATABASE_URL` points at an unreachable database
+and gives QA that second base URL. QA navigates there and observes the public
+503 page. Do not use `networkConditions: "Offline"` for this criterion.
 
 Start the app before the browser session and give the agent the base URL and
 the supplied test account. Sign in through the normal form. From the landing

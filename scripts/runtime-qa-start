@@ -4,22 +4,78 @@ cd "$(dirname "$0")/.."
 . ./scripts/local-env
 runtime_dir=.git/tech-lead/runtime
 mkdir -p "$runtime_dir"
-if [ -f "$runtime_dir/qa.pid" ] && kill -0 "$(cat "$runtime_dir/qa.pid")" 2>/dev/null; then
-  exit 0
-fi
-if curl -fsS http://localhost:5173/ >/dev/null 2>&1; then
-  exit 0
-fi
-docker compose up -d --wait db
-npm run db:migrate
-npm run db:seed
-setsid nohup npm run dev >"$runtime_dir/qa.log" 2>&1 < /dev/null &
-echo $! >"$runtime_dir/qa.pid"
-for _ in $(seq 1 90); do
-  if curl -fsS http://localhost:5173/ >/dev/null 2>&1; then
-    exit 0
+failure_port=5180
+failure_url="http://localhost:${failure_port}"
+
+wait_for_url() {
+  local url=$1
+  local expected=$2
+  local attempts=$3
+  local code=""
+  for _ in $(seq 1 "$attempts"); do
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || true)
+    if [ "$code" = "$expected" ]; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+stop_group() {
+  local pid_file=$1
+  if [ ! -f "$pid_file" ]; then
+    return 0
   fi
-  sleep 1
-done
-echo "QA server did not become ready at http://localhost:5173" >&2
-exit 1
+  local pid
+  pid=$(cat "$pid_file")
+  if kill -0 -- "-$pid" 2>/dev/null; then
+    kill -TERM -- "-$pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      kill -0 -- "-$pid" 2>/dev/null || break
+      sleep 0.5
+    done
+    kill -KILL -- "-$pid" 2>/dev/null || true
+  fi
+  rm -f "$pid_file"
+}
+
+ensure_normal() {
+  if [ -f "$runtime_dir/qa.pid" ] && kill -0 "$(cat "$runtime_dir/qa.pid")" 2>/dev/null; then
+    return 0
+  fi
+  if curl -fsS http://localhost:5173/ >/dev/null 2>&1; then
+    return 0
+  fi
+  docker compose up -d --wait db
+  npm run db:migrate
+  npm run db:seed
+  setsid nohup npm run dev >"$runtime_dir/qa.log" 2>&1 < /dev/null &
+  echo $! >"$runtime_dir/qa.pid"
+  if wait_for_url http://localhost:5173/ 200 90; then
+    return 0
+  fi
+  echo "QA server did not become ready at http://localhost:5173" >&2
+  return 1
+}
+
+ensure_failure() {
+  if [ ! -f build/index.js ]; then
+    echo "QA failure server needs build/index.js; run scripts/verify-full first" >&2
+    return 1
+  fi
+  stop_group "$runtime_dir/qa-failure.pid"
+  env NODE_ENV=development PORT="$failure_port" ORIGIN="$failure_url" \
+    DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:1/freeflow \
+    DATABASE_SSL=disable \
+    setsid nohup node build >"$runtime_dir/qa-failure.log" 2>&1 < /dev/null &
+  echo $! >"$runtime_dir/qa-failure.pid"
+  if wait_for_url "$failure_url/" 503 90; then
+    return 0
+  fi
+  echo "QA failure server did not become ready at $failure_url" >&2
+  return 1
+}
+
+ensure_normal
+ensure_failure
