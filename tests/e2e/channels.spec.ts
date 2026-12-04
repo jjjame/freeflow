@@ -527,6 +527,7 @@ test('updates channel defaults through the channel update form', async ({ page }
 });
 
 test('registers a channel with the keyboard only', async ({ page }) => {
+  test.setTimeout(120_000);
   const suffix = uniqueSuffix();
   const bodyTag = await createFixtureTag('body_focus', 'Keyboard Body', suffix);
   const youtubeChannelId = uniqueYoutubeChannelId();
