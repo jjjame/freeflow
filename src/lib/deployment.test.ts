@@ -128,6 +128,8 @@ describe('deployment documentation', () => {
       DATABASE_URL: 'postgres://freeflow:staging-password@db.internal:5432/freeflow',
       DATABASE_SSL: 'require',
       ORIGIN: 'https://freeflow-staging.up.railway.app',
+      BETTER_AUTH_SECRET:
+        'better-auth-secret-value-0123456789abcdef0123456789abcdef0123456789abcdef',
       XFF_DEPTH: '1',
     };
 
@@ -139,6 +141,7 @@ describe('deployment documentation', () => {
 
     const notes = readRequiredFile(deploymentDocument);
 
+    expect(notes).toContain('BETTER_AUTH_SECRET');
     for (const variable of ['XFF_DEPTH', 'PROTOCOL_HEADER', 'HOST_HEADER', 'ADDRESS_HEADER']) {
       expect(notes).toContain(variable);
     }
