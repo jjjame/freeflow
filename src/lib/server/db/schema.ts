@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -156,8 +157,30 @@ export const tags = pgTable(
   (table) => [
     unique('tags_kind_normalized_name_unique').on(table.kind, table.normalizedName),
     unique('tags_kind_slug_unique').on(table.kind, table.slug),
+    unique('tags_id_kind_unique').on(table.id, table.kind),
     check('tags_parent_kind_check', sql`parent_id is null or kind = 'body_focus'`),
     index('tags_parent_id_idx').on(table.parentId),
+  ],
+);
+
+export const channelDefaultTags = pgTable(
+  'channel_default_tags',
+  {
+    channelId: uuid('channel_id')
+      .notNull()
+      .references(() => channels.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id').notNull(),
+    kind: tagKind('kind').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.channelId, table.tagId] }),
+    foreignKey({
+      name: 'channel_default_tags_tag_id_kind_fk',
+      columns: [table.tagId, table.kind],
+      foreignColumns: [tags.id, tags.kind],
+    }).onDelete('restrict'),
+    index('channel_default_tags_tag_id_idx').on(table.tagId),
   ],
 );
 

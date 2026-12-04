@@ -80,7 +80,7 @@ function translateError(error: unknown, foreignKeyError: TaxonomyErrorCode): unk
   if (code === '23514' || code === 'P0001') {
     return new TaxonomyError('cycle');
   }
-  if (code === '23503') {
+  if (code === '23503' || code === '23001') {
     return new TaxonomyError(foreignKeyError);
   }
   return error;

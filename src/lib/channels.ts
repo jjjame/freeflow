@@ -29,13 +29,13 @@ export interface ChannelImportProfile {
 }
 
 export function normalizeYoutubeChannelId(value: string): string {
-  throw new Error('not implemented');
+  return value.trim();
 }
 
 export function normalizeChannelDisplayName(value: string): string {
-  throw new Error('not implemented');
+  return value.trim();
 }
 
 export function isValidYoutubeChannelId(value: string): boolean {
-  throw new Error('not implemented');
+  return /^[A-Za-z0-9_-]{3,100}$/.test(value);
 }
