@@ -57,6 +57,18 @@ type Journal = {
   entries?: JournalEntry[];
 };
 
+type DockerfileStage = {
+  base: string;
+  name: string;
+  body: string;
+};
+
+type CopyInstruction = {
+  from?: string;
+  sources: string[];
+  destination: string;
+};
+
 function repositoryPath(relativePath: string): string {
   return fileURLToPath(new URL(relativePath, import.meta.url));
 }
@@ -138,17 +150,6 @@ function pushIncludesMain(triggers: string): boolean {
   return childLines.slice(branchesStart).some((line) => /\bmain\b/.test(line));
 }
 
-function expectOrdered(text: string, tokens: string[]): void {
-  let previousIndex = -1;
-  for (const token of tokens) {
-    const index = text.indexOf(token, previousIndex + 1);
-    expect(index, `${token} should appear after the previous production step`).toBeGreaterThan(
-      previousIndex,
-    );
-    previousIndex = index;
-  }
-}
-
 function snapshotEntry<T extends { name?: string }>(
   entries: Record<string, T> | undefined,
   name: string,
@@ -165,6 +166,153 @@ function snapshotIndexColumns(index: SnapshotIndex | undefined): string[] {
   return (index?.columns ?? []).map((column) =>
     typeof column === 'string' ? column : (column.expression ?? ''),
   );
+}
+
+function dockerfileInstructions(dockerfile: string): string[] {
+  const instructions: string[] = [];
+  let pending = '';
+  for (const rawLine of dockerfile.split('\n')) {
+    const line = rawLine.trim();
+    if (pending === '' && (line === '' || line.startsWith('#'))) {
+      continue;
+    }
+    pending = pending === '' ? line : `${pending} ${line}`;
+    if (pending.endsWith('\\')) {
+      pending = pending.slice(0, -1).trimEnd();
+      continue;
+    }
+    instructions.push(pending);
+    pending = '';
+  }
+  if (pending !== '') {
+    instructions.push(pending);
+  }
+  return instructions;
+}
+
+function dockerfileStages(dockerfile: string): DockerfileStage[] {
+  const stages: DockerfileStage[] = [];
+  for (const instruction of dockerfileInstructions(dockerfile)) {
+    const fromMatch = instruction.match(/^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?$/i);
+    if (fromMatch) {
+      const stage: DockerfileStage = {
+        base: fromMatch[1],
+        name: fromMatch[2] ?? `stage-${stages.length}`,
+        body: '',
+      };
+      stages.push(stage);
+      continue;
+    }
+    const current = stages[stages.length - 1];
+    if (current) {
+      current.body = current.body === '' ? instruction : `${current.body}\n${instruction}`;
+    }
+  }
+  return stages;
+}
+
+function stageContaining(
+  stages: DockerfileStage[],
+  instructionPattern: RegExp,
+): DockerfileStage | undefined {
+  return stages.find((stage) => instructionPattern.test(stage.body));
+}
+
+function resolveStageReference(
+  stages: DockerfileStage[],
+  reference: string | undefined,
+): DockerfileStage | undefined {
+  if (reference === undefined) {
+    return undefined;
+  }
+  if (/^\d+$/.test(reference)) {
+    return stages[Number(reference)];
+  }
+  return stages.find((stage) => stage.name === reference);
+}
+
+function copyInstructions(stageBody: string): CopyInstruction[] {
+  return stageBody
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^COPY\s/i.test(line))
+    .map((line) => {
+      const tokens = line.replace(/^COPY\s+/i, '').trim().split(/\s+/);
+      const flags = tokens.filter((token) => token.startsWith('--'));
+      const operands = tokens.filter((token) => !token.startsWith('--'));
+      const fromFlag = flags.find((flag) => flag.startsWith('--from='));
+      return {
+        from: fromFlag?.slice('--from='.length),
+        sources: operands.slice(0, -1),
+        destination: operands[operands.length - 1] ?? '',
+      };
+    });
+}
+
+function copySourceMatches(source: string, name: string): boolean {
+  const normalised = source.replace(/\/+$/, '');
+  return normalised === name || normalised.endsWith(`/${name}`);
+}
+
+function isAllowedRuntimeCopySource(source: string): boolean {
+  return ['build', 'node_modules', 'package.json'].some((name) => copySourceMatches(source, name));
+}
+
+function copiesSource(copies: CopyInstruction[], name: string): boolean {
+  return copies.some((copy) => copy.sources.some((source) => copySourceMatches(source, name)));
+}
+
+function dockerignorePatternRegex(pattern: string): RegExp {
+  let source = '^';
+  for (let index = 0; index < pattern.length; index += 1) {
+    const character = pattern[index];
+    if (character === '*') {
+      if (pattern[index + 1] === '*') {
+        source += '.*';
+        index += 1;
+      } else {
+        source += '[^/]*';
+      }
+    } else if (character === '?') {
+      source += '.';
+    } else if ('\\^$+.()[]{}|'.includes(character)) {
+      source += `\\${character}`;
+    } else {
+      source += character;
+    }
+  }
+  return new RegExp(`${source}(?:/.*)?$`);
+}
+
+function dockerignoreMatches(pattern: string, path: string): boolean {
+  const normalised = pattern.replace(/^\.?\/+/, '').replace(/\/+$/, '');
+  if (normalised === '') {
+    return false;
+  }
+  return dockerignorePatternRegex(normalised).test(path);
+}
+
+function dockerignoreExcludesPath(ignore: string, path: string): boolean {
+  let excluded = false;
+  for (const rawLine of ignore.split('\n')) {
+    const line = rawLine.trim();
+    if (line === '' || line.startsWith('#')) {
+      continue;
+    }
+    const negated = line.startsWith('!');
+    const pattern = negated ? line.slice(1).trim() : line;
+    if (dockerignoreMatches(pattern, path)) {
+      excluded = !negated;
+    }
+  }
+  return excluded;
+}
+
+function deploymentDocumentation(): string {
+  return [
+    readRequiredFile('../../docs/freeflow-v1/deployment.md'),
+    readOptionalFile('../../README.md'),
+  ].join('\n');
 }
 
 describe('Node runtime pin', () => {
@@ -308,6 +456,231 @@ describe('production artifact scripts', () => {
   });
 });
 
+describe('production Dockerfile', () => {
+  it('builds in a Node 24 builder stage with devDependencies', () => {
+    const dockerfile = readRequiredFile('../../Dockerfile');
+    const stages = dockerfileStages(dockerfile);
+    const builder = stageContaining(stages, /^RUN\s+.*\bnpm run build\b/m);
+    const builderBody = builder?.body ?? '';
+
+    expect(stages.length).toBeGreaterThanOrEqual(3);
+    expect(builder).toBeDefined();
+    expect(builder?.base).toMatch(/^node:24(?:[.-][\w.-]+)?(?:@sha256:[a-f0-9]+)?$/);
+    expect(builderBody).toMatch(/^RUN\s+.*\bnpm ci\b/m);
+    expect(builderBody).not.toMatch(/--omit=dev/);
+    expect(builderBody).toMatch(/^RUN\s+.*\bnpm run build\b/m);
+  });
+
+  it('installs production dependencies in a separate stage and forwards only node_modules', () => {
+    const stages = dockerfileStages(readRequiredFile('../../Dockerfile'));
+    const buildStage = stageContaining(stages, /^RUN\s+.*\bnpm run build\b/m);
+    const productionDependencies = stageContaining(
+      stages,
+      /^RUN\s+.*\bnpm ci --omit=dev --ignore-scripts\b/m,
+    );
+    const runtime = stages[stages.length - 1];
+
+    expect(productionDependencies).toBeDefined();
+    expect(productionDependencies).not.toBe(buildStage);
+    expect(runtime).toBeDefined();
+    expect(runtime).not.toBe(productionDependencies);
+
+    const runtimeCopies = copyInstructions(runtime?.body ?? '').filter(
+      (copy) => resolveStageReference(stages, copy.from) === productionDependencies,
+    );
+
+    expect(runtimeCopies).toHaveLength(1);
+    expect(runtimeCopies[0]?.sources.length).toBeGreaterThan(0);
+    for (const source of runtimeCopies[0]?.sources ?? []) {
+      expect(copySourceMatches(source, 'node_modules')).toBe(true);
+    }
+  });
+
+  it('copies only the runtime allowlist into the final stage', () => {
+    const stages = dockerfileStages(readRequiredFile('../../Dockerfile'));
+    const runtime = stages[stages.length - 1];
+    const runtimeBody = runtime?.body ?? '';
+    const copies = copyInstructions(runtimeBody);
+
+    expect(runtime).toBeDefined();
+    expect(copiesSource(copies, 'build')).toBe(true);
+    expect(copiesSource(copies, 'node_modules')).toBe(true);
+    expect(copiesSource(copies, 'package.json')).toBe(true);
+    for (const copy of copies) {
+      for (const source of copy.sources) {
+        expect(
+          isAllowedRuntimeCopySource(source),
+          `${source} should not enter the final image`,
+        ).toBe(true);
+      }
+    }
+    expect(runtimeBody).not.toMatch(/^COPY\s+(?:--\S+\s+)*\.(?:\s|$)/m);
+    expect(runtimeBody).not.toMatch(/^COPY\s+(?:--\S+\s+)*package-lock\.json(?:\s|$)/m);
+  });
+
+  it('runs as the non-root node user with production settings and the start script', () => {
+    const stages = dockerfileStages(readRequiredFile('../../Dockerfile'));
+    const runtime = stages[stages.length - 1];
+    const runtimeBody = runtime?.body ?? '';
+
+    expect(runtime).toBeDefined();
+    expect(runtimeBody).toMatch(/^USER\s+node(?::node)?\s*$/m);
+    expect(runtimeBody).toMatch(/^ENV\s+NODE_ENV[=\s]+production\b/m);
+    expect(runtimeBody).toMatch(/^(?:CMD|ENTRYPOINT)\s+.*npm["',\s]*run["',\s]*start/m);
+    expect(runtimeBody).not.toMatch(/^ENV\s+PORT\b/m);
+    expect(runtimeBody).not.toMatch(/^ARG\s+PORT\b/m);
+  });
+
+  it('takes secrets from the platform instead of the image', () => {
+    const dockerfile = readRequiredFile('../../Dockerfile');
+
+    expect(dockerfile).not.toMatch(
+      /^\s*(?:ARG|ENV)\s+(?:PORT|DATABASE_URL|DATABASE_SSL|ORIGIN|BETTER_AUTH_SECRET|YOUTUBE_API_KEY|SENTRY_DSN)\b/m,
+    );
+    expect(dockerfile).not.toMatch(/^\s*(?:COPY|ADD)\s+.*\.env(?:\s|$)/m);
+  });
+});
+
+describe('Docker build context', () => {
+  it('excludes repository-only paths the builder does not need', () => {
+    const ignore = readRequiredFile('../../.dockerignore');
+    const excludedPaths = [
+      '.git',
+      'docs',
+      '.opencode',
+      'AGENTS.md',
+      'README.md',
+      '.github',
+      '.svelte-kit',
+      'test-results',
+      'playwright-report',
+      '.env.example',
+      '.env',
+      '.env.local',
+    ];
+
+    for (const path of excludedPaths) {
+      expect(dockerignoreExcludesPath(ignore, path), `${path} should be excluded`).toBe(true);
+    }
+  });
+
+  it('keeps every builder input in the build context', () => {
+    const ignore = readRequiredFile('../../.dockerignore');
+    const builderInputs = [
+      'src',
+      'svelte.config.js',
+      'vite.config.ts',
+      'vite.migrate.config.ts',
+      'tsconfig.json',
+      'eslint.config.js',
+      '.prettierrc',
+      'scripts',
+      'static',
+      'drizzle',
+      'package.json',
+      'package-lock.json',
+    ];
+
+    for (const path of builderInputs) {
+      expect(
+        dockerignoreExcludesPath(ignore, path),
+        `${path} should stay in the build context`,
+      ).toBe(false);
+    }
+  });
+});
+
+describe('deployment documentation', () => {
+  it('documents the production image contract and commands', () => {
+    const documentation = deploymentDocumentation();
+
+    expect(documentation).toMatch(/Dockerfile/);
+    expect(documentation).toMatch(/Node(?:\.js)? 24|node:24/);
+    expect(documentation).toMatch(/npm ci --omit=dev --ignore-scripts/);
+    expect(documentation).toMatch(/docker build/);
+    expect(documentation).toMatch(/docker run/);
+    for (const path of [
+      'build/index.js',
+      'build/client',
+      'build/migrate.js',
+      'build/revision.js',
+      'build/drizzle',
+    ]) {
+      expect(documentation).toContain(path);
+    }
+    expect(documentation).toMatch(/npm run db:migrate/);
+    expect(documentation).toMatch(/npm run start/);
+    expect(documentation).toMatch(/\/health\/live/);
+  });
+
+  it('documents the required image configuration without secret values', () => {
+    const documentation = deploymentDocumentation();
+    const requiredSettings = [
+      'NODE_ENV',
+      'DATABASE_URL',
+      'DATABASE_SSL',
+      'ORIGIN',
+      'BETTER_AUTH_SECRET',
+      'PORT',
+    ];
+
+    for (const setting of requiredSettings) {
+      expect(documentation).toContain(setting);
+    }
+    expect(documentation).toMatch(/platform (?:secret|variables)|Railway variables/i);
+  });
+
+  it('records the source branch, commit SHA and Dockerfile builder', () => {
+    const documentation = deploymentDocumentation();
+
+    expect(documentation).toMatch(/feature\/freeflow-v1/);
+    expect(documentation).toMatch(/\bmain\b/);
+    expect(documentation).toMatch(/commit SHA/i);
+    expect(documentation).toMatch(/builder/i);
+    expect(documentation).toMatch(/Railpack/);
+    expect(documentation).toMatch(/Dockerfile builder|Docker builder/i);
+    expect(documentation).toMatch(/auto.?detect/i);
+    expect(documentation).toMatch(/select[^\n]*Dockerfile|Dockerfile[^\n]*select/i);
+  });
+
+  it('documents rollback by redeploying the prior release', () => {
+    const documentation = deploymentDocumentation();
+
+    expect(documentation).toMatch(/rollback/i);
+    expect(documentation).toMatch(/(?:redeploy|re-deploy)[^\n]*(?:prior|previous)/i);
+    expect(documentation).toMatch(/prior healthy|previous healthy|prior release/i);
+  });
+
+  it('documents the main staging-evidence gate while earlier deploys stay open', () => {
+    const documentation = deploymentDocumentation();
+
+    expect(documentation).toMatch(
+      /\bmain\b[^\n]*(?:staging|evidence)|(?:staging|evidence)[^\n]*\bmain\b/i,
+    );
+    expect(documentation).toMatch(/staging[^\n]*health|health[^\n]*staging/i);
+    expect(documentation).toMatch(/production-smoke/);
+    expect(documentation).toMatch(/image[- ]content (?:evidence|assertions?)/i);
+    expect(documentation).toMatch(/not gated|ungated|does not gate/i);
+    expect(documentation).toMatch(/earlier staging/i);
+  });
+
+  it('documents migration and health-check failures that keep the healthy service serving', () => {
+    const documentation = deploymentDocumentation();
+
+    expect(documentation).toMatch(/failed (?:pre-deploy )?migration|migration fail/i);
+    expect(documentation).toMatch(/failed (?:health|readiness) check|health check fail/i);
+    expect(documentation).toMatch(/previous healthy|prior healthy|prior release/i);
+    expect(documentation).toMatch(/traffic/i);
+  });
+
+  it('documents that production smoke fails on a dev-only runtime tool', () => {
+    const documentation = deploymentDocumentation();
+
+    expect(documentation).toMatch(/production-smoke/);
+    expect(documentation).toMatch(/dev-only|development-only/i);
+  });
+});
+
 describe('production smoke workflow', () => {
   it('runs on pull requests and pushes that include main', () => {
     const workflow = readRequiredFile('../../.github/workflows/ci.yml');
@@ -317,24 +690,103 @@ describe('production smoke workflow', () => {
     expect(pushIncludesMain(triggers)).toBe(true);
   });
 
-  it('defines the production-smoke job with the full production path in order', () => {
+  it('builds the production image and runs the pre-deploy migration against PostgreSQL 18', () => {
     const workflow = readRequiredFile('../../.github/workflows/ci.yml');
     const job = workflowJob(workflow, 'production-smoke');
 
     expect(job).not.toBe('');
-    expect(job).toMatch(/node-version-file:\s*['"]?\.nvmrc['"]?/);
-    expectOrdered(job, [
-      'npm ci',
-      'npm run build',
-      'npm ci --omit=dev',
-      'npm run db:migrate',
-      'npm run start',
-      '/health/live',
-    ]);
-    expect(job).toMatch(/\b200\b|--fail\b|curl\s+-[a-zA-Z]*f/);
+    expect(job).toMatch(/postgres:18/);
+    expect(job).toMatch(/(?:docker\s+(?:buildx\s+)?build|docker\/build-push-action)/);
+    expect(job).toMatch(/db:migrate/);
+    expect(job).toMatch(/DATABASE_URL/);
+    expect(job).toMatch(/ORIGIN/);
+    expect(job).toMatch(/docker run/);
+    expect(job).not.toMatch(/^\s*- run:\s*npm ci --omit=dev\s*$/m);
+    expect(job).not.toMatch(/^\s*- run:\s*npm run build\s*$/m);
+  });
+
+  it('starts the image, checks liveness and compares the applied and expected revision', () => {
+    const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const job = workflowJob(workflow, 'production-smoke');
+
+    expect(job).toMatch(/npm run start/);
+    expect(job).toMatch(/\/health\/live/);
+    expect(job).toMatch(/build\/revision\.js/);
+    expect(job).toMatch(/\b200\b|--fail|curl\s+-[a-zA-Z]*f/);
     expect(job).toMatch(/revision/i);
     expect(job).toMatch(/expected/i);
     expect(job).toMatch(/applied/i);
+  });
+
+  it('asserts the image presence and absence contract', () => {
+    const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const job = workflowJob(workflow, 'production-smoke');
+    const lowerJob = job.toLowerCase();
+    const presentPaths = [
+      'build/index.js',
+      'build/client',
+      'build/migrate.js',
+      'build/revision.js',
+      'build/drizzle/meta/_journal.json',
+      'package.json',
+      'node_modules/pg',
+    ];
+    const absentPaths = [
+      'src',
+      'tests',
+      'docs',
+      '.opencode',
+      '.git',
+      'AGENTS.md',
+      'README.md',
+      'Makefile',
+      '.github',
+      '.svelte-kit',
+      'compose.yaml',
+      'docker/',
+      '.env.example',
+      'package-lock.json',
+    ];
+
+    for (const path of presentPaths) {
+      expect(job, `${path} should be asserted present`).toContain(path);
+    }
+    for (const path of absentPaths) {
+      expect(job, `${path} should be asserted absent`).toContain(path);
+    }
+    expect(job).toMatch(/(?<!build\/)\bdrizzle\b/);
+    for (const marker of ['vite', 'typescript', 'drizzle-kit', 'tsx']) {
+      expect(lowerJob, `${marker} should be asserted absent`).toContain(marker);
+    }
+  });
+
+  it('runs the migration from an unrelated working directory', () => {
+    const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const job = workflowJob(workflow, 'production-smoke');
+
+    expect(job).toMatch(/db:migrate/);
+    expect(job).toMatch(/(?:working-directory:|-w\s|--workdir[= ])/);
+  });
+
+  it('does not install build tooling for the runtime migration or start', () => {
+    const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const job = workflowJob(workflow, 'production-smoke');
+
+    expect(job).not.toMatch(/\bnpm ci\b/);
+    expect(job).not.toMatch(/(?:npx|npm\s+exec)\s+tsx/);
+  });
+
+  it('keeps verify and e2e source-based', () => {
+    const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const verifyJob = workflowJob(workflow, 'verify');
+    const e2eJob = workflowJob(workflow, 'e2e');
+
+    expect(verifyJob).toMatch(/^\s*- run:\s*npm ci\s*$/m);
+    expect(verifyJob).toMatch(/^\s*- run:\s*npm run verify\s*$/m);
+    expect(e2eJob).toMatch(/^\s*- run:\s*npm ci\s*$/m);
+    expect(e2eJob).toMatch(/^\s*- run:\s*npm run test:e2e\s*$/m);
+    expect(verifyJob).not.toMatch(/docker\s+(?:buildx\s+)?build/);
+    expect(e2eJob).not.toMatch(/docker\s+(?:buildx\s+)?build/);
   });
 });
 

@@ -185,12 +185,14 @@ describe('Railway configuration', () => {
 });
 
 describe('dependency installation', () => {
-  it('installs the committed lockfile with npm ci and npm ci --omit=dev', () => {
+  it('installs the committed lockfile with npm ci and a production-only image stage', () => {
     const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const dockerfile = readRequiredFile('../../Dockerfile');
     const lockfile = readRequiredJson<Lockfile>('../../package-lock.json');
 
     expect(workflow).toMatch(/^\s*-\s*run:\s*npm ci\s*$/m);
-    expect(workflow).toMatch(/npm ci --omit=dev/);
+    expect(dockerfile).toMatch(/^RUN\s+.*\bnpm ci\b/m);
+    expect(dockerfile).toMatch(/^RUN\s+.*\bnpm ci --omit=dev --ignore-scripts\b/m);
     expect(lockfile.lockfileVersion).toBeGreaterThan(0);
   });
 });
