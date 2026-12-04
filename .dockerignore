@@ -1,0 +1,14 @@
+.git/
+docs/
+.opencode/
+AGENTS.md
+README.md
+.github/
+.svelte-kit/
+test-results/
+playwright-report/
+.env
+.env.*
+node_modules/
+build/
+coverage/

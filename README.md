@@ -165,39 +165,47 @@ migrates and seeds that database before running.
 ## Deployment
 
 Railway runs the app on Node.js 24. The repository pins that version in
-`.nvmrc` and `.node-version`; if the Railway builder ignores those files, set
-`NIXPACKS_NODE_VERSION=24`. A Node upgrade updates both pin files, `engines`,
-`@types/node` and the lockfile together.
+`.nvmrc` and `.node-version`. A Node upgrade updates both pin files, `engines`,
+`@types/node`, the image base and the lockfile together.
 
 Staging tracks `feature/freeflow-v1` and deploys to
 <https://freeflow-staging.up.railway.app/>. Production builds `main` only after
-the approved feature release. Railway runs `npm run db:migrate` as the
-pre-deploy command and uses `/health/ready` as the readiness health check. The
-staging and production web roles require `BETTER_AUTH_SECRET`; startup fails
-before listening when it is missing. The full deployment and rollback runbook is
-in [`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
+the approved feature release. Railway uses the root `Dockerfile` with the
+Dockerfile builder, not Railpack, for both environments; `railway.json` selects
+that builder so a merge does not need a manual service setting.
 
-The production release is:
+The image uses Node 24 and the same contract in staging and production. The
+builder runs `npm ci` with devDependencies and `npm run build`. A separate
+production-dependencies stage runs `npm ci --omit=dev --ignore-scripts` and
+passes only production `node_modules` forward. Peer auto-install is disabled in
+that stage, so dev-only Vite tooling never enters the image. The runtime copies
+only `build/`, production `node_modules` and `package.json`, runs as the non-root
+`node` user with `NODE_ENV=production`, and starts with `npm run start`. `PORT`
+and secrets come from Railway platform variables.
+
+Build and run the image:
 
 ```sh
-npm ci
-npm run build
-npm ci --omit=dev
-npm run db:migrate
-npm run start
+docker build --tag freeflow:local .
+docker run --rm -e DATABASE_URL -e DATABASE_SSL -e ORIGIN freeflow:local npm run db:migrate
+docker run --rm -e DATABASE_URL -e DATABASE_SSL -e ORIGIN -e XFF_DEPTH -e BETTER_AUTH_SECRET -e PORT -p 3000:3000 freeflow:local npm run start
+curl --fail http://127.0.0.1:3000/health/live
 ```
 
-`npm run build` emits the application and the migration and revision modules.
-`npm run db:migrate` runs the compiled, module-relative migration entrypoint
-with production dependencies only, so it works from any working directory.
-Start the server after the migration succeeds; startup validates the
-environment before it listens and exits non-zero when configuration is invalid.
+Railway runs `npm run db:migrate` as the pre-deploy command and uses
+`/health/ready` as the readiness health check. The staging and production web
+roles require `BETTER_AUTH_SECRET`; startup fails before listening when it is
+missing. The full deployment and rollback runbook is in
+[`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
 
-The health gate uses `/health/live` for liveness and `/health/ready` for
-readiness. Readiness requires a reachable database whose applied revision is at
-least the build's expected revision: it returns `200` when healthy and `503`
-when the database is unreachable or behind. `/health/version` reports the
-non-secret build identity.
+The image contains `build/index.js`, `build/client`, `build/migrate.js`,
+`build/revision.js`, `build/drizzle`, `package.json` and production
+`node_modules`. It does not contain source, tests, docs, the lockfile or
+development tooling. The health gate uses `/health/live` for liveness and
+`/health/ready` for readiness. Readiness requires a reachable database whose
+applied revision is at least the build's expected revision: it returns `200`
+when healthy and `503` when the database is unreachable or behind.
+`/health/version` reports the non-secret build identity.
 
 Dependency updates keep the committed lockfile, install reproducibly with
 `npm ci`, and record a security review before deployment.
@@ -205,11 +213,12 @@ Dependency updates keep the committed lockfile, install reproducibly with
 ## Continuous integration
 
 GitHub Actions runs the `verify`, `e2e` and `production-smoke` jobs on every push
-and pull request with the Node.js version from `.nvmrc` and PostgreSQL 18.
-Workflows run with `contents: read`, pinned action commits, per-job timeouts and
-non-persisted checkout credentials; superseded pull-request runs are cancelled.
-`verify` runs `npm run verify`; `e2e` installs Chromium, Firefox and WebKit and
-runs `npm run test:e2e`; `production-smoke` builds with full dependencies,
-installs production dependencies only, migrates from an unrelated working
-directory, starts the server, checks liveness and asserts the applied migration
-revision equals the build's expected revision.
+and pull request with PostgreSQL 18. Workflows run with `contents: read`, pinned
+action commits, per-job timeouts and non-persisted checkout credentials;
+superseded pull-request runs are cancelled. `verify` reads the Node 24 pin file,
+runs `npm ci` and `npm run verify`; `e2e` runs `npm ci`, installs Chromium,
+Firefox and WebKit and runs `npm run test:e2e`. `production-smoke` builds the
+exact root Dockerfile image, checks its contents, runs the pre-deploy migration
+from an unrelated working directory, starts the container, checks
+`/health/live` and asserts the applied revision equals the build's expected
+revision.

@@ -91,26 +91,64 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgres://freeflow:freeflow@localhost:5432/freeflow
+      IMAGE: freeflow:production-smoke
+      DATABASE_URL: postgres://freeflow:freeflow@host.docker.internal:5432/freeflow
+      DATABASE_SSL: disable
+      ORIGIN: https://freeflow-staging.up.railway.app
+      XFF_DEPTH: '1'
+      BETTER_AUTH_SECRET: freeflow-production-smoke-better-auth-secret-0123456789abcdef
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm ci --omit=dev
-      - run: npm run db:migrate
+      - name: Build the production image
+        run: docker build --tag "$IMAGE" .
+      - name: Assert the image contents
+        run: |
+          docker run --rm --entrypoint sh "$IMAGE" -c '
+            set -eu
+            for path in build/index.js build/client build/migrate.js build/revision.js build/drizzle/meta/_journal.json package.json node_modules/pg; do
+              test -e "/app/$path"
+            done
+            for path in src tests docs .opencode .git AGENTS.md README.md Makefile .github .svelte-kit compose.yaml docker/ .env.example .env package-lock.json drizzle; do
+              test ! -e "/app/$path"
+            done
+            for marker in vite typescript drizzle-kit tsx; do
+              test ! -e "/app/node_modules/$marker"
+            done
+          '
+      - name: Run the pre-deploy migration
+        run: |
+          docker run --rm \
+            --add-host=host.docker.internal:host-gateway \
+            --env DATABASE_URL \
+            --env DATABASE_SSL \
+            --env ORIGIN \
+            --env XFF_DEPTH \
+            --env BETTER_AUTH_SECRET \
+            "$IMAGE" npm run db:migrate
       - name: Migrate from an unrelated working directory
-        working-directory: ${{ runner.temp }}
-        run: node "$GITHUB_WORKSPACE/build/migrate.js"
+        run: |
+          docker run --rm \
+            --add-host=host.docker.internal:host-gateway \
+            --env DATABASE_URL \
+            --env DATABASE_SSL \
+            --env ORIGIN \
+            --env XFF_DEPTH \
+            --env BETTER_AUTH_SECRET \
+            --workdir /tmp \
+            "$IMAGE" node /app/build/migrate.js
       - name: Start the production server
         run: |
-          nohup npm run start > "$RUNNER_TEMP/freeflow.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/freeflow.pid"
+          docker run --detach --name freeflow-smoke \
+            --add-host=host.docker.internal:host-gateway \
+            --publish 3000:3000 \
+            --env DATABASE_URL \
+            --env DATABASE_SSL \
+            --env ORIGIN \
+            --env XFF_DEPTH \
+            --env BETTER_AUTH_SECRET \
+            "$IMAGE" npm run start
       - name: Check liveness
         run: |
           for _ in $(seq 1 30); do
@@ -119,6 +157,7 @@ jobs:
             fi
             sleep 1
           done
+          docker logs freeflow-smoke
           exit 1
       - name: Check readiness
         run: curl --fail --silent http://127.0.0.1:3000/health/ready
@@ -129,5 +168,5 @@ jobs:
           printf '%s\n' "$headers" | grep -qi '^x-content-type-options: nosniff'
           printf '%s\n' "$headers" | grep -qi '^x-frame-options: DENY'
           printf '%s\n' "$headers" | grep -qi '^referrer-policy: strict-origin-when-cross-origin'
-      - name: Assert expected and applied revision
-        run: node "$GITHUB_WORKSPACE/build/revision.js"
+      - name: Assert applied revision equals expected revision
+        run: docker exec freeflow-smoke node /app/build/revision.js

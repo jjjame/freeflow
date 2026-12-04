@@ -1,4 +1,7 @@
 {
+  "build": {
+    "builder": "DOCKERFILE"
+  },
   "deploy": {
     "healthcheckPath": "/health/ready",
     "preDeployCommand": "npm run db:migrate"

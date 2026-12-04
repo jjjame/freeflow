@@ -6,6 +6,9 @@ import { loadConfig } from './server/config';
 const deploymentDocument = '../../docs/freeflow-v1/deployment.md';
 
 type RailwayConfig = {
+  build?: {
+    builder?: string;
+  };
   deploy?: {
     healthcheckPath?: string;
     preDeployCommand?: string;
@@ -176,21 +179,24 @@ describe('deployment documentation', () => {
 });
 
 describe('Railway configuration', () => {
-  it('sets the readiness health check and pre-deploy migration command', () => {
+  it('selects the Dockerfile builder and sets the readiness health check and pre-deploy migration command', () => {
     const config = readRequiredJson<RailwayConfig>('../../railway.json');
 
+    expect(config.build?.builder).toBe('DOCKERFILE');
     expect(config.deploy?.healthcheckPath).toBe('/health/ready');
     expect(config.deploy?.preDeployCommand).toBe('npm run db:migrate');
   });
 });
 
 describe('dependency installation', () => {
-  it('installs the committed lockfile with npm ci and npm ci --omit=dev', () => {
+  it('installs the committed lockfile with npm ci and a production-only image stage', () => {
     const workflow = readRequiredFile('../../.github/workflows/ci.yml');
+    const dockerfile = readRequiredFile('../../Dockerfile');
     const lockfile = readRequiredJson<Lockfile>('../../package-lock.json');
 
     expect(workflow).toMatch(/^\s*-\s*run:\s*npm ci\s*$/m);
-    expect(workflow).toMatch(/npm ci --omit=dev/);
+    expect(dockerfile).toMatch(/^RUN\s+.*\bnpm ci\b/m);
+    expect(dockerfile).toMatch(/^RUN\s+.*\bnpm ci --omit=dev --ignore-scripts\b/m);
     expect(lockfile.lockfileVersion).toBeGreaterThan(0);
   });
 });
