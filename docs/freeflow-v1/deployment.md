@@ -85,9 +85,10 @@ verifiable.
 ## Railway configuration
 
 Railway uses the Dockerfile builder, not Railpack, for staging and production.
-It detects the root `Dockerfile`; if auto-detection does not select it, select
-the Dockerfile builder explicitly and record the builder with the deployment.
-A deployment that still shows Railpack is a configuration error. When the
+The committed `railway.json` sets `build.builder` to `DOCKERFILE`, so a merge
+into the tracked branch selects the Dockerfile builder without a manual service
+setting; auto-detection is not required. A deployment that still shows Railpack
+is a configuration error. When the
 deployment metadata cannot identify the builder, read the non-secret
 `builder=dockerfile` image label as the A22 fallback marker.
 

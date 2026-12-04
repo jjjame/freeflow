@@ -171,8 +171,8 @@ Railway runs the app on Node.js 24. The repository pins that version in
 Staging tracks `feature/freeflow-v1` and deploys to
 <https://freeflow-staging.up.railway.app/>. Production builds `main` only after
 the approved feature release. Railway uses the root `Dockerfile` with the
-Dockerfile builder, not Railpack, for both environments; if auto-detection does
-not select it, select the Dockerfile builder explicitly.
+Dockerfile builder, not Railpack, for both environments; `railway.json` selects
+that builder so a merge does not need a manual service setting.
 
 The image uses Node 24 and the same contract in staging and production. The
 builder runs `npm ci` with devDependencies and `npm run build`. A separate

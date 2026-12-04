@@ -6,6 +6,9 @@ import { loadConfig } from './server/config';
 const deploymentDocument = '../../docs/freeflow-v1/deployment.md';
 
 type RailwayConfig = {
+  build?: {
+    builder?: string;
+  };
   deploy?: {
     healthcheckPath?: string;
     preDeployCommand?: string;
@@ -176,9 +179,10 @@ describe('deployment documentation', () => {
 });
 
 describe('Railway configuration', () => {
-  it('sets the readiness health check and pre-deploy migration command', () => {
+  it('selects the Dockerfile builder and sets the readiness health check and pre-deploy migration command', () => {
     const config = readRequiredJson<RailwayConfig>('../../railway.json');
 
+    expect(config.build?.builder).toBe('DOCKERFILE');
     expect(config.deploy?.healthcheckPath).toBe('/health/ready');
     expect(config.deploy?.preDeployCommand).toBe('npm run db:migrate');
   });
