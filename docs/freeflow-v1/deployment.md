@@ -55,6 +55,7 @@ connection string and is never echoed into documentation or logs.
 | `DATABASE_URL` | Staging PostgreSQL connection URL (secret) |
 | `DATABASE_SSL` | `require` when the connection leaves Railway private networking, otherwise `disable` |
 | `ORIGIN` | `https://freeflow-staging.up.railway.app` |
+| `BETTER_AUTH_SECRET` | Staging auth secret (secret) |
 | `XFF_DEPTH` | `1` |
 | `PROTOCOL_HEADER` | `x-forwarded-proto` |
 | `HOST_HEADER` | `x-forwarded-host` |
@@ -64,6 +65,45 @@ connection string and is never echoed into documentation or logs.
 `XFF_DEPTH` stops startup before the process listens. Secrets are stored in
 Railway platform variables and are never echoed into documentation, logs or
 build output.
+
+The production `web` role requires `BETTER_AUTH_SECRET`; startup fails before
+listening when it is missing or blank, and the error names the setting without
+printing its value. `ORIGIN` drives Better Auth's base URL and trusted origins
+and the secure-cookie policy, so staging and production must use their absolute
+`https://` origin.
+
+## Administrator sessions and recovery
+
+Administrators sign in at `/admin/login` with email and password. Public
+registration, password reset and browser account recovery are absent. Only an
+operator with GitHub and Railway access may create accounts, reset passwords or
+disable access.
+
+Sessions are stored in PostgreSQL for a 12-hour absolute lifetime with no
+sliding refresh and no cookie cache. The session cookie is `HttpOnly`,
+`SameSite=Lax`, scoped to `/`, and `Secure` when `ORIGIN` uses `https:`. Every
+admin request revalidates the session against the database and requires the
+admin profile to be enabled. Signing out, changing a password or disabling an
+administrator revokes all stored sessions for that account immediately.
+
+Sign-in failures return one generic message. The database-backed limiter allows
+five failed attempts per normalized email and client-address pair in a rolling
+15-minute window; further attempts return the same message with HTTP 429.
+Client addresses come only from Railway's trusted forwarded headers.
+
+Audit events cover successful, failed and throttled sign-ins, sign-out,
+password changes and enable/disable operations. Metadata may include the email
+and client address but never a password, session token, cookie value, auth
+secret or database URL. Audit retention remains 90 days with the launch purge
+procedure.
+
+Operator recovery commands read the password from stdin without echoing it:
+
+```sh
+npm run admin:create -- admin@example.com
+npm run admin:password -- admin@example.com
+npm run admin:disable -- admin@example.com
+```
 
 ## Deploy staging
 

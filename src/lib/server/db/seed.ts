@@ -1,4 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { createAdminAccount, setAdminPassword } from '../admin';
 import {
   CHANNEL_ID,
   CHANNEL_YOUTUBE_ID,
@@ -58,6 +59,43 @@ export function assertSeedAllowed(): void {
   }
 }
 
+const seededAdmins = [
+  { email: 'admin@freeflow.test', password: 'freeflow-test-admin-password', disabled: false },
+  {
+    email: 'disabled@freeflow.test',
+    password: 'freeflow-test-admin-password',
+    disabled: true,
+  },
+];
+
+async function seedAdmin(
+  databaseUrl: string,
+  databaseSsl: DatabaseSslMode,
+  admin: (typeof seededAdmins)[number],
+): Promise<void> {
+  const pool = getSharedPool({ role: 'seed', databaseUrl, databaseSsl });
+  const existing = await pool.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [
+    admin.email,
+  ]);
+  let userId = existing.rows[0]?.id;
+  if (userId) {
+    await setAdminPassword(databaseUrl, admin.email, admin.password, databaseSsl);
+  } else {
+    const created = await createAdminAccount(
+      databaseUrl,
+      { email: admin.email, password: admin.password },
+      databaseSsl,
+    );
+    userId = created.id;
+  }
+  await pool.query(
+    `INSERT INTO admin_profiles (user_id, disabled, updated_at)
+     VALUES ($1, $2, now())
+     ON CONFLICT (user_id) DO UPDATE SET disabled = excluded.disabled, updated_at = now()`,
+    [userId, admin.disabled],
+  );
+}
+
 export async function seedCatalog(
   databaseUrl: string,
   databaseSsl: DatabaseSslMode = 'disable',
@@ -92,5 +130,8 @@ export async function seedCatalog(
           sourceStatus: routine.sourceStatus,
         },
       });
+  }
+  for (const admin of seededAdmins) {
+    await seedAdmin(databaseUrl, databaseSsl, admin);
   }
 }
