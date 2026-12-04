@@ -21,7 +21,10 @@ export default defineConfig({
         test: {
           name: 'integration',
           include: ['tests/integration/**/*.test.ts'],
-          env: { BETTER_AUTH_SECRET: 'freeflow-integration-better-auth-secret' },
+          env: {
+            NODE_ENV: 'test',
+            BETTER_AUTH_SECRET: 'freeflow-integration-better-auth-secret',
+          },
           fileParallelism: false,
           maxWorkers: 1,
           globalSetup: ['./tests/integration/global-setup.ts'],
