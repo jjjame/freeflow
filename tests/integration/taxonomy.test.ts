@@ -167,13 +167,7 @@ describe('taxonomy persistence', () => {
       actorUserId,
     });
 
-    const createdIds = [
-      parent.id,
-      child.id,
-      discipline.id,
-      experience.id,
-      equipment.id,
-    ];
+    const createdIds = [parent.id, child.id, discipline.id, experience.id, equipment.id];
     const tags = await listTags(TEST_DATABASE_URL);
     const created = tags.filter((tag) => createdIds.includes(tag.id));
 
@@ -263,7 +257,9 @@ describe('taxonomy persistence', () => {
 
     expect(error.code).toBe('duplicate');
     const tags = await listTags(TEST_DATABASE_URL);
-    expect(tags.filter((tag) => tag.normalizedName === normalizedName('Upper Body', suffix))).toHaveLength(1);
+    expect(
+      tags.filter((tag) => tag.normalizedName === normalizedName('Upper Body', suffix)),
+    ).toHaveLength(1);
     expect(tags.find((tag) => tag.id === original.id)?.name).toBe(name);
   });
 
@@ -272,11 +268,7 @@ describe('taxonomy persistence', () => {
     const composedName = `Café ${suffix}`;
     const decomposedName = `Cafe\u0301 ${suffix}`;
 
-    const originalId = await insertTag(
-      'body_focus',
-      composedName,
-      `cafe-${suffix}-composed`,
-    );
+    const originalId = await insertTag('body_focus', composedName, `cafe-${suffix}-composed`);
     const error = await captureDatabaseError(
       query('INSERT INTO tags (kind, name, slug) VALUES ($1, $2, $3)', [
         'body_focus',
@@ -395,7 +387,11 @@ describe('taxonomy persistence', () => {
 
   it('rejects a non-body parent directly in the database', async () => {
     const suffix = uniqueSuffix();
-    const bodyId = await insertTag('body_focus', `Non Body Parent ${suffix}`, `non-body-parent-${suffix}`);
+    const bodyId = await insertTag(
+      'body_focus',
+      `Non Body Parent ${suffix}`,
+      `non-body-parent-${suffix}`,
+    );
     const disciplineSlug = `non-body-discipline-${suffix}`;
 
     const error = await captureDatabaseError(

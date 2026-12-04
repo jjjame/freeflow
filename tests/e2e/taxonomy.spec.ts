@@ -23,17 +23,10 @@ function normalizedName(name: string): string {
 }
 
 function slugFor(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-async function queryRows(
-  text: string,
-  values: unknown[] = [],
-): Promise<Record<string, unknown>[]> {
+async function queryRows(text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
   const pool = new Pool({ connectionString: TEST_DATABASE_URL });
   try {
     const result = await pool.query(text, values);
@@ -121,11 +114,7 @@ async function pressSubmitAndWait(page: Page): Promise<number> {
   return response.status();
 }
 
-async function expectTagState(
-  page: Page,
-  name: string,
-  parent: string,
-): Promise<void> {
+async function expectTagState(page: Page, name: string, parent: string): Promise<void> {
   const item = tagItem(page, name);
   await expect(item).toHaveCount(1);
   await expect(item).toContainText(`Normalized: ${normalizedName(name)}`);
@@ -291,9 +280,7 @@ test('requires reassigning a child before deleting its parent', async ({ page },
   await expectTagState(page, childName, parentName);
 
   const childGroup = editGroup(page, childName);
-  await childGroup
-    .getByLabel('Parent tag (body focus only)', { exact: true })
-    .selectOption('');
+  await childGroup.getByLabel('Parent tag (body focus only)', { exact: true }).selectOption('');
   const updateStatus = await submitAndWait(
     page,
     childGroup.getByRole('button', { name: 'Save changes', exact: true }),
