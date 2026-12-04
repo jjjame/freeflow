@@ -7,14 +7,22 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 export const routineStatus = pgEnum('routine_status', ['draft', 'published', 'unpublished']);
 export const sourceStatus = pgEnum('source_status', ['available', 'unavailable']);
+export const tagKind = pgEnum('tag_kind', [
+  'body_focus',
+  'discipline',
+  'experience_level',
+  'equipment',
+]);
 
 export const channels = pgTable('channels', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -132,3 +140,35 @@ export const loginFailures = pgTable('login_failures', {
   windowStartedAt: timestamp('window_started_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const tags = pgTable(
+  'tags',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    kind: tagKind('kind').notNull(),
+    name: text('name').notNull(),
+    normalizedName: text('normalized_name').notNull().default(''),
+    slug: text('slug').notNull(),
+    parentId: uuid('parent_id').references((): AnyPgColumn => tags.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('tags_kind_normalized_name_unique').on(table.kind, table.normalizedName),
+    unique('tags_kind_slug_unique').on(table.kind, table.slug),
+    check('tags_parent_kind_check', sql`parent_id is null or kind = 'body_focus'`),
+  ],
+);
+
+export const routineTags = pgTable(
+  'routine_tags',
+  {
+    routineId: uuid('routine_id')
+      .notNull()
+      .references(() => routines.id),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'restrict' }),
+  },
+  (table) => [primaryKey({ columns: [table.routineId, table.tagId] })],
+);

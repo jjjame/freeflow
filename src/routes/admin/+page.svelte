@@ -9,6 +9,7 @@
 </svelte:head>
 
 <h1>Admin</h1>
+<p><a href="/admin/taxonomy">Taxonomy</a></p>
 <section>
   <h2>Session</h2>
   <dl>

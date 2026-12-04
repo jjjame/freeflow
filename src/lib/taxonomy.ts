@@ -12,11 +12,11 @@ export interface Tag {
 }
 
 export function normalizeTagName(name: string): string {
-  void name;
-  throw new Error('not implemented');
+  return name.trim().normalize('NFKC').toLowerCase();
 }
 
 export function slugifyTagName(name: string): string {
-  void name;
-  throw new Error('not implemented');
+  return normalizeTagName(name)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
