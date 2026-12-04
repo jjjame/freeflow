@@ -67,6 +67,12 @@ export function getSharedPool(config: PoolConfig): pg.Pool {
   return pool;
 }
 
+export async function closeSharedPools(): Promise<void> {
+  const current = [...pools.values()];
+  pools.clear();
+  await Promise.all(current.map((pool) => pool.end()));
+}
+
 export async function queryBounded<T>(
   config: PoolConfig,
   text: string,
