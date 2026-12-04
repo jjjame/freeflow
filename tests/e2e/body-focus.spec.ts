@@ -86,9 +86,7 @@ async function hasVisibleFocus(target: Locator): Promise<boolean> {
 test('the single search form exposes body focus checkboxes with labels, values and selected state', async ({
   page,
 }) => {
-  await page.goto(
-    bodySearchPath({ body: [HIPS_TAG.slug, UPPER_BODY_TAG.slug] }),
-  );
+  await page.goto(bodySearchPath({ body: [HIPS_TAG.slug, UPPER_BODY_TAG.slug] }));
   await expect(page.getByRole('search')).toHaveCount(1);
   const form = searchLandmark(page).locator('form');
   await expect(form).toHaveAttribute('method', 'get');
@@ -165,9 +163,7 @@ test('selecting full body matches only the explicitly full-body routine', async 
 test('multiple body values broaden the facet while the keyword search still applies', async ({
   page,
 }) => {
-  await page.goto(
-    bodySearchPath({ query: 'morning', body: [HIPS_TAG.slug, FULL_BODY_TAG.slug] }),
-  );
+  await page.goto(bodySearchPath({ query: 'morning', body: [HIPS_TAG.slug, FULL_BODY_TAG.slug] }));
   await expect(resultLinks(page)).toHaveCount(1);
   await expect(resultLinks(page).first()).toHaveAttribute(
     'href',

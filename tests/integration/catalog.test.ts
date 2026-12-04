@@ -304,9 +304,7 @@ describe('body-focus filtering with real PostgreSQL', () => {
     expect(result.routines).toEqual(expectedRoutines(expectedIds));
     expect(result.totalCount).toBe(5);
     expect(
-      result.routines.filter(
-        (routine) => routine.id === '10000000-0000-4000-8000-000000000015',
-      ),
+      result.routines.filter((routine) => routine.id === '10000000-0000-4000-8000-000000000015'),
     ).toHaveLength(1);
   });
 
@@ -351,9 +349,7 @@ describe('body-focus filtering with real PostgreSQL', () => {
   it('combines the body facet with the keyword search', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const result = await service.searchPublishedRoutines('morning', null, ['hips']);
-    expect(result.routines).toEqual(
-      expectedRoutines(['10000000-0000-4000-8000-000000000009']),
-    );
+    expect(result.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000009']));
     expect(result.totalCount).toBe(1);
   });
 
@@ -363,9 +359,7 @@ describe('body-focus filtering with real PostgreSQL', () => {
     expect(active.routines).toEqual([]);
     expect(active.totalCount).toBe(0);
     const cleared = await service.searchPublishedRoutines('desk', null, []);
-    expect(cleared.routines).toEqual(
-      expectedRoutines(['10000000-0000-4000-8000-000000000006']),
-    );
+    expect(cleared.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000006']));
     expect(cleared.totalCount).toBe(1);
   });
 
@@ -413,9 +407,7 @@ describe('body-focus filtering with real PostgreSQL', () => {
     expect(first.pageCount).toBe(2);
     expect(first.nextCursor).not.toBeNull();
     const second = await service.searchPublishedRoutines('', first.nextCursor, bodyValues);
-    expect(second.routines).toEqual(
-      expectedRoutines(['10000000-0000-4000-8000-000000000026']),
-    );
+    expect(second.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000026']));
     expect(second.totalCount).toBe(25);
     expect(second.pageNumber).toBe(2);
     expect(second.pageCount).toBe(2);
@@ -424,13 +416,8 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('provides filtered page data through the public page seam', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const data = await loadCatalogSearchPage(service, {
-      query: '',
-      body: ['full-body'],
-    });
-    expect(data.routines).toEqual(
-      expectedRoutines(['10000000-0000-4000-8000-000000000017']),
-    );
+    const data = await loadCatalogSearchPage(service, { query: '', body: ['full-body'] });
+    expect(data.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000017']));
     expect(data.totalCount).toBe(1);
     expect(data.query).toBe('');
     expect(data.queryError).toBeNull();
