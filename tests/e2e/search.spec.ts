@@ -82,7 +82,8 @@ test('first keyset page lists 24 routines and reaches the remainder through the 
   );
   expect(firstHrefs).toEqual(PUBLIC_ROUTINE_ORDER.slice(0, 24).map((id) => `/routines/${id}`));
   await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
-  await page.getByRole('link', { name: /next page/i }).click();
+  const nextPage = page.getByRole('link', { name: /next page/i });
+  await Promise.all([page.waitForURL(/[?&]cursor=/), nextPage.click()]);
   expect(new URL(page.url()).searchParams.get('cursor')).not.toBeNull();
   const secondPageLinks = resultLinks(page);
   await expect(secondPageLinks).toHaveCount(2);
