@@ -49,6 +49,7 @@ maps the status mechanically.
 | Status | Use when |
 |---|---|
 | `done` | Every done invariant below holds and the PM can verify the merged PR and CI. |
+| `staging-pending` | The PR is merged but the deploy-triggered staging revision is not observable yet. The attempt stays open; this is not a failed attempt. |
 | `retryable` | Another normal attempt can fix it, or a tool or evidence source was temporarily unavailable. |
 | `human-required` | An agent cannot finish. Use `blocker.kind: direct` for credentials, access, an irreversible action, scope or judgement call. Use `blocker.kind: escalated` only after round 3 and the senior-dev recheck both failed, with a handoff path. |
 | `needs-info` | A question only a human can answer. Put it in `question`. |
@@ -69,6 +70,38 @@ lead must apply it, record it as an operator fix and rerun the gates instead of
 returning `human-required`. A mechanical patch with a known diff is not a human
 blocker.
 
+## Staging evidence
+
+When the dispatch supplies `staging_criteria`, add both
+`evidence.stagingCriteria` and `evidence.staging` to a `done` result:
+
+```json
+{
+  "evidence": {
+    "stagingCriteria": ["AC5"],
+    "staging": {
+      "url": "https://staging.example/",
+      "branch": "feature/example",
+      "commit": "<merge-sha>",
+      "builder": "DOCKERFILE",
+      "imageDigest": "sha256:...",
+      "health": { "live": "pass", "ready": "pass" },
+      "productionSmoke": { "status": "pass", "url": "https://ci/run/1" },
+      "imageContent": "presence and absence assertions from production-smoke",
+      "verdict": "pass",
+      "criteria": [
+        { "id": "AC5", "status": "pass", "evidence": "Observed through staging." }
+      ]
+    }
+  }
+}
+```
+
+`evidence.staging.commit` must equal the merge commit. Every staging criterion
+must appear once with `status: pass`. A `staging-pending` result includes the
+merge commit, staging URL and what is awaited; it does not include a fabricated
+staging verdict.
+
 ## Done invariants
 
 - The initial red phase failed for the right reason.
@@ -81,6 +114,8 @@ blocker.
 - The PR is merged into the feature branch and its merge commit contains the
   reviewed ticket head.
 - Every required CI check passed on that merge commit.
+- Every declared staging criterion passed on the deployed merge commit, when
+  `staging_criteria` is non-empty.
 - No blocker or high finding remains.
 - Any added, removed or changed deployment or environment setting is named in
   the PR body and `summary`; `done` is invalid when a configuration change would

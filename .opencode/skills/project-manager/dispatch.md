@@ -29,6 +29,15 @@ AUTHORIZATION (operator, resolved by the PM):
   they are final. Do not ask the PM or the operator to confirm them.
 - `false` is a valid answer. Work only within the four values.
 
+STAGING (operator, resolved by the PM):
+- staging_url: <public URL or "none">.
+- staging_criteria: <comma-separated AC IDs or "none">.
+- staging_wrapper: <project-owned wrapper, normally scripts/staging-verify>.
+- Merge is the deploy trigger. When staging_criteria is non-empty, merge after
+  every non-staging gate passes, then verify the deployed merge commit before
+  returning done. Never require staging evidence before the merge; never merge
+  without the non-staging gates.
+
 OPERATOR FIX (operator, resolved by the PM):
 - operator_fix: <none | docs | docs+harness>. Default none.
 - operator_paths: <exact files or globs, or "none">.

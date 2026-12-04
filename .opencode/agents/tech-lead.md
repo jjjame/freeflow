@@ -31,12 +31,16 @@ permissions:
   - {"action":"shell","resource":"bash scripts/runtime-setup","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/runtime-qa-start","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/runtime-cleanup","effect":"allow"}
+  - {"action":"shell","resource":"bash scripts/staging-verify","effect":"allow"}
+  - {"action":"shell","resource":"bash scripts/staging-verify *","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/secrets","effect":"allow"}
   - {"action":"shell","resource":"scripts/verify-red","effect":"allow"}
   - {"action":"shell","resource":"scripts/verify-full","effect":"allow"}
   - {"action":"shell","resource":"scripts/runtime-setup","effect":"allow"}
   - {"action":"shell","resource":"scripts/runtime-qa-start","effect":"allow"}
   - {"action":"shell","resource":"scripts/runtime-cleanup","effect":"allow"}
+  - {"action":"shell","resource":"scripts/staging-verify","effect":"allow"}
+  - {"action":"shell","resource":"scripts/staging-verify *","effect":"allow"}
   - {"action":"shell","resource":"scripts/secrets","effect":"allow"}
   - {"action":"shell","resource":"gitleaks detect *","effect":"allow"}
   - {"action":"shell","resource":"git status *","effect":"allow"}

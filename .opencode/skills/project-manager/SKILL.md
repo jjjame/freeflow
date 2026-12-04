@@ -43,6 +43,11 @@ the exact gap; do not guess.
   failure base URL defaults to `runtime` when `scripts/runtime-qa-start` writes
   `.git/tech-lead/qa-endpoints.json`, otherwise `none`.
 - Operator-approved runtime wrappers, or `none`.
+- Staging gate: public staging URL or `none`; the AC IDs that require the
+  deployed revision; and the staging verification wrapper, normally
+  `scripts/staging-verify`. Default `none`. A staging deploy is triggered by the
+  merge into the feature branch, so these criteria are verified after merge and
+  do not block the merge.
 - Operator fix authorization: `operator_fix` is `none`, `docs` or
   `docs+harness`, with exact `operator_paths`; default `none`. This lets the
   tech lead apply a non-product blocker patch without a human round. It never
@@ -78,13 +83,15 @@ spec, command, check, lock path or QA entry point is a refusal, not a guess.
    [dispatch.md](dispatch.md). The brief is self-contained: the exact fetched
    issue body, spec and design pointers, feature branch and base, attempt-safe
    ticket branch, approved wrappers, required checks, lock paths, QA mapping,
-   authorizations and the epic's definition of done. Require one result
-   object. A review round is inside the attempt. For a resumed ticket, dispatch
-   the same attempt and preserve its branch.
+   staging URL, staging criteria and wrapper, authorizations and the epic's
+   definition of done. Require one result object. A review round is inside the
+   attempt. For a resumed ticket, dispatch the same attempt and preserve its
+   branch.
 5. **Apply the result.** Map it with workflow.md's result table. For `done`,
    run `closeout.sh`; it performs the independent verification and the writes.
    For any other result, apply the label and comment from workflow.md's result
-   table.
+   table. `staging-pending` keeps the ticket `in-progress` and is resumed under
+   the same attempt; it is not a failed attempt.
 6. **Repeat.** After a result, reconcile and pick again. If no frontier remains
    and open tickets do, stop and report. If every sub-issue is closed and
    verified, use `closeout.sh` to close the epic.

@@ -50,6 +50,7 @@ closed issue or to the epic; remove it instead.
 | `ready-for-agent` | `in-progress` | Handed to the tech lead. | orchestrator |
 | `ready-for-human` | `in-progress` | A person starts it and assigns themselves. | human |
 | `in-progress` | closed (completed) | Every acceptance criterion and the definition of done are verified from the merged PR, the merge commit and CI runs on that merge commit, not from the agent's report alone. | orchestrator or human |
+| `in-progress` | `in-progress` | The PR is merged but the deploy-triggered staging revision is still pending. Keep the attempt open; resume it. | orchestrator |
 | `in-progress` | `ready-for-agent` | First fixable failed attempt. | orchestrator |
 | `in-progress` | `ready-for-human` | Second failed attempt; an escalated, unresolved attempt; or the work needs something an agent can't do. | orchestrator |
 | `in-progress` | `needs-info` | The result is a question only a human can answer (spec or design ambiguous or contradictory). | orchestrator |
@@ -72,6 +73,7 @@ inside one work session and never creates a new attempt.
 | Claimed | `Attempt <N>: claimed.` |
 | Failed | `Attempt <N>: failed. <what failed and what was tried>` |
 | Failed, human | `Attempt <N>: failed. <what failed and what was tried>. Needs a human: <why>` |
+| Staging pending | `Attempt <N>: staging pending. <what is awaited>` |
 | Question | `Attempt <N>: needs info. <the question>` |
 | To human | `Needs a human: <why>` |
 | Done | `Done. Evidence: <PR>, CI on merge <merge-sha>: <checks>. Criteria verified: <list>.` |
@@ -180,6 +182,7 @@ mechanically; a review round happens inside one attempt.
 |---|---|---|---|
 | `done` and verified | no | closed completed, label removed | `Done` |
 | `done` but evidence missing or failing | yes | first failed attempt `ready-for-agent`; otherwise `ready-for-human` | `Failed` or `Failed, human` |
+| `staging-pending` | no | `in-progress`; resume the same attempt | `Staging pending` |
 | `retryable` | yes | first failed attempt `ready-for-agent`; otherwise `ready-for-human` | `Failed` or `Failed, human` |
 | `human-required`, direct blocker | no | `ready-for-human` | `Needs a human` |
 | `human-required`, escalation unresolved | yes | `ready-for-human` | `Failed, human` |

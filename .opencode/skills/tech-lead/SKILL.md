@@ -19,6 +19,8 @@ Read what the step needs:
 - [references/rounds.md](references/rounds.md): review rounds, routing and
   escalation.
 - [references/merge.md](references/merge.md): commit, PR, merge and done.
+- [references/staging.md](references/staging.md): deploy-triggered staging
+  acceptance.
 - [references/result.md](references/result.md): result shape and statuses.
 - [references/review-briefs.md](references/review-briefs.md): reviewer and QA
   briefs.
@@ -80,8 +82,9 @@ the gates to rerun. This is the blocker record, not a new ticket.
 The PM sends one self-contained dispatch. It must name the ticket issue, `NN`,
 title and exact body; spec and design or `none`; feature branch and default
 base; attempt; verification and runtime wrappers; locked paths; required CI
-checks; QA manifest, runner and entry point; `operator_fix` and `operator_paths`;
-the four authorizations; and the definition of done.
+checks; QA manifest, runner and entry point; `staging_url`, `staging_criteria`
+and `staging_wrapper`; `operator_fix` and `operator_paths`; the four
+authorizations; and the definition of done.
 
 The ticket branch is attempt-safe: `ticket/<NN>-<issue>` for attempt 1 and
 `ticket/<NN>-<issue>-a<N>` for attempt `N > 1`. A failed attempt keeps its
@@ -235,9 +238,13 @@ fails.
 ## 6. Done, PR and merge
 
 Follow [references/merge.md](references/merge.md) for cleanup, premerge checks,
-push, PR creation, merge and CI checks. `done` is allowed only when the PR is
-merged into the feature branch, the named required checks passed on the merge
-commit, every criterion passed and the test tree is unchanged.
+push, PR creation, merge and CI checks. When `staging_criteria` is non-empty,
+follow [references/staging.md](references/staging.md): merge after the
+non-staging gates pass, then verify the deployed merge commit. Never wait for a
+staging deployment before merging, because the merge is the deploy trigger.
+`done` is allowed only when the PR is merged into the feature branch, the named
+required checks passed on the merge commit, every criterion passed, any staging
+evidence passed and the test tree is unchanged.
 
 ## Result
 
