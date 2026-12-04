@@ -46,7 +46,10 @@ async function fillLogin(page: Page, email: string, password: string): Promise<v
 
 async function submitLogin(page: Page) {
   const [response] = await Promise.all([
-    page.waitForNavigation(),
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/admin/login') && response.request().method() === 'POST',
+    ),
     page.getByRole('button', { name: 'Sign in' }).click(),
   ]);
   return response;
@@ -121,7 +124,7 @@ test('renders an accessible sign-in form without public account links', async ({
 test('redirects a valid form sign-in to the admin area', async ({ request }) => {
   const response = await request.post('/admin/login', {
     form: { email: seededAdmin.email, password: seededAdmin.password },
-    headers: { origin: 'http://127.0.0.1:4173' },
+    headers: { accept: 'text/html', origin: 'http://127.0.0.1:4173' },
     maxRedirects: 0,
   });
 
@@ -354,7 +357,7 @@ test('does not expose public registration or password reset', async ({ request }
   expect([400, 403, 404]).toContain(signUp.status());
   const signUpSignIn = await request.post('/admin/login', {
     form: { email: signUpEmail, password: signUpPassword },
-    headers: { origin: 'http://127.0.0.1:4173' },
+    headers: { accept: 'text/html', origin: 'http://127.0.0.1:4173' },
     maxRedirects: 0,
   });
   expect([400, 401]).toContain(signUpSignIn.status());
@@ -376,7 +379,7 @@ test('rejects a cross-origin sign-in mutation without creating a session', async
   const account = await createE2eAdmin('cross-origin');
   const response = await request.post('/admin/login', {
     form: { email: account.email, password: account.password },
-    headers: { origin: 'https://evil.example' },
+    headers: { accept: 'text/html', origin: 'https://evil.example' },
     maxRedirects: 0,
   });
 
