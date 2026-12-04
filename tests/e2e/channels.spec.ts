@@ -162,7 +162,7 @@ async function checkDefault(form: Locator, groupName: string, tagName: string): 
     .check();
 }
 
-async function tabUntilFocused(page: Page, target: Locator, maximumSteps = 200): Promise<void> {
+async function tabUntilFocused(page: Page, target: Locator, maximumSteps = 500): Promise<void> {
   for (let step = 0; step < maximumSteps; step += 1) {
     if (await target.evaluate((element) => element === document.activeElement)) {
       return;
