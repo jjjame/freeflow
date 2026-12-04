@@ -25,7 +25,11 @@ function normalizedName(name: string): string {
 }
 
 function slugFor(name: string): string {
-  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 async function queryRows(text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
@@ -163,10 +167,9 @@ test('reaches routine taxonomy from the admin area', async ({ page }) => {
   await expect(createForm(page)).toBeVisible();
 });
 
-test('creates flat tags and a nested body-focus pair through the forms', async (
-  { page },
-  testInfo,
-) => {
+test('creates flat tags and a nested body-focus pair through the forms', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const disciplineName = `Discipline ${suffix}`;
   const experienceName = `Experience ${suffix}`;
@@ -188,10 +191,9 @@ test('creates flat tags and a nested body-focus pair through the forms', async (
   await expectTagState(page, equipmentName, 'None');
 });
 
-test('rejects a duplicate name that differs only by whitespace and case', async (
-  { page },
-  testInfo,
-) => {
+test('rejects a duplicate name that differs only by whitespace and case', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Duplicate ${suffix}`;
   const duplicateName = `  ${name.toUpperCase()}  `;
@@ -204,9 +206,9 @@ test('rejects a duplicate name that differs only by whitespace and case', async 
   await form.getByLabel('Name', { exact: true }).fill(duplicateName);
   await submitExpectingFailure(page, form.getByRole('button', { name: 'Add tag', exact: true }));
 
-  await expect(
-    page.getByText(`Normalized: ${normalizedName(name)}`, { exact: true }),
-  ).toHaveCount(1);
+  await expect(page.getByText(`Normalized: ${normalizedName(name)}`, { exact: true })).toHaveCount(
+    1,
+  );
   await expectTagState(page, name, 'None');
 
   const nameInput = createForm(page).getByLabel('Name', { exact: true });
@@ -309,10 +311,9 @@ test('requires reassigning a child before deleting its parent', async ({ page },
   await expectTagState(page, childName, 'None');
 });
 
-test('redirects an unauthenticated taxonomy mutation to login without changing data', async (
-  { request },
-  testInfo,
-) => {
+test('redirects an unauthenticated taxonomy mutation to login without changing data', async ({
+  request,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Anonymous ${suffix}`;
 
@@ -330,10 +331,9 @@ test('redirects an unauthenticated taxonomy mutation to login without changing d
   expect(rows).toEqual([]);
 });
 
-test('redirects a disabled admin taxonomy mutation to login without changing data', async (
-  { page },
-  testInfo,
-) => {
+test('redirects a disabled admin taxonomy mutation to login without changing data', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Disabled Admin ${suffix}`;
   const email = `taxonomy-disabled-${suffix}@freeflow.test`;
@@ -362,10 +362,9 @@ test('redirects a disabled admin taxonomy mutation to login without changing dat
   expect(rows).toEqual([]);
 });
 
-test('creates a tag with the keyboard and focuses the first invalid control', async (
-  { page },
-  testInfo,
-) => {
+test('creates a tag with the keyboard and focuses the first invalid control', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Keyboard ${suffix}`;
 
@@ -458,10 +457,9 @@ test('taxonomy controls show a visible focus indication', async ({ page }) => {
   expect(visibleOutline || focusStyle.boxShadow !== 'none').toBe(true);
 });
 
-test('rejects a distinct name with an existing slug and focuses the name control', async (
-  { page },
-  testInfo,
-) => {
+test('rejects a distinct name with an existing slug and focuses the name control', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const originalName = `Slug Collision ${suffix}`;
   const conflictingName = `Slug-Collision ${suffix}`;

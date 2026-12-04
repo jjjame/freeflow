@@ -568,7 +568,10 @@ describe('taxonomy persistence', () => {
       })();
 
       await waitUntilBlockedOrSettled(monitor, secondPid, secondOutcome);
-      const firstCommitted = await first.query('COMMIT').then(() => true, () => false);
+      const firstCommitted = await first.query('COMMIT').then(
+        () => true,
+        () => false,
+      );
       const secondCommitted = (await secondOutcome) === 'committed';
 
       expect(Number(firstCommitted) + Number(secondCommitted)).toBe(1);
