@@ -371,6 +371,18 @@ test('does not expose public registration or password reset', async ({ request }
     const response = await request.post(path, { data: { email: resetEmail }, maxRedirects: 0 });
     expect([400, 403, 404, 405]).toContain(response.status());
   }
+
+  const publicSignInAccount = await createE2eAdmin('auth-api-bypass');
+  const publicSignIn = await request.post('/api/auth/sign-in/email', {
+    data: { email: publicSignInAccount.email, password: publicSignInAccount.password },
+    maxRedirects: 0,
+  });
+  expect([404, 405]).toContain(publicSignIn.status());
+  const publicSignInSessions = await queryRows(
+    'SELECT count(*)::int AS count FROM sessions WHERE user_id = $1',
+    [publicSignInAccount.id],
+  );
+  expect(Number(publicSignInSessions[0]?.count)).toBe(0);
 });
 
 test('rejects a cross-origin sign-in mutation without creating a session', async ({ request }) => {
