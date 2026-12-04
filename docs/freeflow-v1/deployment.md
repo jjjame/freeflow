@@ -9,9 +9,56 @@ Staging tracks the `feature/freeflow-v1` branch. Every change merged into
 Production builds `main` only after the approved feature release. No other
 branch deploys to production.
 
-Each deployment records its source branch and commit SHA in the Railway
-deployment metadata. The operator verifies the branch and commit SHA before
-accepting the deployment.
+Each deployment records its source branch, commit SHA and builder. The operator
+verifies the branch and commit SHA before accepting the deployment.
+
+## Production image
+
+Staging and production build one project-specific multi-stage `Dockerfile` at
+the repository root from the same contract. Every stage uses Node 24
+(`node:24-bookworm-slim`).
+
+- `builder` copies the build context, installs the committed lockfile with
+  `npm ci` including devDependencies, and runs `npm run build`.
+- `dependencies` copies `package.json` and `package-lock.json` and installs
+  production dependencies only with `npm ci --omit=dev --ignore-scripts`.
+  Peer auto-install is disabled in that stage, so dev-only Vite tooling never
+  enters the image.
+- `runtime` copies only `build/` (`build/index.js`, `build/client`,
+  `build/migrate.js`, `build/revision.js` and `build/drizzle`), production
+  `node_modules` and `package.json`. It runs as the non-root `node` user with
+  `NODE_ENV=production` and starts with `npm run start`.
+
+`PORT` and every secret come from the platform. The image never bakes `PORT`,
+`DATABASE_URL`, `DATABASE_SSL`, `ORIGIN`, `BETTER_AUTH_SECRET`,
+`YOUTUBE_API_KEY` or `SENTRY_DSN`. `.dockerignore` trims the builder context;
+the runtime copy allowlist, not `.dockerignore`, decides what enters the final
+image. The runtime image carries the non-secret `builder=dockerfile` label, the
+A22 fallback marker to read when deployment metadata cannot identify the
+builder.
+
+Build the image locally and inspect its contents:
+
+```sh
+docker build --tag freeflow:local .
+docker run --rm --entrypoint sh freeflow:local -c 'test -e /app/build/index.js'
+```
+
+Run the pre-deploy migration and start the image with platform configuration:
+
+```sh
+docker run --rm -e DATABASE_URL -e DATABASE_SSL -e ORIGIN freeflow:local npm run db:migrate
+docker run --rm -e DATABASE_URL -e DATABASE_SSL -e ORIGIN -e XFF_DEPTH -e BETTER_AUTH_SECRET -e PORT -p 3000:3000 freeflow:local npm run start
+curl --fail http://127.0.0.1:3000/health/live
+```
+
+The `production-smoke` image-content checks assert that `build/index.js`,
+`build/client`, `build/migrate.js`, `build/revision.js`,
+`build/drizzle/meta/_journal.json`, `package.json` and `node_modules/pg` are
+present. They also assert that `src`, `tests`, `docs`, `.opencode`, `.git`,
+`AGENTS.md`, `README.md`, `Makefile`, `.github`, `.svelte-kit`, `compose.yaml`,
+`docker/`, `.env.example`, `package-lock.json`, top-level `drizzle` and the
+Vite, TypeScript, Drizzle Kit and `tsx` markers are absent.
 
 ## Health routes
 
@@ -37,14 +84,21 @@ verifiable.
 
 ## Railway configuration
 
+Railway uses the Dockerfile builder, not Railpack, for staging and production.
+It detects the root `Dockerfile`; if auto-detection does not select it, select
+the Dockerfile builder explicitly and record the builder with the deployment.
+A deployment that still shows Railpack is a configuration error. When the
+deployment metadata cannot identify the builder, read the non-secret
+`builder=dockerfile` image label as the A22 fallback marker.
+
 Railway runs `npm run db:migrate` as the pre-deploy command and uses
 `/health/ready` as the health check. The pre-deploy migration runs with
 production dependencies only from the compiled migration entrypoint.
 
-A failed pre-deploy migration or readiness check keeps traffic on the previous
-healthy deployment. Railway does not shift traffic to the new release, and the
-failure is visible to operators through the Railway deployment log and the
-failed health check.
+A failed pre-deploy migration or failed health check keeps traffic on the
+previous healthy deployment. Railway does not shift traffic to the prior
+release, and the failure is visible to operators through the Railway deployment
+log and the failed health check.
 
 Staging sets the following web variables. `DATABASE_URL` holds the staging
 connection string and is never echoed into documentation or logs.
@@ -56,6 +110,7 @@ connection string and is never echoed into documentation or logs.
 | `DATABASE_SSL` | `require` when the connection leaves Railway private networking, otherwise `disable` |
 | `ORIGIN` | `https://freeflow-staging.up.railway.app` |
 | `BETTER_AUTH_SECRET` | Staging auth secret (secret) |
+| `PORT` | Platform-provided port |
 | `XFF_DEPTH` | `1` |
 | `PROTOCOL_HEADER` | `x-forwarded-proto` |
 | `HOST_HEADER` | `x-forwarded-host` |
@@ -113,12 +168,12 @@ npm run admin:disable -- admin@example.com
 
 1. Merge the change into `feature/freeflow-v1` and confirm the required CI
    checks pass.
-2. Confirm Railway builds the `feature/freeflow-v1` commit and records its
-   branch and commit SHA.
+2. Confirm Railway builds the `feature/freeflow-v1` commit with the Dockerfile
+   builder and records its branch, commit SHA and builder.
 3. Confirm the pre-deploy `npm run db:migrate` completes.
 4. Confirm the Railway health check against `/health/ready` returns `200`.
 5. Check `/health/live` and `/health/version`.
-6. Record the deployment evidence.
+6. Record the deployment evidence, including the image-content evidence.
 
 ## Deployment record
 
@@ -129,7 +184,21 @@ the release:
 - builder used by Railway;
 - migration result and the expected/applied revision;
 - health results from `/health/live`, `/health/ready` and `/health/version`;
+- the image-content evidence from `production-smoke`;
 - the staging URL and the deployment timestamp.
+
+## Release gate
+
+The `main` release is blocked until staging evidence exists: the staging health
+check, the image-based `production-smoke` result and the recorded image-content
+evidence. Earlier staging deploys are not gated by this final image ticket; the
+production release is.
+
+`production-smoke` builds the exact image against PostgreSQL 18, runs the
+pre-deploy migration from an unrelated working directory, starts the container,
+checks `/health/live` and compares the applied revision with the expected
+revision. It fails when the runtime needs a dev-only tool or when the migration
+uses a working-directory-relative path instead of the compiled artifact.
 
 ## Rollback runbook
 
