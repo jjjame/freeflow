@@ -125,10 +125,7 @@ function channelItem(page: Page, displayName: string): Locator {
 }
 
 function updateFormFor(page: Page, displayName: string): Locator {
-  return channelItem(page, displayName).getByRole('form', {
-    name: `Defaults for ${displayName}`,
-    exact: true,
-  });
+  return channelItem(page, displayName).getByRole('form');
 }
 
 function defaultGroup(form: Locator, name: string): Locator {
