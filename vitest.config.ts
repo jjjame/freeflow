@@ -24,6 +24,7 @@ export default defineConfig({
           env: { BETTER_AUTH_SECRET: 'freeflow-integration-better-auth-secret' },
           fileParallelism: false,
           maxWorkers: 1,
+          globalSetup: ['./tests/integration/global-setup.ts'],
           setupFiles: ['./tests/integration/setup.ts'],
           hookTimeout: 60_000,
           testTimeout: 20_000,
