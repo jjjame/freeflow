@@ -31,7 +31,9 @@ and contract. If it is still malformed, return `retryable`.
 1. Run `scripts/runtime-qa-start` when the PM approved one. Do this only after
    the app exists and before the QA session, against the current ticket tree,
    and rerun it for every QA round after a fix, including the senior-dev recheck.
-   Never ask the QA worker to restart the app.
+   Never ask the QA worker to restart the app. The wrapper writes
+   `.git/tech-lead/qa-endpoints.json` with `normal` and `failure` URLs; use those
+   when present, otherwise use the dispatch values.
 2. Write the criterion IDs, in ticket order, to
    `.git/tech-lead/qa-manifest.json` when the PM did not supply a manifest.
 3. Give `acceptance-qa` the manifest, ticket criteria, normal entry point,
@@ -70,10 +72,23 @@ Route exactly these:
 |---|---|
 | `blocker`/`high`, `suggested_test` non-null | `tdd-red` for that failing test, run `scripts/verify-red`, update the red head and lock, then `tdd-green` |
 | `blocker`/`high`, `suggested_test` null | `tdd-green` only |
+| `blocker`/`high` in an authorized operator-owned docs/config/harness path | Load `unblocker`, apply the smallest exact patch, record `.git/tech-lead/operator-fix-<n>.md`, then rerun verify, secrets, reviewers and QA |
+| `blocker`/`high` in an unauthorized operator-owned path | `human-required` with the exact patch and apply command |
 | `No new code comments` in a locked test file | `tdd-red` to remove only those comments, update the lock, then `scripts/verify-full` |
 | QA `fail` criterion | `tdd-red` for the failed acceptance path, then `tdd-green` |
-| QA `blocked` criterion with no observed fail | No code route; return `needs-info` or `human-required` with what was unreachable |
+| QA `blocked` criterion with no observed fail | If the blocker is an authorized operator-owned path, use `unblocker`; otherwise return `needs-info` or `human-required` with what was unreachable |
 | `medium`/`low` | Logged only; never route |
+
+Before routing, classify path ownership. Product source goes to Green, tests to
+Red, authorized operator-owned docs/config/harness to `unblocker`, and secrets,
+production, irreversible actions or policy decisions to `human-required`. Do not
+send a mechanical operator patch to Red or Green merely because a reviewer
+reported it; do not send an authorized mechanical patch to a person merely
+because it is not product code.
+
+An authorized operator fix does not inherit the previous review or QA pass. It
+is complete only when the same reviewer or QA evidence passes on the new head,
+with `scripts/verify-full`, the lock check and `scripts/secrets` green.
 
 For a red route, inspect the red handoff and diff: it must add or strengthen a
 test for the finding, not weaken an existing assertion. Reject and redo through

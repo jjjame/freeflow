@@ -29,6 +29,15 @@ AUTHORIZATION (operator, resolved by the PM):
   they are final. Do not ask the PM or the operator to confirm them.
 - `false` is a valid answer. Work only within the four values.
 
+OPERATOR FIX (operator, resolved by the PM):
+- operator_fix: <none | docs | docs+harness>. Default none.
+- operator_paths: <exact files or globs, or "none">.
+- The tech lead may apply the smallest exact patch only inside those paths and
+  only after loading `unblocker`. It must not widen this authorization, change
+  product code or tests, or edit permissions, QA thresholds or acceptance gates.
+- Prefer Red, Green and the normal reviewers. Fix-forward is only for a
+  non-product blocker that cannot be satisfied by code or a test.
+
 TICKET BODY:
 <the exact fetched GitHub issue body, verbatim>
 
@@ -48,9 +57,11 @@ CONSTRAINTS:
   still fails, use the senior-dev once, then report `human-required` with
   `blocker.kind: escalated` if it still fails. Everything happens inside this
   one attempt.
-- Route blocker and high findings: a suggested test goes back to Red then
-  Green; a code-only finding goes to Green; a comment in a locked test file goes
-  to Red for comment-only cleanup.
+- Route blocker and high findings by ownership: a suggested test goes back to
+  Red then Green; product code goes to Green; an authorized operator-owned
+  docs/config/harness finding goes through `unblocker`; a comment in a locked
+  test file goes to Red for comment-only cleanup. Secrets, production,
+  irreversible actions and unauthorized paths stay `human-required`.
 - Do not dispatch another ticket or start parallel work. Preserve an existing
   ticket branch for this attempt; never delete, reset or recreate it.
 
@@ -80,9 +91,9 @@ QA:
 - mapping (deterministic, exact; do not add, drop, reorder or invent):
   - AC1: "<exact first acceptance-criteria checkbox bullet>"
   - AC2: "<exact second acceptance-criteria checkbox bullet>"
-- base_url: <url or "none">
-- failure_base_url: <url for a disposable app instance with an unreachable
-  database, or "none">
+- base_url: <url, "runtime", or "none">
+- failure_base_url: <url, "runtime", or "none">; "runtime" means read
+  `.git/tech-lead/qa-endpoints.json` after `runtime-qa-start`
 
 REVIEWERS:
 - required: general, security

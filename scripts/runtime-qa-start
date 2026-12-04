@@ -4,6 +4,8 @@ cd "$(dirname "$0")/.."
 . ./scripts/local-env
 runtime_dir=.git/tech-lead/runtime
 mkdir -p "$runtime_dir"
+normal_port=5173
+normal_url="http://localhost:${normal_port}"
 failure_port=5180
 failure_url="http://localhost:${failure_port}"
 
@@ -54,7 +56,7 @@ ensure_normal() {
   if [ -f "$runtime_dir/qa.pid" ] && kill -0 "$(cat "$runtime_dir/qa.pid")" 2>/dev/null; then
     return 0
   fi
-  if curl -fsS http://localhost:5173/ >/dev/null 2>&1; then
+  if curl -fsS "$normal_url/" >/dev/null 2>&1; then
     return 0
   fi
   docker compose up -d --wait db
@@ -62,10 +64,10 @@ ensure_normal() {
   npm run db:seed
   setsid nohup npm run dev >"$runtime_dir/qa.log" 2>&1 < /dev/null &
   echo $! >"$runtime_dir/qa.pid"
-  if wait_for_url http://localhost:5173/ 200 90; then
+  if wait_for_url "$normal_url/" 200 90; then
     return 0
   fi
-  echo "QA server did not become ready at http://localhost:5173" >&2
+  echo "QA server did not become ready at $normal_url/" >&2
   return 1
 }
 
@@ -89,3 +91,4 @@ ensure_failure() {
 
 ensure_normal
 ensure_failure
+printf '{"normal":"%s/","failure":"%s/"}\n' "$normal_url" "$failure_url" >"$runtime_dir/qa-endpoints.json"
