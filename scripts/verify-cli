@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ./scripts/local-env
 
 fail() {
   echo "verify-cli: $*" >&2

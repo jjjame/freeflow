@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. ./scripts/local-env
 runtime_dir=.git/tech-lead/runtime
 mkdir -p "$runtime_dir"
 if [ -f "$runtime_dir/qa.pid" ] && kill -0 "$(cat "$runtime_dir/qa.pid")" 2>/dev/null; then
@@ -11,7 +12,7 @@ if curl -fsS http://localhost:5173/ >/dev/null 2>&1; then
 fi
 docker compose up -d --wait db
 npm run db:migrate
-NODE_ENV=development npm run db:seed
+npm run db:seed
 setsid nohup npm run dev >"$runtime_dir/qa.log" 2>&1 < /dev/null &
 echo $! >"$runtime_dir/qa.pid"
 for _ in $(seq 1 90); do

@@ -1,48 +1,51 @@
 .PHONY: setup dev build start prod test test-unit test-integration test-e2e verify format lint typecheck db-start db-stop db-migrate db-seed help
 
+LOCAL_ENV = . ./scripts/local-env &&
+LOCAL_TEST_ENV = LOCAL_NODE_ENV=test . ./scripts/local-env &&
+
 setup:
-	npm ci
+	$(LOCAL_ENV) npm ci
 	docker compose up -d --wait db
-	npm run build
-	npm run db:migrate
-	NODE_ENV=development npm run db:seed
-	npx playwright install chromium firefox webkit
+	$(LOCAL_ENV) npm run build
+	$(LOCAL_ENV) npm run db:migrate
+	$(LOCAL_ENV) npm run db:seed
+	$(LOCAL_ENV) npx playwright install chromium firefox webkit
 
 dev:
-	npm run dev
+	$(LOCAL_ENV) npm run dev
 
 build:
-	npm run build
+	$(LOCAL_ENV) npm run build
 
 start:
-	npm run start
+	$(LOCAL_ENV) npm run start
 
 prod: build
-	npm run start
+	$(LOCAL_ENV) npm run start
 
 test:
-	npm run test
+	$(LOCAL_TEST_ENV) npm run test
 
 test-unit:
-	npm run test:unit
+	$(LOCAL_TEST_ENV) npm run test:unit
 
 test-integration:
-	npm run test:integration
+	$(LOCAL_TEST_ENV) npm run test:integration
 
 test-e2e:
-	npm run test:e2e
+	$(LOCAL_TEST_ENV) npm run test:e2e
 
 verify:
-	npm run verify
+	$(LOCAL_TEST_ENV) npm run verify
 
 format:
-	npm run format
+	$(LOCAL_ENV) npm run format
 
 lint:
-	npm run lint
+	$(LOCAL_ENV) npm run lint
 
 typecheck:
-	npm run typecheck
+	$(LOCAL_ENV) npm run typecheck
 
 db-start:
 	docker compose up -d --wait db
@@ -51,17 +54,17 @@ db-stop:
 	docker compose down
 
 db-migrate: build
-	npm run db:migrate
+	$(LOCAL_ENV) npm run db:migrate
 
 db-seed:
-	NODE_ENV=development npm run db:seed
+	$(LOCAL_ENV) npm run db:seed
 
 help:
 	@echo "setup              Install dependencies, start PostgreSQL, migrate, seed and install browsers"
 	@echo "dev                Start the development server at http://localhost:5173"
 	@echo "build              Build the production application"
 	@echo "start              Start the production build"
-	@echo "prod               Build then start the production application"
+	@echo "prod               Build then run the production build with local development configuration"
 	@echo "test               Run unit, integration and browser tests"
 	@echo "test-unit          Run unit tests"
 	@echo "test-integration   Run integration tests"

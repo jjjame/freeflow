@@ -75,7 +75,7 @@ The root Makefile provides this command interface; each target delegates to the 
 | `make dev` | Start the development server |
 | `make build` | Build the production application |
 | `make start` | Start the existing production build |
-| `make prod` | Build, then start the production application locally |
+| `make prod` | Build, then run the production build with local development configuration |
 | `make test` | Run unit, integration and browser tests against the disposable test database |
 | `make test-unit` / `make test-integration` / `make test-e2e` | Run one test level |
 | `make verify` | Run the same aggregate verification used by CI |
@@ -84,7 +84,7 @@ The root Makefile provides this command interface; each target delegates to the 
 | `make sync` | Run the YouTube sync job locally |
 | `make help` | List supported targets |
 
-Direct npm equivalents remain available for contributors without Make. Local production-like acceptance can use `make prod` or `npm run build && npm run start`; the deployed image path is exercised by `production-smoke`.
+Direct npm equivalents remain available for contributors without Make. `make prod` and `npm run build && npm run start` exercise the production build with local development configuration; they do not validate production-only settings. The deployed image path is exercised by `production-smoke` and staging.
 
 **CI:** GitHub Actions reads the Node 24 pin file, uses PostgreSQL 18, installs the lockfile with `npm ci` including devDependencies, runs migrations and disposable fixture data, and separately builds and runs the exact production image with explicit valid configuration; `verify` and `e2e` remain source-based (D25, D37). **Staging:** one Railway web service/PostgreSQL environment, built by the root Dockerfile through Railway's Docker builder (not Railpack), tracks `feature/freeflow-v1` and provides the deployable acceptance URL for ticket slices. **Production:** a separate Railway environment builds `main` only after the approved feature release through the same Dockerfile. The staging service must track `feature/freeflow-v1`; building `main` before release is a source-branch error, not an application failure (D32, A21).
 
