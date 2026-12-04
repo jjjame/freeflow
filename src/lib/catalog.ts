@@ -36,8 +36,8 @@ export interface CatalogService {
 }
 
 export function parseSearchQuery(raw: string | null | undefined): SearchQuery {
-  void raw;
-  throw new Error('not implemented');
+  const text = (raw ?? '').trim();
+  return { text, tooLong: text.length > SEARCH_QUERY_MAX_LENGTH };
 }
 
 export function isPubliclyVisible(routine: RoutineVisibility): boolean {

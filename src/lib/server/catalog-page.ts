@@ -1,5 +1,10 @@
 import { error } from '@sveltejs/kit';
-import type { CatalogRoutine, CatalogSearchResult, CatalogService } from '../catalog';
+import {
+  parseSearchQuery,
+  type CatalogRoutine,
+  type CatalogSearchResult,
+  type CatalogService,
+} from '../catalog';
 
 export interface CatalogPageData {
   routines: CatalogRoutine[];
@@ -23,9 +28,24 @@ export async function loadCatalogSearchPage(
   service: CatalogService,
   options: CatalogSearchPageOptions = {},
 ): Promise<CatalogSearchPageData> {
-  void service;
-  void options;
-  throw new Error('not implemented');
+  const parsed = parseSearchQuery(options.query);
+  if (parsed.tooLong) {
+    return {
+      routines: [],
+      totalCount: 0,
+      pageNumber: 1,
+      pageCount: 1,
+      nextCursor: null,
+      query: parsed.text,
+      queryError: 'too_long',
+    };
+  }
+  try {
+    const result = await service.searchPublishedRoutines(parsed.text, options.cursor);
+    return { ...result, query: parsed.text, queryError: null };
+  } catch {
+    throw error(503, 'Catalog unavailable');
+  }
 }
 
 export async function loadCatalogPage(service: CatalogService): Promise<CatalogPageData> {
