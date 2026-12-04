@@ -379,9 +379,7 @@ test('rejects a whitespace-only display name and focuses the error alert', async
   expect(await channelCount(youtubeChannelId)).toBe(0);
 });
 
-test('rejects a cross-kind default tag submitted through the register action', async ({
-  page,
-}) => {
+test('rejects a cross-kind default tag submitted through the register action', async ({ page }) => {
   const suffix = uniqueSuffix();
   const disciplineTag = await createFixtureTag('discipline', 'Tampered Discipline', suffix);
   const youtubeChannelId = uniqueYoutubeChannelId();

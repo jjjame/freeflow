@@ -607,7 +607,7 @@ describe('channel default database integrity', () => {
     );
 
     const primaryKey = await query(
-      `SELECT array_agg(a.attname ORDER BY k.ordinality) AS columns
+      `SELECT array_agg(a.attname::text ORDER BY k.ordinality) AS columns
          FROM pg_index i
          CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ordinality)
          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
@@ -617,7 +617,7 @@ describe('channel default database integrity', () => {
     expect(primaryKey).toEqual([{ columns: ['channel_id', 'tag_id'] }]);
 
     const indexColumns = await query(
-      `SELECT array_agg(a.attname ORDER BY k.ordinality) AS columns
+      `SELECT array_agg(a.attname::text ORDER BY k.ordinality) AS columns
          FROM pg_index i
          CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ordinality)
          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
