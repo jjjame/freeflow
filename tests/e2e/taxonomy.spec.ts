@@ -140,9 +140,10 @@ test('reaches routine taxonomy from the admin area', async ({ page }) => {
   await expect(createForm(page)).toBeVisible();
 });
 
-test('creates flat tags and a nested body-focus pair through the forms', async ({
-  page,
-}, testInfo) => {
+test('creates flat tags and a nested body-focus pair through the forms', async (
+  { page },
+  testInfo,
+) => {
   const suffix = uniqueSuffix(testInfo);
   const disciplineName = `Discipline ${suffix}`;
   const experienceName = `Experience ${suffix}`;
@@ -152,11 +153,7 @@ test('creates flat tags and a nested body-focus pair through the forms', async (
 
   await openTaxonomy(page);
   await createTag(page, { kind: 'body_focus', name: parentName });
-  await createTag(page, {
-    kind: 'body_focus',
-    name: childName,
-    parentName,
-  });
+  await createTag(page, { kind: 'body_focus', name: childName, parentName });
   await createTag(page, { kind: 'discipline', name: disciplineName });
   await createTag(page, { kind: 'experience_level', name: experienceName });
   await createTag(page, { kind: 'equipment', name: equipmentName });
@@ -168,9 +165,10 @@ test('creates flat tags and a nested body-focus pair through the forms', async (
   await expectTagState(page, equipmentName, 'None');
 });
 
-test('rejects a duplicate name that differs only by whitespace and case', async ({
-  page,
-}, testInfo) => {
+test('rejects a duplicate name that differs only by whitespace and case', async (
+  { page },
+  testInfo,
+) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Duplicate ${suffix}`;
   const duplicateName = `  ${name.toUpperCase()}  `;
@@ -183,9 +181,9 @@ test('rejects a duplicate name that differs only by whitespace and case', async 
   await form.getByLabel('Name', { exact: true }).fill(duplicateName);
   await submitExpectingFailure(page, form.getByRole('button', { name: 'Add tag', exact: true }));
 
-  await expect(page.getByText(`Normalized: ${normalizedName(name)}`, { exact: true })).toHaveCount(
-    1,
-  );
+  await expect(
+    page.getByText(`Normalized: ${normalizedName(name)}`, { exact: true }),
+  ).toHaveCount(1);
   await expectTagState(page, name, 'None');
 
   const nameInput = createForm(page).getByLabel('Name', { exact: true });
@@ -229,9 +227,10 @@ test('rejects a self-parent edit and preserves the tree', async ({ page }, testI
   await expectTagState(page, childName, parentName);
 });
 
-test('rejects a longer hierarchy cycle edit and preserves the tree', async ({
-  page,
-}, testInfo) => {
+test('rejects a longer hierarchy cycle edit and preserves the tree', async (
+  { page },
+  testInfo,
+) => {
   const suffix = uniqueSuffix(testInfo);
   const rootName = `Cycle Root ${suffix}`;
   const childName = `Cycle Child ${suffix}`;
@@ -240,11 +239,7 @@ test('rejects a longer hierarchy cycle edit and preserves the tree', async ({
   await openTaxonomy(page);
   await createTag(page, { kind: 'body_focus', name: rootName });
   await createTag(page, { kind: 'body_focus', name: childName, parentName: rootName });
-  await createTag(page, {
-    kind: 'body_focus',
-    name: grandchildName,
-    parentName: childName,
-  });
+  await createTag(page, { kind: 'body_focus', name: grandchildName, parentName: childName });
 
   const group = editGroup(page, rootName);
   await group
@@ -271,10 +266,7 @@ test('requires reassigning a child before deleting its parent', async ({ page },
 
   await submitExpectingFailure(
     page,
-    tagItem(page, parentName).getByRole('button', {
-      name: `Delete ${parentName}`,
-      exact: true,
-    }),
+    tagItem(page, parentName).getByRole('button', { name: `Delete ${parentName}`, exact: true }),
   );
   await expectTagState(page, parentName, 'None');
   await expectTagState(page, childName, parentName);
@@ -290,19 +282,17 @@ test('requires reassigning a child before deleting its parent', async ({ page },
 
   const deleteStatus = await submitAndWait(
     page,
-    tagItem(page, parentName).getByRole('button', {
-      name: `Delete ${parentName}`,
-      exact: true,
-    }),
+    tagItem(page, parentName).getByRole('button', { name: `Delete ${parentName}`, exact: true }),
   );
   expect(deleteStatus).toBeLessThan(400);
   await expect(tagItem(page, parentName)).toHaveCount(0);
   await expectTagState(page, childName, 'None');
 });
 
-test('redirects an unauthenticated taxonomy mutation to login without changing data', async ({
-  request,
-}, testInfo) => {
+test('redirects an unauthenticated taxonomy mutation to login without changing data', async (
+  { request },
+  testInfo,
+) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Anonymous ${suffix}`;
 
@@ -320,9 +310,10 @@ test('redirects an unauthenticated taxonomy mutation to login without changing d
   expect(rows).toEqual([]);
 });
 
-test('redirects a disabled admin taxonomy mutation to login without changing data', async ({
-  page,
-}, testInfo) => {
+test('redirects a disabled admin taxonomy mutation to login without changing data', async (
+  { page },
+  testInfo,
+) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Disabled Admin ${suffix}`;
   const email = `taxonomy-disabled-${suffix}@freeflow.test`;
@@ -351,9 +342,10 @@ test('redirects a disabled admin taxonomy mutation to login without changing dat
   expect(rows).toEqual([]);
 });
 
-test('creates a tag with the keyboard and focuses the first invalid control', async ({
-  page,
-}, testInfo) => {
+test('creates a tag with the keyboard and focuses the first invalid control', async (
+  { page },
+  testInfo,
+) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Keyboard ${suffix}`;
 
