@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import type { CatalogRoutine, CatalogService } from '../catalog';
+import type { CatalogRoutine, CatalogSearchResult, CatalogService } from '../catalog';
 
 export interface CatalogPageData {
   routines: CatalogRoutine[];
@@ -7,6 +7,25 @@ export interface CatalogPageData {
 
 export interface RoutinePageData {
   routine: CatalogRoutine;
+}
+
+export interface CatalogSearchPageOptions {
+  query?: string | null;
+  cursor?: string | null;
+}
+
+export interface CatalogSearchPageData extends CatalogSearchResult {
+  query: string;
+  queryError: 'too_long' | null;
+}
+
+export async function loadCatalogSearchPage(
+  service: CatalogService,
+  options: CatalogSearchPageOptions = {},
+): Promise<CatalogSearchPageData> {
+  void service;
+  void options;
+  throw new Error('not implemented');
 }
 
 export async function loadCatalogPage(service: CatalogService): Promise<CatalogPageData> {

@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import type { CatalogRoutine, CatalogService } from '../catalog';
+import type { CatalogRoutine, CatalogSearchResult, CatalogService } from '../catalog';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
 import { channels, routines } from './db/schema';
@@ -57,6 +57,9 @@ export function getCatalogService(
           .where(publishedRoutineFilter)
           .orderBy(sql`lower(${routines.title})`, routines.id),
       );
+    },
+    async searchPublishedRoutines(): Promise<CatalogSearchResult> {
+      throw new Error('not implemented');
     },
     async getPublishedRoutine(id: string): Promise<CatalogRoutine | null> {
       if (!uuidPattern.test(id)) {

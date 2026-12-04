@@ -13,9 +13,31 @@ export interface CatalogRoutine {
   durationSeconds: number;
 }
 
+export const SEARCH_QUERY_MAX_LENGTH = 200;
+export const SEARCH_PAGE_SIZE = 24;
+
+export interface SearchQuery {
+  text: string;
+  tooLong: boolean;
+}
+
+export interface CatalogSearchResult {
+  routines: CatalogRoutine[];
+  totalCount: number;
+  pageNumber: number;
+  pageCount: number;
+  nextCursor: string | null;
+}
+
 export interface CatalogService {
   listPublishedRoutines(): Promise<CatalogRoutine[]>;
+  searchPublishedRoutines(query: string, cursor?: string | null): Promise<CatalogSearchResult>;
   getPublishedRoutine(id: string): Promise<CatalogRoutine | null>;
+}
+
+export function parseSearchQuery(raw: string | null | undefined): SearchQuery {
+  void raw;
+  throw new Error('not implemented');
 }
 
 export function isPubliclyVisible(routine: RoutineVisibility): boolean {
