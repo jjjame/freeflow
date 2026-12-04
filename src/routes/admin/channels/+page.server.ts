@@ -97,14 +97,21 @@ export const actions: Actions = {
 
     const form = await request.formData();
     const channelId = readString(form, 'channelId');
+    const updatedAt = readString(form, 'updatedAt');
     const defaults = readDefaults(form);
     try {
       await updateChannelDefaults(
         locals.databaseUrl,
-        { channelId, defaults, actorUserId: session.userId },
+        { channelId, defaults, expectedUpdatedAt: updatedAt, actorUserId: session.userId },
         locals.databaseSsl,
       );
     } catch (error) {
+      if (error instanceof ChannelError && error.code === 'conflict') {
+        return fail(409, {
+          message: 'This channel was changed by another administrator. Reload and try again.',
+          fieldId: null,
+        });
+      }
       if (error instanceof ChannelError && error.code === 'not_found') {
         return fail(400, {
           message: 'The channel could not be found.',

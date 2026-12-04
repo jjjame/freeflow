@@ -50,10 +50,16 @@ interface ChannelRow {
   updated_at: Date | string;
 }
 
+interface ChannelRowWithToken extends ChannelRow {
+  updated_at_token: string;
+}
+
 interface ChannelListRow extends ChannelRow {
   tag_id: string | null;
   kind: TagKind | null;
   tag_name: string | null;
+  last_audit_action: string | null;
+  last_audit_at: Date | string | null;
 }
 
 interface DefaultRow {
@@ -156,8 +162,16 @@ export async function listChannels(
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<ChannelListRow>(
     `SELECT c.id, c.youtube_channel_id, c.display_name, c.created_at, c.updated_at,
-            d.tag_id, d.kind, t.name AS tag_name
+            d.tag_id, d.kind, t.name AS tag_name,
+            a.action AS last_audit_action, a.created_at AS last_audit_at
        FROM channels c
+       LEFT JOIN LATERAL (
+         SELECT action, created_at
+           FROM audit_events
+          WHERE entity = 'channel' AND metadata->>'channelId' = c.id::text
+          ORDER BY created_at DESC, ctid DESC
+          LIMIT 1
+       ) a ON true
        LEFT JOIN channel_default_tags d ON d.channel_id = c.id
        LEFT JOIN tags t ON t.id = d.tag_id
       ORDER BY lower(c.display_name), c.id, d.kind, lower(t.name), d.tag_id`,
@@ -166,7 +180,12 @@ export async function listChannels(
   for (const row of result.rows) {
     let channel = channels.get(row.id);
     if (!channel) {
-      channel = { ...toChannel(row), defaults: [] };
+      channel = {
+        ...toChannel(row),
+        defaults: [],
+        lastAuditAction: row.last_audit_action,
+        lastAuditAt: row.last_audit_at === null ? null : new Date(row.last_audit_at).toISOString(),
+      };
       channels.set(row.id, channel);
     }
     if (row.tag_id !== null && row.kind !== null && row.tag_name !== null) {
@@ -246,8 +265,9 @@ export async function updateChannelDefaults(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const existing = await client.query<ChannelRow>(
-      `SELECT id, youtube_channel_id, display_name, created_at, updated_at
+    const existing = await client.query<ChannelRowWithToken>(
+      `SELECT id, youtube_channel_id, display_name, created_at, updated_at,
+              updated_at::text AS updated_at_token
          FROM channels WHERE id = $1`,
       [channelId],
     );
@@ -255,8 +275,22 @@ export async function updateChannelDefaults(
     if (!row) {
       throw new ChannelError('not_found');
     }
+    if (new Date(row.updated_at).toISOString() !== input.expectedUpdatedAt) {
+      throw new ChannelError('conflict');
+    }
     const previousDefaults = await loadDefaults(client, row.id);
     const defaults = await validateDefaultTags(client, input.defaults);
+    const advanced = await client.query<ChannelRow>(
+      `UPDATE channels
+          SET updated_at = GREATEST(now(), updated_at + interval '1 millisecond')
+        WHERE id = $1 AND updated_at = $2
+        RETURNING id, youtube_channel_id, display_name, created_at, updated_at`,
+      [row.id, row.updated_at_token],
+    );
+    const updatedRow = advanced.rows[0];
+    if (!updatedRow) {
+      throw new ChannelError('conflict');
+    }
     await client.query('DELETE FROM channel_default_tags WHERE channel_id = $1', [row.id]);
     for (const item of defaults) {
       await client.query(
@@ -276,7 +310,7 @@ export async function updateChannelDefaults(
       },
     });
     await client.query('COMMIT');
-    return { ...toChannel(row), defaults };
+    return { ...toChannel(updatedRow), defaults };
   } catch (error) {
     await client.query('ROLLBACK');
     throw translateError(error, 'invalid');
