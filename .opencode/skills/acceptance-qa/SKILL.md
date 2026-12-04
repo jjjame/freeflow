@@ -1,6 +1,6 @@
 ---
 name: acceptance-qa
-description: Verify a ticket's acceptance criteria through the normal user entry point and return a strict pass, fail or blocked report with evidence. Use for browser, public API/CLI and externally configured native acceptance QA before a ticket is merged.
+description: Verify a ticket's acceptance criteria through the normal user entry point and return a strict pass, fail or blocked report with evidence. Use for browser, public API/CLI and externally configured native acceptance QA before a ticket is merged or closed, including on a deployed staging revision.
 ---
 
 # Acceptance QA
@@ -109,6 +109,19 @@ manifest. Return the report in the message only; do not write any files.
 If the lead returns validation errors, repair the object once and return only
 the corrected block. If it still fails, stop; a second invalid report is a
 process failure for the lead to handle.
+
+## Deployed staging
+
+A staging run uses the URL and deployed revision supplied by the lead. Verify
+the same user-visible criteria there; do not start, restart, deploy, redeploy or
+inspect the deployment, and do not use shell or platform tools. If the supplied
+URL does not serve the expected revision, report the affected criteria
+`blocked` with the observed revision; the lead handles deployment identity.
+
+A criterion that is operational rather than user-visible, such as builder
+identity, image contents or health-check configuration, is not a browser
+criterion. Do not invent a user journey for it; it belongs in the lead's
+deployment evidence, not in your manifest.
 
 ## Never do this
 

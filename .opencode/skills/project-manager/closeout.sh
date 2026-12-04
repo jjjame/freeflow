@@ -159,6 +159,28 @@ qa_verdict=$(jq -r '.evidence.qa.verdict // empty' "$result")
 secrets_status=$(jq -r '.evidence.secrets.status // empty' "$result")
 [[ $secrets_status == pass ]] || failed "secrets status is not pass"
 
+staging_criteria_count=$(jq -r '.evidence.stagingCriteria | length? // 0' "$result")
+if [[ $staging_criteria_count =~ ^[1-9][0-9]*$ ]]; then
+  [[ $(jq -r '.evidence.staging.verdict // empty' "$result") == pass ]] \
+    || failed "staging verdict is not pass"
+  [[ $(jq -r '.evidence.staging.commit // empty' "$result") == "$merge_sha" ]] \
+    || failed "staging commit is not the merge commit"
+  [[ -n $(jq -r '.evidence.staging.url // empty' "$result") ]] \
+    || failed "staging URL is missing"
+  [[ $(jq -r '.evidence.staging.health.live // empty' "$result") == pass ]] \
+    || failed "staging liveness is not pass"
+  [[ $(jq -r '.evidence.staging.health.ready // empty' "$result") == pass ]] \
+    || failed "staging readiness is not pass"
+  bad_staging=$(jq -r '[.evidence.staging.criteria[]? | select(.status != "pass")] | length' "$result")
+  [[ $bad_staging == 0 ]] || failed "not every staging criterion passed"
+  missing_staging=$(jq -r '
+    (.evidence.stagingCriteria // []) as $required
+    | ([.evidence.staging.criteria[]?.id] // []) as $seen
+    | [$required[] | select(. as $id | ($seen | index($id)) == null)]
+    | length' "$result")
+  [[ $missing_staging == 0 ]] || failed "staging criteria evidence is incomplete"
+fi
+
 merged_prs=$(gh pr list --repo "$repo" --state merged --search "\"Closes #$ticket\"" \
   --json number,baseRefName,mergeCommit,url,body)
 merged_prs=$(jq -c --argjson ticket "$ticket" '

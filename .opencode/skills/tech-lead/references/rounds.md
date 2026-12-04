@@ -34,10 +34,13 @@ and contract. If it is still malformed, return `retryable`.
    Never ask the QA worker to restart the app. The wrapper writes
    `.git/tech-lead/qa-endpoints.json` with `normal` and `failure` URLs; use those
    when present, otherwise use the dispatch values.
-2. Write the criterion IDs, in ticket order, to
+2. Write all criterion IDs, in ticket order, to
    `.git/tech-lead/qa-manifest.json` when the PM did not supply a manifest.
-3. Give `acceptance-qa` the manifest, ticket criteria, normal entry point,
-   runner, base URL, failure base URL, synthetic account and the exact
+   Write the user-visible non-staging IDs to
+   `.git/tech-lead/qa-premerge-manifest.json`; operational criteria and declared
+   `staging_criteria` are not in this pre-merge list.
+3. Give `acceptance-qa` the pre-merge manifest, ticket criteria, normal entry
+   point, runner, base URL, failure base URL, synthetic account and the exact
    project-owned shell wrapper it may run. For a CLI or artifact ticket, name
    `scripts/verify-cli` when it exists. The QA agent never runs raw npm,
    migration, CI or database commands. Save its final message.
@@ -58,6 +61,13 @@ observed fail first and rerun QA; only a blocked-only verdict or a
 fail-fixed-but-still-blocked result goes to `needs-info` or `human-required`.
 A gate exit 2 permits exactly one schema repair; do not loop.
 
+A declared `staging_criteria` item is not run against the local tree. After the
+merge triggers deployment, follow [staging.md](staging.md): run the staging
+wrapper, then run QA for any user-visible staging criteria using their own
+manifest and the staging URL. Operational staging criteria are proved by the
+wrapper and CI evidence. A staging QA fail is a merge revert, not a normal Red
+round.
+
 Run the secrets scan with `scripts/secrets`, or with
 `gitleaks detect --source . --no-banner` when the project has no wrapper. Exit 0
 passes. Exit 1 means a leak: stop and return `human-required` (`direct`) because
@@ -76,6 +86,8 @@ Route exactly these:
 | `blocker`/`high` in an unauthorized operator-owned path | `human-required` with the exact patch and apply command |
 | `No new code comments` in a locked test file | `tdd-red` to remove only those comments, update the lock, then `scripts/verify-full` |
 | QA `fail` criterion | `tdd-red` for the failed acceptance path, then `tdd-green` |
+| Staging QA or health fail after the merge | Revert the merge, verify the prior revision, then `retryable` per [staging.md](staging.md) |
+| Staging revision not observable | `staging-pending`; resume the same attempt |
 | QA `blocked` criterion with no observed fail | If the blocker is an authorized operator-owned path, use `unblocker`; otherwise return `needs-info` or `human-required` with what was unreachable |
 | `medium`/`low` | Logged only; never route |
 

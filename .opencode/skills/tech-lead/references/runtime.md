@@ -33,6 +33,7 @@ only the ones the PM dispatch names:
 | `scripts/runtime-setup` | Install, build or scaffold bootstrap |
 | `scripts/runtime-qa-start` | Start the QA app and a disposable database-failure instance |
 | `scripts/runtime-cleanup` | Stop both QA instances or remove the QA runtime |
+| `scripts/staging-verify` | Wait for and verify the deploy-triggered staging revision |
 | `scripts/secrets` | Run the secrets scan |
 
 A wrapper is verify-only, uses the public project interface, accepts no
@@ -56,6 +57,12 @@ create, replace or edit a wrapper. If a required wrapper is missing, return
   while the ticket branch is active. It stops both QA instances. It must be
   idempotent and own only this attempt. Never let a cleanup failure replace the
   original reason.
+- `staging-verify`: after the merge that triggers deployment, before a
+  `staging_criteria` item is accepted. It takes the staging URL and merge SHA,
+  waits for the deployed branch and commit to match, checks `/health/live` and
+  `/health/ready`, and reports the builder and image digest when Railway
+  metadata is available. Exit 3 means still awaiting deployment and maps to
+  `staging-pending`; any other non-zero exit is a real staging failure.
 
 Classify a failure from the actual output: a correctable scaffold, setup or
 start gap goes to the owning Red or Green worker once; a missing approval or

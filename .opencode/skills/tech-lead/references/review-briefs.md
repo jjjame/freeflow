@@ -101,9 +101,10 @@ once through the normal user entry point. Manifest: <path>.
 Ticket: <issue reference>. Acceptance criteria: <exact supplied criteria>.
 When the ticket criteria have no stable IDs, the manifest uses AC1..ACn
 in their original order; never invent, merge, split or drop a criterion.
-Runner: <browser/API/CLI/native>. Base URL: <url>. Failure base URL for an
-unobservable database-failure criterion: <url or none>. Supplied synthetic
-account: <name>; credentials come from the environment, never print them.
+Runner: <browser/API/CLI/native>. Base URL: <url>. Deployed staging revision:
+<branch and merge SHA, or none>. Failure base URL for an unobservable
+database-failure criterion: <url or none>. Supplied synthetic account: <name>;
+credentials come from the environment, never print them.
 Shell wrapper (the only shell you may run): <exact project-owned wrapper, for
 example scripts/verify-cli>. Use only that fixed wrapper; never run raw npm,
 migration, CI or database commands.

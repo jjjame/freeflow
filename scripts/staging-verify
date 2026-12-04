@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: staging-verify <url> <expected-sha> [branch]
+Wait for the deployed staging revision, then check liveness and readiness.
+Exit 0 on pass, 3 while the revision is still pending, 1 on a real failure.
+EOF
+}
+
+die() {
+  printf 'staging-verify: %s\n' "$*" >&2
+  exit 1
+}
+
+url=${1:-}
+expected=${2:-}
+branch=${3:-}
+
+if [[ -z $url || -z $expected ]]; then
+  usage >&2
+  exit 2
+fi
+[[ $url =~ ^https?://[^[:space:]]+$ ]] || die "url must be http(s)"
+[[ $expected =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]] || die "expected-sha must be a full Git SHA"
+if [[ -n $branch && ! $branch =~ ^[A-Za-z0-9._/-]+$ ]]; then
+  die "branch contains unsupported characters"
+fi
+
+command -v curl >/dev/null || die "missing command: curl"
+command -v jq >/dev/null || die "missing command: jq"
+
+url=${url%/}
+timeout=${STAGING_VERIFY_TIMEOUT:-900}
+interval=${STAGING_VERIFY_INTERVAL:-5}
+deadline=$((SECONDS + timeout))
+observed_commit=""
+observed_branch=""
+version=""
+
+while ((SECONDS < deadline)); do
+  if version=$(curl -fsS --max-time 10 "$url/health/version" 2>/dev/null); then
+    observed_commit=$(jq -r '.commit // empty' <<<"$version" 2>/dev/null || true)
+    observed_branch=$(jq -r '.branch // empty' <<<"$version" 2>/dev/null || true)
+    if [[ $observed_commit == "$expected" ]] && [[ -z $branch || $observed_branch == "$branch" ]]; then
+      break
+    fi
+  fi
+  sleep "$interval"
+done
+
+if [[ $observed_commit != "$expected" ]] || [[ -n $branch && $observed_branch != "$branch" ]]; then
+  jq -n \
+    --arg url "$url" \
+    --arg expected "$expected" \
+    --arg branch "$branch" \
+    --arg commit "$observed_commit" \
+    --arg observedBranch "$observed_branch" \
+    '{url:$url,expectedCommit:$expected,expectedBranch:$branch,commit:$commit,observedBranch:$observedBranch,status:"pending"}' 
+  exit 3
+fi
+
+live=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$url/health/live" || true)
+ready=$(curl -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$url/health/ready" || true)
+
+builder=""
+image_digest=""
+deployment_status=""
+if command -v railway >/dev/null 2>&1 && railway status --json >/dev/null 2>&1; then
+  deployments=$(railway deployment list --json 2>/dev/null || printf '[]')
+  deployment=$(jq -c --arg sha "$expected" \
+    '[.[]? | select(.meta.commitHash == $sha)] | sort_by(.createdAt) | last // {}' <<<"$deployments")
+  builder=$(jq -r '.meta.serviceManifest.build.builder // empty' <<<"$deployment")
+  image_digest=$(jq -r '.meta.imageDigest // empty' <<<"$deployment")
+  deployment_status=$(jq -r '.status // empty' <<<"$deployment")
+fi
+
+verdict=pass
+if [[ $live != 200 || $ready != 200 ]]; then
+  verdict=fail
+fi
+
+jq -n \
+  --arg url "$url" \
+  --arg expected "$expected" \
+  --arg branch "$branch" \
+  --arg commit "$observed_commit" \
+  --arg observedBranch "$observed_branch" \
+  --arg live "$live" \
+  --arg ready "$ready" \
+  --arg builder "$builder" \
+  --arg imageDigest "$image_digest" \
+  --arg deploymentStatus "$deployment_status" \
+  --arg verdict "$verdict" \
+  '{url:$url,expectedCommit:$expected,expectedBranch:$branch,commit:$commit,observedBranch:$observedBranch,health:{live:(if $live == "200" then "pass" else "fail" end),ready:(if $ready == "200" then "pass" else "fail" end),liveStatus:$live,readyStatus:$ready},builder:$builder,imageDigest:$imageDigest,deploymentStatus:$deploymentStatus,status:$verdict}'
+
+[[ $verdict == pass ]]
