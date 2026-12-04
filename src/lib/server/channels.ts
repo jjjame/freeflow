@@ -24,10 +24,11 @@ export interface RegisterChannelInput {
 export interface UpdateChannelDefaultsInput {
   channelId: string;
   defaults: ChannelDefaultInput[];
+  expectedUpdatedAt: string;
   actorUserId: string;
 }
 
-export type ChannelErrorCode = 'invalid' | 'duplicate' | 'not_found';
+export type ChannelErrorCode = 'invalid' | 'duplicate' | 'not_found' | 'conflict';
 
 export class ChannelError extends Error {
   readonly code: ChannelErrorCode;

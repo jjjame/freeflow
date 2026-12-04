@@ -21,6 +21,8 @@ export interface ChannelDefaultInput {
 
 export interface ChannelWithDefaults extends ChannelRecord {
   defaults: ChannelDefault[];
+  lastAuditAction?: string | null;
+  lastAuditAt?: string | null;
 }
 
 export interface ChannelImportProfile {

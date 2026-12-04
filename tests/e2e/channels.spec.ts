@@ -239,6 +239,7 @@ test('registers an allowlisted channel with defaults and audits the result', asy
   await expect(page.getByRole('heading', { name: displayName, exact: true })).toBeVisible();
   const item = channelItem(page, displayName);
   await expect(item).toHaveCount(1);
+  await expect(item.getByText(/Last audited: channel\.registered/)).toBeVisible();
   const updateForm = updateFormFor(page, displayName);
   await expect(updateForm).toBeVisible();
 
@@ -503,6 +504,8 @@ test('updates channel defaults through the channel update form', async ({ page }
       exact: true,
     }),
   ).toBeChecked();
+  const refreshedItem = channelItem(page, displayName);
+  await expect(refreshedItem.getByText(/Last audited: channel\.defaults\.updated/)).toBeVisible();
 
   const defaults = await queryRows(
     'SELECT tag_id, kind FROM channel_default_tags WHERE channel_id = $1',

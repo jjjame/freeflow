@@ -368,6 +368,7 @@ describe('channel default updates', () => {
         { kind: 'equipment', tagId: equipmentTag.id },
         { kind: 'equipment', tagId: equipmentTag.id },
       ],
+      expectedUpdatedAt: channel.updatedAt,
       actorUserId,
     });
 
@@ -383,6 +384,62 @@ describe('channel default updates', () => {
     ]);
   });
 
+  it('rejects a stale update token and keeps the earlier defaults', async () => {
+    const suffix = uniqueSuffix();
+    const seededAdminUserId = await seededAdminId();
+    const actor = await createFreshActor();
+    const initialBody = await createChannelTag(
+      'body_focus',
+      'Concurrent Body',
+      suffix,
+      seededAdminUserId,
+    );
+    const firstEquipment = await createChannelTag(
+      'equipment',
+      'Concurrent Equipment',
+      suffix,
+      seededAdminUserId,
+    );
+    const staleDiscipline = await createChannelTag(
+      'discipline',
+      'Concurrent Discipline',
+      suffix,
+      seededAdminUserId,
+    );
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Concurrent ${suffix}`,
+      defaults: [{ kind: 'body_focus', tagId: initialBody.id }],
+      actorUserId: actor.id,
+    });
+    const loadedUpdatedAt = channel.updatedAt;
+
+    const updated = await updateChannelDefaults(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      defaults: [{ kind: 'equipment', tagId: firstEquipment.id }],
+      expectedUpdatedAt: loadedUpdatedAt,
+      actorUserId: actor.id,
+    });
+
+    expect(updated.updatedAt).not.toBe(loadedUpdatedAt);
+
+    const error = await captureChannelError(
+      updateChannelDefaults(TEST_DATABASE_URL, {
+        channelId: channel.id,
+        defaults: [{ kind: 'discipline', tagId: staleDiscipline.id }],
+        expectedUpdatedAt: loadedUpdatedAt,
+        actorUserId: actor.id,
+      }),
+    );
+
+    expect(error.code).toBe('conflict');
+    expect(await channelDefaultsRows(channel.id)).toEqual([
+      { tag_id: firstEquipment.id, kind: 'equipment' },
+    ]);
+    expect(await auditCount(actor.id, 'channel.defaults.updated')).toBe(1);
+  });
+
   it('rejects an unknown channel with not_found', async () => {
     const actorUserId = await seededAdminId();
 
@@ -390,6 +447,7 @@ describe('channel default updates', () => {
       updateChannelDefaults(TEST_DATABASE_URL, {
         channelId: randomUUID(),
         defaults: [],
+        expectedUpdatedAt: new Date().toISOString(),
         actorUserId,
       }),
     );
@@ -419,6 +477,7 @@ describe('channel default updates', () => {
       updateChannelDefaults(TEST_DATABASE_URL, {
         channelId: channel.id,
         defaults: [{ kind: 'body_focus', tagId: equipmentTag.id }],
+        expectedUpdatedAt: channel.updatedAt,
         actorUserId,
       }),
     );
@@ -450,6 +509,7 @@ describe('channel default updates', () => {
       updateChannelDefaults(TEST_DATABASE_URL, {
         channelId: channel.id,
         defaults: [{ kind: 'equipment', tagId: randomUUID() }],
+        expectedUpdatedAt: channel.updatedAt,
         actorUserId,
       }),
     );
@@ -486,6 +546,7 @@ describe('channel default updates', () => {
     await updateChannelDefaults(TEST_DATABASE_URL, {
       channelId: channel.id,
       defaults: [{ kind: 'discipline', tagId: disciplineTag.id }],
+      expectedUpdatedAt: channel.updatedAt,
       actorUserId,
     });
 
@@ -569,6 +630,49 @@ describe('channel listing', () => {
 
     expect(listed).toEqual([...createdIds].sort());
     expect(listedAgain).toEqual(listed);
+  });
+
+  it('reports the latest channel audit action and timestamp in the list', async () => {
+    const suffix = uniqueSuffix();
+    const actorUserId = await seededAdminId();
+    const initialBody = await createChannelTag(
+      'body_focus',
+      'List Audit Body',
+      suffix,
+      actorUserId,
+    );
+    const replacementEquipment = await createChannelTag(
+      'equipment',
+      'List Audit Equipment',
+      suffix,
+      actorUserId,
+    );
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `List Audit ${suffix}`,
+      defaults: [{ kind: 'body_focus', tagId: initialBody.id }],
+      actorUserId,
+    });
+
+    const registered = await listChannels(TEST_DATABASE_URL);
+    const registeredChannel = registered.find((listed) => listed.id === channel.id);
+    expect(registeredChannel?.lastAuditAction).toBe('channel.registered');
+    expect(typeof registeredChannel?.lastAuditAt).toBe('string');
+    expect(registeredChannel?.lastAuditAt).not.toBe('');
+
+    await updateChannelDefaults(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      defaults: [{ kind: 'equipment', tagId: replacementEquipment.id }],
+      expectedUpdatedAt: channel.updatedAt,
+      actorUserId,
+    });
+
+    const updated = await listChannels(TEST_DATABASE_URL);
+    const updatedChannel = updated.find((listed) => listed.id === channel.id);
+    expect(updatedChannel?.lastAuditAction).toBe('channel.defaults.updated');
+    expect(typeof updatedChannel?.lastAuditAt).toBe('string');
+    expect(updatedChannel?.lastAuditAt).not.toBe('');
   });
 });
 
@@ -805,6 +909,7 @@ describe('channel audit events', () => {
     await updateChannelDefaults(TEST_DATABASE_URL, {
       channelId: channel.id,
       defaults: [{ kind: 'discipline', tagId: disciplineTag.id }],
+      expectedUpdatedAt: channel.updatedAt,
       actorUserId: actor.id,
     });
 
@@ -908,6 +1013,7 @@ describe('channel audit events', () => {
       updateChannelDefaults(TEST_DATABASE_URL, {
         channelId: channel.id,
         defaults: [{ kind: 'body_focus', tagId: equipmentTag.id }],
+        expectedUpdatedAt: channel.updatedAt,
         actorUserId: actor.id,
       }),
     );
