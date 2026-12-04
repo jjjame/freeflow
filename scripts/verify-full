@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+LOCAL_NODE_ENV=test . ./scripts/local-env
 npm run verify

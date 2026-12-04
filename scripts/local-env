@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+export NODE_ENV="${LOCAL_NODE_ENV:-development}"
+export DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:5432/freeflow
+export TEST_DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:5432/freeflow_test
+export DATABASE_SSL=disable
+export ORIGIN=http://localhost:5173
+export PORT=5173
+unset BETTER_AUTH_SECRET YOUTUBE_API_KEY SENTRY_DSN
+unset PROTOCOL_HEADER HOST_HEADER ADDRESS_HEADER XFF_DEPTH

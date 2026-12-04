@@ -31,8 +31,8 @@ only the ones the PM dispatch names:
 | `scripts/verify-red` | Run the exact failing-test command |
 | `scripts/verify-full` | Run the exact test, type-check and lint commands |
 | `scripts/runtime-setup` | Install, build or scaffold bootstrap |
-| `scripts/runtime-qa-start` | Start the app for QA |
-| `scripts/runtime-cleanup` | Stop or remove the QA runtime |
+| `scripts/runtime-qa-start` | Start the QA app and a disposable database-failure instance |
+| `scripts/runtime-cleanup` | Stop both QA instances or remove the QA runtime |
 | `scripts/secrets` | Run the secrets scan |
 
 A wrapper is verify-only, uses the public project interface, accepts no
@@ -46,11 +46,15 @@ create, replace or edit a wrapper. If a required wrapper is missing, return
   before a Red follow-up that finishes tests after a scaffold-first handoff.
   Repeat after Green if a dependency, lockfile, build or setup input changed.
 - `runtime-qa-start`: after the app exists and before every QA round, including
-  a recheck, on the current ticket branch. It must reach an observable readiness
-  check, or a current external runtime must already serve the base URL.
+  a recheck, on the current ticket branch. It starts the normal QA app and, when
+  a built app exists, a disposable instance whose `DATABASE_URL` is unreachable
+  at `http://localhost:5180/` for the database-failure criterion. It must reach
+  an observable readiness check for both, or a current external runtime must
+  already serve the base URL.
 - `runtime-cleanup`: after the final passing QA and review and before the merge,
-  while the ticket branch is active. It must be idempotent and own only this
-  attempt. Never let a cleanup failure replace the original reason.
+  while the ticket branch is active. It stops both QA instances. It must be
+  idempotent and own only this attempt. Never let a cleanup failure replace the
+  original reason.
 
 Classify a failure from the actual output: a correctable scaffold, setup or
 start gap goes to the owning Red or Green worker once; a missing approval or

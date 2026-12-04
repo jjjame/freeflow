@@ -2,8 +2,24 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 runtime_dir=.git/tech-lead/runtime
-if [ -f "$runtime_dir/qa.pid" ]; then
-  pid=$(cat "$runtime_dir/qa.pid")
+
+stop_group() {
+  local pid_file=$1
+  if [ ! -f "$pid_file" ]; then
+    return 0
+  fi
+  local pid
+  pid=$(cat "$pid_file")
+  case "$pid" in
+    ''|*[!0-9]*)
+      rm -f "$pid_file"
+      return 0
+      ;;
+  esac
+  if [ "$pid" -le 1 ]; then
+    rm -f "$pid_file"
+    return 0
+  fi
   if kill -0 -- "-$pid" 2>/dev/null; then
     kill -TERM -- "-$pid" 2>/dev/null || true
     for _ in $(seq 1 20); do
@@ -12,6 +28,9 @@ if [ -f "$runtime_dir/qa.pid" ]; then
     done
     kill -KILL -- "-$pid" 2>/dev/null || true
   fi
-  rm -f "$runtime_dir/qa.pid"
-fi
+  rm -f "$pid_file"
+}
+
+stop_group "$runtime_dir/qa.pid"
+stop_group "$runtime_dir/qa-failure.pid"
 docker compose down || true

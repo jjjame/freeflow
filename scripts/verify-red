@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 cd "$(dirname "$0")/.."
+LOCAL_NODE_ENV=test . ./scripts/local-env
 status=0
 npm run test:unit || status=1
 npm run test:integration || status=1

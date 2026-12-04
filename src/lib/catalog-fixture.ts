@@ -1,19 +1,412 @@
+export type CatalogFixtureStatus = 'draft' | 'published' | 'unpublished';
+export type CatalogFixtureSourceStatus = 'available' | 'unavailable';
+
+export interface CatalogFixtureChannel {
+  id: string;
+  youtubeChannelId: string;
+  displayName: string;
+}
+
+export interface CatalogFixtureRoutine {
+  id: string;
+  youtubeVideoId: string;
+  channelId: string;
+  title: string;
+  channel: string;
+  durationSeconds: number;
+  status: CatalogFixtureStatus;
+  sourceStatus: CatalogFixtureSourceStatus;
+}
+
 export const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
 export const DRAFT_CHANNEL_ID = '22222222-2222-4222-8222-222222222222';
-export const PUBLISHED_ROUTINE_ID = '33333333-3333-4333-8333-333333333333';
-export const DRAFT_ROUTINE_ID = '44444444-4444-4444-8444-444444444444';
+export const SECOND_CHANNEL_ID = '77777777-7777-4777-8777-777777777777';
+export const UNAVAILABLE_CHANNEL_ID = '88888888-8888-4888-8888-888888888888';
 
 export const CHANNEL_YOUTUBE_ID = 'UC-synthetic-published-channel';
+export const SECOND_CHANNEL_YOUTUBE_ID = 'UC-synthetic-mobility-channel';
 export const DRAFT_CHANNEL_YOUTUBE_ID = 'UC-synthetic-draft-channel';
+export const UNAVAILABLE_CHANNEL_YOUTUBE_ID = 'UC-synthetic-archive-channel';
+
 export const PUBLISHED_YOUTUBE_ID = 'synthetic-published-video';
 export const DRAFT_YOUTUBE_ID = 'synthetic-draft-video';
+export const UNAVAILABLE_YOUTUBE_ID = 'synthetic-unavailable-video';
+
+export const PUBLISHED_ROUTINE_ID = '33333333-3333-4333-8333-333333333333';
+export const DRAFT_ROUTINE_ID = '44444444-4444-4444-8444-444444444444';
+export const UNPUBLISHED_ROUTINE_ID = '55555555-5555-4555-8555-555555555555';
+export const UNAVAILABLE_ROUTINE_ID = '66666666-6666-4666-8666-666666666666';
 
 export const PUBLISHED_ROUTINE_TITLE = 'Morning Mobility Reset';
 export const PUBLISHED_ROUTINE_CHANNEL = 'Free Flow Studio';
+export const SECOND_ROUTINE_CHANNEL = 'MOBILITY LAB';
+export const DRAFT_ROUTINE_CHANNEL = 'Draft Source Channel';
+export const UNAVAILABLE_ROUTINE_CHANNEL = 'Free Flow Archive';
+
 export const PUBLISHED_ROUTINE_DURATION_SECONDS = 754;
 export const PUBLISHED_ROUTINE_DURATION_LABEL = '12:34';
-
 export const DRAFT_ROUTINE_TITLE = 'Unreviewed Draft Session';
-export const DRAFT_ROUTINE_CHANNEL = 'Draft Source Channel';
 export const DRAFT_ROUTINE_DURATION_SECONDS = 600;
 export const DRAFT_ROUTINE_DURATION_LABEL = '10:00';
+export const UNPUBLISHED_ROUTINE_TITLE = 'Unpublished Evening Flow';
+export const UNPUBLISHED_ROUTINE_DURATION_SECONDS = 620;
+export const UNAVAILABLE_ROUTINE_TITLE = 'Archived Morning Mobility';
+export const UNAVAILABLE_ROUTINE_DURATION_SECONDS = 611;
+export const UNAVAILABLE_ROUTINE_DURATION_LABEL = '10:11';
+
+export const CHANNELS: CatalogFixtureChannel[] = [
+  {
+    id: CHANNEL_ID,
+    youtubeChannelId: CHANNEL_YOUTUBE_ID,
+    displayName: PUBLISHED_ROUTINE_CHANNEL,
+  },
+  {
+    id: SECOND_CHANNEL_ID,
+    youtubeChannelId: SECOND_CHANNEL_YOUTUBE_ID,
+    displayName: SECOND_ROUTINE_CHANNEL,
+  },
+  {
+    id: DRAFT_CHANNEL_ID,
+    youtubeChannelId: DRAFT_CHANNEL_YOUTUBE_ID,
+    displayName: DRAFT_ROUTINE_CHANNEL,
+  },
+  {
+    id: UNAVAILABLE_CHANNEL_ID,
+    youtubeChannelId: UNAVAILABLE_CHANNEL_YOUTUBE_ID,
+    displayName: UNAVAILABLE_ROUTINE_CHANNEL,
+  },
+];
+
+export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
+  {
+    id: '10000000-0000-4000-8000-000000000001',
+    youtubeVideoId: 'synthetic-published-video-01',
+    channelId: CHANNEL_ID,
+    title: 'Aerial Stretch 100%',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 601,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000002',
+    youtubeVideoId: 'synthetic-published-video-02',
+    channelId: CHANNEL_ID,
+    title: 'Balance Flow_',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 602,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000003',
+    youtubeVideoId: 'synthetic-published-video-03',
+    channelId: CHANNEL_ID,
+    title: 'Bedtime Wind-Down',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 603,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000004',
+    youtubeVideoId: 'synthetic-published-video-04',
+    channelId: CHANNEL_ID,
+    title: 'Chair Mobility\\',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 604,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000005',
+    youtubeVideoId: 'synthetic-published-video-05',
+    channelId: CHANNEL_ID,
+    title: 'Deep Hip Release',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 605,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000006',
+    youtubeVideoId: 'synthetic-published-video-06',
+    channelId: CHANNEL_ID,
+    title: 'Desk Reset',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 606,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000007',
+    youtubeVideoId: 'synthetic-published-video-07',
+    channelId: CHANNEL_ID,
+    title: 'Evening Unwind',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 607,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000008',
+    youtubeVideoId: 'synthetic-published-video-08',
+    channelId: CHANNEL_ID,
+    title: 'Flexible Hips',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 608,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000009',
+    youtubeVideoId: 'synthetic-published-video-09',
+    channelId: CHANNEL_ID,
+    title: 'Gentle Morning Flow',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 609,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000010',
+    youtubeVideoId: 'synthetic-published-video-10',
+    channelId: CHANNEL_ID,
+    title: 'Hip Opener Sequence',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 610,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000011',
+    youtubeVideoId: 'synthetic-published-video-11',
+    channelId: CHANNEL_ID,
+    title: 'Hips and Hamstrings',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 611,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000012',
+    youtubeVideoId: 'synthetic-published-video-12',
+    channelId: CHANNEL_ID,
+    title: 'Lower Back Relief',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 612,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000013',
+    youtubeVideoId: 'synthetic-published-video-13',
+    channelId: CHANNEL_ID,
+    title: 'Lunch Break Stretch',
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: 613,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: PUBLISHED_ROUTINE_ID,
+    youtubeVideoId: PUBLISHED_YOUTUBE_ID,
+    channelId: CHANNEL_ID,
+    title: PUBLISHED_ROUTINE_TITLE,
+    channel: PUBLISHED_ROUTINE_CHANNEL,
+    durationSeconds: PUBLISHED_ROUTINE_DURATION_SECONDS,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000015',
+    youtubeVideoId: 'synthetic-published-video-15',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Neck and Shoulders',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 615,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000016',
+    youtubeVideoId: 'synthetic-published-video-16',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Post-Run Recovery',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 616,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000017',
+    youtubeVideoId: 'synthetic-published-video-17',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Quick Full Body',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 617,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000018',
+    youtubeVideoId: 'synthetic-published-video-18',
+    channelId: SECOND_CHANNEL_ID,
+    title: "Runner's Reset",
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 618,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000019',
+    youtubeVideoId: 'synthetic-published-video-19',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Seated Spinal Wave',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 619,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000020',
+    youtubeVideoId: 'synthetic-published-video-20',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Shoulder Release',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 620,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000021',
+    youtubeVideoId: 'synthetic-published-video-21',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Spine Care',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 621,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000022',
+    youtubeVideoId: 'synthetic-published-video-22',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Standing Balance',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 622,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    youtubeVideoId: 'synthetic-published-video-24',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Sunrise Flow',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 624,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    youtubeVideoId: 'synthetic-published-video-23',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'sunrise flow',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 623,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000025',
+    youtubeVideoId: 'synthetic-published-video-25',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Upper Body Unwind',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 625,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: '10000000-0000-4000-8000-000000000026',
+    youtubeVideoId: 'synthetic-published-video-26',
+    channelId: SECOND_CHANNEL_ID,
+    title: 'Wind-Down Stretch',
+    channel: SECOND_ROUTINE_CHANNEL,
+    durationSeconds: 626,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+];
+
+export const PUBLIC_ROUTINE_ORDER = [
+  '10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000002',
+  '10000000-0000-4000-8000-000000000003',
+  '10000000-0000-4000-8000-000000000004',
+  '10000000-0000-4000-8000-000000000005',
+  '10000000-0000-4000-8000-000000000006',
+  '10000000-0000-4000-8000-000000000007',
+  '10000000-0000-4000-8000-000000000008',
+  '10000000-0000-4000-8000-000000000009',
+  '10000000-0000-4000-8000-000000000010',
+  '10000000-0000-4000-8000-000000000011',
+  '10000000-0000-4000-8000-000000000012',
+  '10000000-0000-4000-8000-000000000013',
+  PUBLISHED_ROUTINE_ID,
+  '10000000-0000-4000-8000-000000000015',
+  '10000000-0000-4000-8000-000000000016',
+  '10000000-0000-4000-8000-000000000017',
+  '10000000-0000-4000-8000-000000000018',
+  '10000000-0000-4000-8000-000000000019',
+  '10000000-0000-4000-8000-000000000020',
+  '10000000-0000-4000-8000-000000000021',
+  '10000000-0000-4000-8000-000000000022',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  '10000000-0000-4000-8000-000000000025',
+  '10000000-0000-4000-8000-000000000026',
+];
+
+export const DRAFT_ROUTINE: CatalogFixtureRoutine = {
+  id: DRAFT_ROUTINE_ID,
+  youtubeVideoId: DRAFT_YOUTUBE_ID,
+  channelId: DRAFT_CHANNEL_ID,
+  title: DRAFT_ROUTINE_TITLE,
+  channel: DRAFT_ROUTINE_CHANNEL,
+  durationSeconds: DRAFT_ROUTINE_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+};
+
+export const UNPUBLISHED_ROUTINE: CatalogFixtureRoutine = {
+  id: UNPUBLISHED_ROUTINE_ID,
+  youtubeVideoId: 'synthetic-unpublished-video',
+  channelId: DRAFT_CHANNEL_ID,
+  title: UNPUBLISHED_ROUTINE_TITLE,
+  channel: DRAFT_ROUTINE_CHANNEL,
+  durationSeconds: UNPUBLISHED_ROUTINE_DURATION_SECONDS,
+  status: 'unpublished',
+  sourceStatus: 'available',
+};
+
+export const UNAVAILABLE_ROUTINE: CatalogFixtureRoutine = {
+  id: UNAVAILABLE_ROUTINE_ID,
+  youtubeVideoId: UNAVAILABLE_YOUTUBE_ID,
+  channelId: UNAVAILABLE_CHANNEL_ID,
+  title: UNAVAILABLE_ROUTINE_TITLE,
+  channel: UNAVAILABLE_ROUTINE_CHANNEL,
+  durationSeconds: UNAVAILABLE_ROUTINE_DURATION_SECONDS,
+  status: 'published',
+  sourceStatus: 'unavailable',
+};
+
+export const NON_PUBLIC_ROUTINES: CatalogFixtureRoutine[] = [
+  DRAFT_ROUTINE,
+  UNPUBLISHED_ROUTINE,
+  UNAVAILABLE_ROUTINE,
+];
+
+export const SEEDED_CHANNELS = CHANNELS;
+export const SEEDED_ROUTINES = [...PUBLISHED_ROUTINES, ...NON_PUBLIC_ROUTINES];

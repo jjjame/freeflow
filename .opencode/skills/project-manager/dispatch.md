@@ -81,6 +81,8 @@ QA:
   - AC1: "<exact first acceptance-criteria checkbox bullet>"
   - AC2: "<exact second acceptance-criteria checkbox bullet>"
 - base_url: <url or "none">
+- failure_base_url: <url for a disposable app instance with an unreachable
+  database, or "none">
 
 REVIEWERS:
 - required: general, security

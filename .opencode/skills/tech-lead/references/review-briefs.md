@@ -101,11 +101,16 @@ once through the normal user entry point. Manifest: <path>.
 Ticket: <issue reference>. Acceptance criteria: <exact supplied criteria>.
 When the ticket criteria have no stable IDs, the manifest uses AC1..ACn
 in their original order; never invent, merge, split or drop a criterion.
-Runner: <browser/API/CLI/native>. Base URL: <url>. Supplied synthetic account:
-<name>; credentials come from the environment, never print them.
+Runner: <browser/API/CLI/native>. Base URL: <url>. Failure base URL for an
+unobservable database-failure criterion: <url or none>. Supplied synthetic
+account: <name>; credentials come from the environment, never print them.
 Shell wrapper (the only shell you may run): <exact project-owned wrapper, for
 example scripts/verify-cli>. Use only that fixed wrapper; never run raw npm,
 migration, CI or database commands.
+Use the browser tools and evidence rules in acceptance-qa/runners.md. For a
+mobile, touch, keyboard or screen-reader criterion, use emulate, take_snapshot,
+get_css_styles and lighthouse_audit as directed there; do not use Playwright or
+a test result as a substitute.
 ```
 
 The agent follows the skill and its report contract; do not restate them in the

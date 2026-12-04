@@ -1,6 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import type { CatalogRoutine, CatalogService } from '../catalog';
+import {
+  SEARCH_PAGE_SIZE,
+  type CatalogRoutine,
+  type CatalogSearchResult,
+  type CatalogService,
+} from '../catalog';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
 import { channels, routines } from './db/schema';
@@ -22,6 +27,38 @@ const publishedRoutineFilter = and(
 );
 
 const publishedRoutineDetailFilter = eq(routines.status, 'published');
+
+interface CursorPosition {
+  title: string;
+  id: string;
+}
+
+function encodeCursor(title: string, id: string): string {
+  return Buffer.from(JSON.stringify({ title, id })).toString('base64url');
+}
+
+function parseCursor(cursor: string | null | undefined): CursorPosition | null {
+  if (!cursor) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (typeof parsed !== 'object' || parsed === null) {
+      return null;
+    }
+    const { title, id } = parsed as { title?: unknown; id?: unknown };
+    if (typeof title === 'string' && typeof id === 'string' && uuidPattern.test(id)) {
+      return { title, id };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function escapeLikeText(text: string): string {
+  return text.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
 
 export class CatalogUnavailableError extends Error {
   constructor() {
@@ -57,6 +94,63 @@ export function getCatalogService(
           .where(publishedRoutineFilter)
           .orderBy(sql`lower(${routines.title})`, routines.id),
       );
+    },
+    async searchPublishedRoutines(
+      query: string,
+      cursor?: string | null,
+    ): Promise<CatalogSearchResult> {
+      return queryCatalog(async () => {
+        const text = query.trim();
+        const position = parseCursor(cursor);
+        const matchFilter = text
+          ? sql`(${routines.title} ilike ${`%${escapeLikeText(text)}%`} escape '\\' or ${channels.displayName} ilike ${`%${escapeLikeText(text)}%`} escape '\\')`
+          : undefined;
+        const matchingFilter = and(publishedRoutineFilter, matchFilter);
+        const [totalRow] = await db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(routines)
+          .innerJoin(channels, eq(routines.channelId, channels.id))
+          .where(matchingFilter);
+        const totalCount = totalRow?.count ?? 0;
+        let pageNumber = 1;
+        if (position) {
+          const [beforeRow] = await db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(routines)
+            .innerJoin(channels, eq(routines.channelId, channels.id))
+            .where(
+              and(
+                matchingFilter,
+                sql`(lower(${routines.title}) < lower(${position.title}) or (lower(${routines.title}) = lower(${position.title}) and ${routines.id} < ${position.id}::uuid))`,
+              ),
+            );
+          const rowsBefore = beforeRow?.count ?? 0;
+          pageNumber = Math.floor((rowsBefore + 1) / SEARCH_PAGE_SIZE) + 1;
+        }
+        const pageFilter = position
+          ? sql`(lower(${routines.title}) > lower(${position.title}) or (lower(${routines.title}) = lower(${position.title}) and ${routines.id} > ${position.id}::uuid))`
+          : undefined;
+        const rows = await db
+          .select(publishedRoutineFields)
+          .from(routines)
+          .innerJoin(channels, eq(routines.channelId, channels.id))
+          .where(and(matchingFilter, pageFilter))
+          .orderBy(sql`lower(${routines.title})`, routines.id)
+          .limit(SEARCH_PAGE_SIZE + 1);
+        const pageRoutines = rows.slice(0, SEARCH_PAGE_SIZE);
+        const lastRoutine = pageRoutines[pageRoutines.length - 1];
+        const nextCursor =
+          rows.length > SEARCH_PAGE_SIZE && lastRoutine
+            ? encodeCursor(lastRoutine.title, lastRoutine.id)
+            : null;
+        return {
+          routines: pageRoutines,
+          totalCount,
+          pageNumber,
+          pageCount: Math.max(1, Math.ceil(totalCount / SEARCH_PAGE_SIZE)),
+          nextCursor,
+        };
+      });
     },
     async getPublishedRoutine(id: string): Promise<CatalogRoutine | null> {
       if (!uuidPattern.test(id)) {

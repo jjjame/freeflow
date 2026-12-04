@@ -20,6 +20,17 @@ with Docker Compose, applies the database migrations, seeds the synthetic
 catalog and installs the Playwright browsers. `make dev` serves the app at
 <http://localhost:5173>.
 
+Local Make targets that build, run, migrate, seed, format, lint, type-check or
+test the app, together with the `scripts/runtime-setup`,
+`scripts/runtime-qa-start` and `scripts/verify-*` wrappers, load
+`scripts/local-env`. It pins the local Docker database, development or test
+`NODE_ENV`, `DATABASE_SSL=disable` and the local `ORIGIN`, and clears platform
+secrets. Variables injected by a Railway shell therefore cannot point local
+development at Railway. Direct `npm` commands should be run after
+`source scripts/local-env`, or from a normal shell without Railway variables.
+Railway staging and production read their platform variables directly and do
+not use this file.
+
 The local database is created by `compose.yaml`. Seed data is synthetic and
 contains no real personal data.
 
@@ -59,8 +70,9 @@ forwarded host or protocol disagrees.
 
 The seed command refuses to run unless `NODE_ENV` is exactly `development` or
 `test`, so it cannot touch a staging or production database. The Make targets
-and operator wrappers set `NODE_ENV=development` explicitly for local seeding;
-tests use `test`. `.env.example` lists the complete local setting set.
+and operator wrappers set `NODE_ENV=development` for local setup and `test` for
+verification through `scripts/local-env`. `.env.example` lists the complete
+local setting set and already points at the local Docker database.
 
 `DATABASE_SSL=disable` is permitted in staging or production only when the
 database connection stays on a documented private network with isolation, such
@@ -123,7 +135,7 @@ npm run admin:disable -- admin@example.com
 | `make dev` | Start the development server at <http://localhost:5173> |
 | `make build` | Build the production application |
 | `make start` | Start the production build |
-| `make prod` | Build then start the production application locally |
+| `make prod` | Build then run the production build with local development configuration |
 | `make test` | Run unit, integration and browser tests |
 | `make test-unit` | Run unit tests |
 | `make test-integration` | Run integration tests against the test database |

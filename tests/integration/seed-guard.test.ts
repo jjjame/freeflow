@@ -1,11 +1,6 @@
 import pg from 'pg';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  CHANNEL_ID,
-  DRAFT_CHANNEL_ID,
-  DRAFT_ROUTINE_ID,
-  PUBLISHED_ROUTINE_ID,
-} from '../../src/lib/catalog-fixture';
+import { SEEDED_CHANNELS, SEEDED_ROUTINES } from '../../src/lib/catalog-fixture';
 import { seedCatalog } from '../../src/lib/server/db/seed';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 
@@ -13,8 +8,10 @@ const { Pool } = pg;
 
 const originalNodeEnv = process.env.NODE_ENV;
 const guardDatabaseUrl = 'postgres://freeflow:guard-secret-marker@127.0.0.1:1/freeflow';
-const seededChannelIds = [CHANNEL_ID, DRAFT_CHANNEL_ID];
-const seededRoutineIds = [PUBLISHED_ROUTINE_ID, DRAFT_ROUTINE_ID];
+const seededChannelIds = SEEDED_CHANNELS.map((channel) => channel.id);
+const seededRoutineIds = SEEDED_ROUTINES.map((routine) => routine.id);
+const seededChannelCount = SEEDED_CHANNELS.length;
+const seededRoutineCount = SEEDED_ROUTINES.length;
 
 async function seededCatalogCounts(): Promise<{ channels: number; routines: number }> {
   const pool = new Pool({ connectionString: TEST_DATABASE_URL });
@@ -87,7 +84,7 @@ describe('seed guard', () => {
   it('keeps test seeding idempotent', async () => {
     process.env.NODE_ENV = 'test';
     const before = await seededCatalogCounts();
-    expect(before).toEqual({ channels: 2, routines: 2 });
+    expect(before).toEqual({ channels: seededChannelCount, routines: seededRoutineCount });
 
     await seedCatalog(TEST_DATABASE_URL);
     await seedCatalog(TEST_DATABASE_URL);
@@ -98,7 +95,7 @@ describe('seed guard', () => {
   it('keeps local seeding idempotent when NODE_ENV is development', async () => {
     process.env.NODE_ENV = 'development';
     const before = await seededCatalogCounts();
-    expect(before).toEqual({ channels: 2, routines: 2 });
+    expect(before).toEqual({ channels: seededChannelCount, routines: seededRoutineCount });
 
     await seedCatalog(TEST_DATABASE_URL);
     await seedCatalog(TEST_DATABASE_URL);

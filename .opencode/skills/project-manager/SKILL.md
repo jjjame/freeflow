@@ -39,8 +39,9 @@ the exact gap; do not guess.
   branch. Never create it.
 - Spec path or link. Design path or link, or `none`.
 - Operator-approved verification wrappers, required CI check names, lock paths,
-  QA runner and normal user entry point. QA base URL, defaulting to `none` when
-  unstated.
+  QA runner and normal user entry point. QA base URL and QA failure base URL for
+  the disposable database-failure instance that `scripts/runtime-qa-start`
+  starts, each defaulting to `none` when unstated.
 - Operator-approved runtime wrappers, or `none`.
 - `commit`, `push`, `pr` and `merge` booleans. All four are true unless an
   inline `Authorize:` override withholds one.
