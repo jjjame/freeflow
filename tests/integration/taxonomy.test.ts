@@ -654,11 +654,7 @@ describe('taxonomy persistence', () => {
     });
 
     const error = await captureTaxonomyError(
-      createTag(TEST_DATABASE_URL, {
-        kind: 'discipline',
-        name: conflictName,
-        actorUserId,
-      }),
+      createTag(TEST_DATABASE_URL, { kind: 'discipline', name: conflictName, actorUserId }),
     );
 
     expect(error.code).toBe('slug');
@@ -751,10 +747,7 @@ describe('taxonomy audit events', () => {
       name,
       actorUserId: actor.id,
     });
-    await updateTag(TEST_DATABASE_URL, created.id, {
-      name: updatedName,
-      actorUserId: actor.id,
-    });
+    await updateTag(TEST_DATABASE_URL, created.id, { name: updatedName, actorUserId: actor.id });
 
     const events = await query(
       "SELECT metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'taxonomy.tag.updated'",

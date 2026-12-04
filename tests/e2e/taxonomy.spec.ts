@@ -250,10 +250,7 @@ test('rejects a self-parent edit and preserves the tree', async ({ page }, testI
   await expectTagState(page, childName, parentName);
 });
 
-test('rejects a longer hierarchy cycle edit and preserves the tree', async (
-  { page },
-  testInfo,
-) => {
+test('rejects a longer hierarchy cycle edit and preserves the tree', async ({ page }, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const rootName = `Cycle Root ${suffix}`;
   const childName = `Cycle Child ${suffix}`;
