@@ -1,5 +1,5 @@
 import type { PoolClient } from 'pg';
-import { slugifyTagName, type Tag, type TagKind } from '../taxonomy';
+import { normalizeTagName, slugifyTagName, type Tag, type TagKind } from '../taxonomy';
 import { writeAuditEvent } from './audit';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
@@ -21,7 +21,7 @@ export interface DeleteTagInput {
   actorUserId: string;
 }
 
-export type TaxonomyErrorCode = 'invalid' | 'duplicate' | 'cycle' | 'in_use';
+export type TaxonomyErrorCode = 'invalid' | 'duplicate' | 'slug' | 'name' | 'cycle' | 'in_use';
 
 export class TaxonomyError extends Error {
   readonly code: TaxonomyErrorCode;
@@ -68,6 +68,13 @@ function translateError(error: unknown, foreignKeyError: TaxonomyErrorCode): unk
       ? String((error as { code: unknown }).code)
       : '';
   if (code === '23505') {
+    const constraint =
+      typeof error === 'object' && error !== null && 'constraint' in error
+        ? String((error as { constraint: unknown }).constraint)
+        : '';
+    if (constraint === 'tags_kind_slug_unique') {
+      return new TaxonomyError('slug');
+    }
     return new TaxonomyError('duplicate');
   }
   if (code === '23514' || code === 'P0001') {
@@ -77,6 +84,37 @@ function translateError(error: unknown, foreignKeyError: TaxonomyErrorCode): unk
     return new TaxonomyError(foreignKeyError);
   }
   return error;
+}
+
+async function requireTagNameAvailable(
+  client: PoolClient,
+  kind: TagKind,
+  name: string,
+  excludeId: string | null,
+): Promise<string> {
+  const slug = slugifyTagName(name);
+  if (!slug) {
+    throw new TaxonomyError('name');
+  }
+  const duplicate = await client.query(
+    `SELECT 1 FROM tags
+      WHERE kind = $1 AND normalized_name = $2 AND ($3::uuid IS NULL OR id <> $3)
+      LIMIT 1`,
+    [kind, normalizeTagName(name), excludeId],
+  );
+  if (duplicate.rowCount) {
+    throw new TaxonomyError('duplicate');
+  }
+  const conflict = await client.query(
+    `SELECT 1 FROM tags
+      WHERE kind = $1 AND slug = $2 AND ($3::uuid IS NULL OR id <> $3)
+      LIMIT 1`,
+    [kind, slug, excludeId],
+  );
+  if (conflict.rowCount) {
+    throw new TaxonomyError('slug');
+  }
+  return slug;
 }
 
 async function requireBodyFocusParent(client: PoolClient, parentId: string): Promise<void> {
@@ -120,10 +158,11 @@ export async function createTag(
     if (parentId) {
       await requireBodyFocusParent(client, parentId);
     }
+    const slug = await requireTagNameAvailable(client, input.kind, name, null);
     const result = await client.query<TagRow>(
       `INSERT INTO tags (kind, name, slug, parent_id) VALUES ($1, $2, $3, $4)
        RETURNING ${tagFields}`,
-      [input.kind, name, slugifyTagName(name), parentId],
+      [input.kind, name, slug, parentId],
     );
     const row = result.rows[0];
     await writeAuditEvent(client, {
@@ -131,6 +170,7 @@ export async function createTag(
       actorUserId: input.actorUserId,
       entity: 'tag',
       metadata: {
+        tagId: row.id,
         kind: row.kind,
         name: row.name,
         slug: row.slug,
@@ -163,11 +203,14 @@ export async function updateTag(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const current = await client.query<{ kind: TagKind }>('SELECT kind FROM tags WHERE id = $1', [
-      id,
-    ]);
-    const kind = current.rows[0]?.kind;
-    if (!kind) {
+    const current = await client.query<{
+      kind: TagKind;
+      name: string;
+      parent_id: string | null;
+    }>('SELECT kind, name, parent_id FROM tags WHERE id = $1', [id]);
+    const existing = current.rows[0];
+    const kind = existing?.kind;
+    if (!kind || !existing) {
       throw new TaxonomyError('invalid');
     }
     if (parentId) {
@@ -176,17 +219,18 @@ export async function updateTag(
       }
       await requireBodyFocusParent(client, parentId);
     }
+    const slug = await requireTagNameAvailable(client, kind, name, id);
     const result =
       parentId === undefined
         ? await client.query<TagRow>(
             `UPDATE tags SET name = $2, slug = $3, updated_at = now()
              WHERE id = $1 RETURNING ${tagFields}`,
-            [id, name, slugifyTagName(name)],
+            [id, name, slug],
           )
         : await client.query<TagRow>(
             `UPDATE tags SET name = $2, slug = $3, parent_id = $4, updated_at = now()
              WHERE id = $1 RETURNING ${tagFields}`,
-            [id, name, slugifyTagName(name), parentId],
+            [id, name, slug, parentId],
           );
     const row = result.rows[0];
     await writeAuditEvent(client, {
@@ -194,10 +238,13 @@ export async function updateTag(
       actorUserId: input.actorUserId,
       entity: 'tag',
       metadata: {
+        tagId: row.id,
         kind: row.kind,
         name: row.name,
         slug: row.slug,
         parentId: row.parent_id,
+        previousName: existing.name,
+        previousParentId: existing.parent_id,
       },
     });
     await client.query('COMMIT');
@@ -241,6 +288,7 @@ export async function deleteTag(
       actorUserId: input.actorUserId,
       entity: 'tag',
       metadata: {
+        tagId: row.id,
         kind: row.kind,
         name: row.name,
         slug: row.slug,
