@@ -87,13 +87,18 @@
   {#each data.channels as channel (channel.id)}
     <li>
       <h2>{channel.displayName}</h2>
+      <p class="channel-id">YouTube channel ID: {channel.youtubeChannelId}</p>
       {#if channel.lastAuditAction}
         <p class="audit">
           Last audited: {channel.lastAuditAction} at
           <time datetime={channel.lastAuditAt}>{channel.lastAuditAt}</time>
         </p>
       {/if}
-      <form method="post" action="?/update" aria-label={`Defaults for ${channel.displayName}`}>
+      <form
+        method="post"
+        action="?/update"
+        aria-label={`Defaults for ${channel.displayName} (${channel.youtubeChannelId})`}
+      >
         <input type="hidden" name="channelId" value={channel.id} />
         <input type="hidden" name="updatedAt" value={channel.updatedAt} />
         {#each groups as group (group.kind)}
