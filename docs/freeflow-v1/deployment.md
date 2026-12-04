@@ -80,11 +80,15 @@ operator with GitHub and Railway access may create accounts, reset passwords or
 disable access.
 
 Sessions are stored in PostgreSQL for a 12-hour absolute lifetime with no
-sliding refresh and no cookie cache. The session cookie is `HttpOnly`,
-`SameSite=Lax`, scoped to `/`, and `Secure` when `ORIGIN` uses `https:`. Every
-admin request revalidates the session against the database and requires the
-admin profile to be enabled. Signing out, changing a password or disabling an
-administrator revokes all stored sessions for that account immediately.
+sliding refresh and no cookie cache. Each sign-in creates a new session
+identifier. Changing a password or disabling an administrator revokes all
+stored sessions for that account, so the next sign-in rotates the identifier.
+The session cookie is `HttpOnly`, `SameSite=Lax`, scoped to `/`, and `Secure`
+when `ORIGIN` uses `https:`. Every admin request revalidates the session
+against the database and requires the admin profile to be enabled. Signing
+out, changing a password or disabling an administrator revokes all stored
+sessions for that account immediately. The admin area shows a session summary
+with the signed-in email, session start time and session expiry.
 
 Sign-in failures return one generic message. The database-backed limiter allows
 five failed attempts per normalized email and client-address pair in a rolling

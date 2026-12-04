@@ -20,7 +20,14 @@ export type AdminSignInResult =
   | { status: 'throttled' };
 
 export type AdminSessionResult =
-  | { status: 'authenticated'; userId: string; email: string; sessionId: string }
+  | {
+      status: 'authenticated';
+      userId: string;
+      email: string;
+      sessionId: string;
+      createdAt: string;
+      expiresAt: string;
+    }
   | { status: 'anonymous' };
 
 function requestHeaders(context: AdminSignInContext): Headers {
@@ -148,8 +155,16 @@ export async function resolveAdminSession(
     return { status: 'anonymous' };
   }
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
-  const result = await pool.query<{ session_id: string; user_id: string; email: string }>(
-    `SELECT s.id AS session_id, s.user_id, u.email
+  const result = await pool.query<{
+    session_id: string;
+    user_id: string;
+    email: string;
+    created_at: string;
+    expires_at: string;
+  }>(
+    `SELECT s.id AS session_id, s.user_id, u.email,
+            to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+            to_char(s.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS expires_at
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      JOIN admin_profiles p ON p.user_id = u.id
@@ -166,6 +181,8 @@ export async function resolveAdminSession(
     userId: row.user_id,
     email: row.email,
     sessionId: row.session_id,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
   };
 }
 

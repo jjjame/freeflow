@@ -87,10 +87,14 @@ The development and test seed creates these synthetic accounts:
 | `disabled@freeflow.test` | `freeflow-test-admin-password` | Disabled |
 
 Sessions are database-backed for a 12-hour absolute lifetime with no sliding
-refresh and no cookie cache. The cookie is `HttpOnly`, `SameSite=Lax`, scoped to
-`/`, and `Secure` on an `https:` origin. Signing out, changing a password or
-disabling an administrator revokes every stored session for that account.
-Sessions are revalidated against the database on every admin request.
+refresh and no cookie cache. Each sign-in creates a new session identifier.
+Changing a password or disabling an administrator revokes every stored session
+for that account, so the next sign-in rotates the identifier. The cookie is
+`HttpOnly`, `SameSite=Lax`, scoped to `/`, and `Secure` on an `https:` origin.
+Signing out, changing a password or disabling an administrator revokes every
+stored session for that account. Sessions are revalidated against the database
+on every admin request. The admin area shows a session summary with the
+signed-in email, session start time and session expiry.
 
 Sign-in failures return one generic message. The database allows five failed
 attempts per normalized email and client-address pair in a rolling 15-minute
