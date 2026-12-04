@@ -157,9 +157,7 @@ async function fillRegisterFields(
 }
 
 async function checkDefault(form: Locator, groupName: string, tagName: string): Promise<void> {
-  await defaultGroup(form, groupName)
-    .getByRole('checkbox', { name: tagName, exact: true })
-    .check();
+  await defaultGroup(form, groupName).getByRole('checkbox', { name: tagName, exact: true }).check();
 }
 
 async function tabUntilFocused(page: Page, target: Locator, maximumSteps = 500): Promise<void> {
@@ -202,9 +200,7 @@ test('renders the channel allowlist form with labelled default groups and tag ch
   await expect(defaultGroup(form, 'Discipline defaults')).toBeVisible();
   await expect(defaultGroup(form, 'Experience level defaults')).toBeVisible();
   await expect(defaultGroup(form, 'Equipment defaults')).toBeVisible();
-  await expect(
-    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
-  ).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Allowlist channel', exact: true })).toBeVisible();
 
   const expectedCheckboxes = [
     { group: 'Body focus defaults', name: 'body_focus', tag: bodyTag },
@@ -612,7 +608,5 @@ test('channel allowlist forms remain usable on a narrow viewport', async ({ page
   await expect(form.getByLabel('YouTube channel ID', { exact: true })).toBeVisible();
   await expect(form.getByLabel('Display name', { exact: true })).toBeVisible();
   await expect(defaultGroup(form, 'Body focus defaults')).toBeVisible();
-  await expect(
-    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
-  ).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Allowlist channel', exact: true })).toBeVisible();
 });
