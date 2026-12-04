@@ -12,6 +12,8 @@ permissions:
   - {"action":"read","resource":"*.env.*","effect":"deny"}
   - {"action":"skill","resource":"project-manager","effect":"allow"}
   - {"action":"subagent","resource":"tech-lead","effect":"allow"}
+  - {"action":"subagent","resource":"discovery-tickets","effect":"allow"}
+  - {"action":"subagent","resource":"discovery-publish","effect":"allow"}
   - {"action":"shell","resource":"bash .opencode/skills/project-manager/gh-label.sh *","effect":"allow"}
   - {"action":"shell","resource":"bash .opencode/skills/project-manager/closeout.sh *","effect":"allow"}
   - {"action":"shell","resource":"gh repo view *","effect":"allow"}
