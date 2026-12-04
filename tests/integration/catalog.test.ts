@@ -60,6 +60,10 @@ const publishedRoutine = catalogRoutine(
   publishedById.get(PUBLISHED_ROUTINE_ID) as CatalogFixtureRoutine,
 );
 
+function expectedRoutines(ids: string[]): CatalogRoutine[] {
+  return ids.map((id) => catalogRoutine(publishedById.get(id) as CatalogFixtureRoutine));
+}
+
 const unavailableRoutine = catalogRoutine(
   NON_PUBLIC_ROUTINES.find(
     (routine) => routine.id === UNAVAILABLE_ROUTINE_ID,
@@ -264,6 +268,172 @@ describe('catalog service with real PostgreSQL', () => {
     } finally {
       await updatePublishedTitle(PUBLISHED_ROUTINE_TITLE);
     }
+  });
+});
+
+describe('body-focus filtering with real PostgreSQL', () => {
+  it('includes the parent tag and every descendant when a parent body area is selected', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, ['upper-body']);
+    const expectedIds = [
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000004',
+      '10000000-0000-4000-8000-000000000013',
+      PUBLISHED_ROUTINE_ID,
+      '10000000-0000-4000-8000-000000000015',
+      '10000000-0000-4000-8000-000000000019',
+      '10000000-0000-4000-8000-000000000020',
+      '10000000-0000-4000-8000-000000000021',
+      '10000000-0000-4000-8000-000000000025',
+    ];
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(9);
+    expect(new Set(result.routines.map((routine) => routine.id)).size).toBe(9);
+  });
+
+  it('includes a grandchild, a child and the parent tag without duplicating a routine', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, ['shoulders']);
+    const expectedIds = [
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000004',
+      '10000000-0000-4000-8000-000000000013',
+      '10000000-0000-4000-8000-000000000015',
+      '10000000-0000-4000-8000-000000000020',
+    ];
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(5);
+    expect(
+      result.routines.filter(
+        (routine) => routine.id === '10000000-0000-4000-8000-000000000015',
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('treats full body as an ordinary tag rather than a universal body match', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, ['full-body']);
+    expect(result.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000017']));
+    expect(result.totalCount).toBe(1);
+    expect(result.routines.map((routine) => routine.id)).not.toContain(
+      '10000000-0000-4000-8000-000000000025',
+    );
+    expect(result.routines.map((routine) => routine.id)).not.toContain(
+      '10000000-0000-4000-8000-000000000003',
+    );
+  });
+
+  it('broadens the body facet with multiple selected values', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, ['hips', 'upper-body']);
+    const expectedIds = [
+      '10000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000002',
+      '10000000-0000-4000-8000-000000000004',
+      '10000000-0000-4000-8000-000000000005',
+      '10000000-0000-4000-8000-000000000007',
+      '10000000-0000-4000-8000-000000000008',
+      '10000000-0000-4000-8000-000000000009',
+      '10000000-0000-4000-8000-000000000010',
+      '10000000-0000-4000-8000-000000000011',
+      '10000000-0000-4000-8000-000000000013',
+      PUBLISHED_ROUTINE_ID,
+      '10000000-0000-4000-8000-000000000015',
+      '10000000-0000-4000-8000-000000000019',
+      '10000000-0000-4000-8000-000000000020',
+      '10000000-0000-4000-8000-000000000021',
+      '10000000-0000-4000-8000-000000000025',
+    ];
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(16);
+  });
+
+  it('combines the body facet with the keyword search', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('morning', null, ['hips']);
+    expect(result.routines).toEqual(
+      expectedRoutines(['10000000-0000-4000-8000-000000000009']),
+    );
+    expect(result.totalCount).toBe(1);
+  });
+
+  it('excludes a routine without body focus while body filtering is active', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const active = await service.searchPublishedRoutines('desk', null, ['hips']);
+    expect(active.routines).toEqual([]);
+    expect(active.totalCount).toBe(0);
+    const cleared = await service.searchPublishedRoutines('desk', null, []);
+    expect(cleared.routines).toEqual(
+      expectedRoutines(['10000000-0000-4000-8000-000000000006']),
+    );
+    expect(cleared.totalCount).toBe(1);
+  });
+
+  it('keeps the body facet subject to published and available visibility', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, ['hips']);
+    const expectedIds = [
+      '10000000-0000-4000-8000-000000000002',
+      '10000000-0000-4000-8000-000000000005',
+      '10000000-0000-4000-8000-000000000007',
+      '10000000-0000-4000-8000-000000000008',
+      '10000000-0000-4000-8000-000000000009',
+      '10000000-0000-4000-8000-000000000010',
+      '10000000-0000-4000-8000-000000000011',
+    ];
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(7);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain(DRAFT_ROUTINE_ID);
+    expect(serialized).not.toContain(UNAVAILABLE_ROUTINE_ID);
+  });
+
+  it('ignores an unknown body slug while applying the known selection', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, ['not-a-body-tag', 'hips']);
+    const expectedIds = [
+      '10000000-0000-4000-8000-000000000002',
+      '10000000-0000-4000-8000-000000000005',
+      '10000000-0000-4000-8000-000000000007',
+      '10000000-0000-4000-8000-000000000008',
+      '10000000-0000-4000-8000-000000000009',
+      '10000000-0000-4000-8000-000000000010',
+      '10000000-0000-4000-8000-000000000011',
+    ];
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(7);
+  });
+
+  it('preserves the body filter through keyset pagination', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const bodyValues = ['full-body', 'upper-body', 'lower-body'];
+    const first = await service.searchPublishedRoutines('', null, bodyValues);
+    expect(first.routines).toHaveLength(24);
+    expect(first.totalCount).toBe(25);
+    expect(first.pageCount).toBe(2);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await service.searchPublishedRoutines('', first.nextCursor, bodyValues);
+    expect(second.routines).toEqual(
+      expectedRoutines(['10000000-0000-4000-8000-000000000026']),
+    );
+    expect(second.totalCount).toBe(25);
+    expect(second.pageNumber).toBe(2);
+    expect(second.pageCount).toBe(2);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it('provides filtered page data through the public page seam', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const data = await loadCatalogSearchPage(service, {
+      query: '',
+      body: ['full-body'],
+    });
+    expect(data.routines).toEqual(
+      expectedRoutines(['10000000-0000-4000-8000-000000000017']),
+    );
+    expect(data.totalCount).toBe(1);
+    expect(data.query).toBe('');
+    expect(data.queryError).toBeNull();
   });
 });
 

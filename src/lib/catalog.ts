@@ -52,3 +52,13 @@ export function formatDuration(seconds: number): string {
   const paddedSeconds = String(remainingSeconds).padStart(2, '0');
   return hours > 0 ? `${hours}:${paddedMinutes}:${paddedSeconds}` : `${minutes}:${paddedSeconds}`;
 }
+
+export interface CatalogSearchHrefState {
+  query: string;
+  body: string[];
+  cursor?: string | null;
+}
+
+export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
+  throw new Error('not implemented');
+}

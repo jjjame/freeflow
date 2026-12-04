@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildCatalogSearchHref,
   formatDuration,
   isPubliclyVisible,
   parseSearchQuery,
@@ -73,5 +74,40 @@ describe('formatDuration', () => {
 
   it('formats a duration of an hour or more', () => {
     expect(formatDuration(3725)).toBe('1:02:05');
+  });
+});
+
+describe('buildCatalogSearchHref', () => {
+  it('builds a bare catalog link for an empty search state', () => {
+    expect(buildCatalogSearchHref({ query: '', body: [] })).toBe('/');
+  });
+
+  it('preserves the query, every body value and the cursor', () => {
+    expect(
+      buildCatalogSearchHref({
+        query: 'morning',
+        body: ['hips', 'upper-body'],
+        cursor: 'next-page',
+      }),
+    ).toBe('/?q=morning&body=hips&body=upper-body&cursor=next-page');
+  });
+
+  it('omits an absent cursor while keeping the query and body values', () => {
+    expect(
+      buildCatalogSearchHref({
+        query: 'desk',
+        body: ['lower-body'],
+        cursor: null,
+      }),
+    ).toBe('/?q=desk&body=lower-body');
+  });
+
+  it('encodes query and body values for use in a URL', () => {
+    expect(
+      buildCatalogSearchHref({
+        query: 'mobility & balance',
+        body: ['hips'],
+      }),
+    ).toBe('/?q=mobility+%26+balance&body=hips');
   });
 });

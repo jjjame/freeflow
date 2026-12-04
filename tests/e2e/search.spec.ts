@@ -258,9 +258,9 @@ test('search form and results expose accessible names, live status and landmarks
   const searchIsForm = await search.evaluate((element) => element.tagName === 'FORM');
   const searchForm = searchIsForm ? search : search.locator('form');
   await expect(searchForm).toHaveAttribute('method', 'get');
-  const label = search.locator('label');
+  const label = searchForm.locator('label').filter({ hasText: /search routines/i });
+  await expect(label).toHaveCount(1);
   await expect(label).toBeVisible();
-  await expect(label).toContainText(/search routines/i);
   const input = searchInput(page);
   await expect(input).toBeVisible();
   expect(await input.getAttribute('name')).toBe('q');
