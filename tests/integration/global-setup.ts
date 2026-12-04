@@ -3,12 +3,14 @@ import { runMigrations } from '../../src/lib/server/db/migrate';
 import { closeSharedPools } from '../../src/lib/server/db/pool';
 import { seedCatalog } from '../../src/lib/server/db/seed';
 import { TEST_DATABASE_URL } from '../fixtures/database';
+import { assertDisposableDatabaseUrl } from '../fixtures/disposable-database';
 
 const { Pool } = pg;
 
 const migrationLockKey = 260026;
 
 export async function setup(): Promise<void> {
+  assertDisposableDatabaseUrl(TEST_DATABASE_URL);
   process.env.NODE_ENV = 'test';
   process.env.BETTER_AUTH_SECRET ??= 'freeflow-integration-better-auth-secret';
   const pool = new Pool({ connectionString: TEST_DATABASE_URL });

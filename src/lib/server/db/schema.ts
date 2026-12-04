@@ -157,6 +157,7 @@ export const tags = pgTable(
     unique('tags_kind_normalized_name_unique').on(table.kind, table.normalizedName),
     unique('tags_kind_slug_unique').on(table.kind, table.slug),
     check('tags_parent_kind_check', sql`parent_id is null or kind = 'body_focus'`),
+    index('tags_parent_id_idx').on(table.parentId),
   ],
 );
 
@@ -170,5 +171,8 @@ export const routineTags = pgTable(
       .notNull()
       .references(() => tags.id, { onDelete: 'restrict' }),
   },
-  (table) => [primaryKey({ columns: [table.routineId, table.tagId] })],
+  (table) => [
+    primaryKey({ columns: [table.routineId, table.tagId] }),
+    index('routine_tags_tag_id_idx').on(table.tagId),
+  ],
 );

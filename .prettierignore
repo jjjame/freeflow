@@ -16,4 +16,3 @@ AGENTS.md
 README.md
 src/lib/delivery.test.ts
 src/lib/deployment.test.ts
-tests/e2e/taxonomy.spec.ts

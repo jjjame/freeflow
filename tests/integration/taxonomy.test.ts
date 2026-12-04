@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
+import type { PoolClient } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PUBLISHED_ROUTINE_ID } from '../../src/lib/catalog-fixture';
 import type { TagKind } from '../../src/lib/taxonomy';
@@ -112,6 +114,27 @@ async function captureTaxonomyError(operation: Promise<unknown>): Promise<Taxono
     return error as TaxonomyError;
   }
   throw new Error('Expected the taxonomy operation to fail');
+}
+
+async function waitUntilBlockedOrSettled(
+  monitor: PoolClient,
+  pid: number,
+  settled: Promise<unknown>,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const blocked = await monitor.query(
+      'SELECT 1 FROM pg_locks WHERE pid = $1 AND NOT granted LIMIT 1',
+      [pid],
+    );
+    if ((blocked.rowCount ?? 0) > 0) {
+      return true;
+    }
+    const finished = await Promise.race([settled.then(() => true), delay(20).then(() => false)]);
+    if (finished) {
+      return false;
+    }
+  }
+  return false;
 }
 
 function expectDatabaseRejection(error: DatabaseFailure): void {
@@ -504,22 +527,178 @@ describe('taxonomy persistence', () => {
     const tagsAfterCleanup = await listTags(TEST_DATABASE_URL);
     expect(tagsAfterCleanup.find((current) => current.id === tag.id)).toBeUndefined();
   });
+
+  it('serializes concurrent parent updates so the committed hierarchy stays acyclic', async () => {
+    const suffix = uniqueSuffix();
+    const firstId = await insertTag(
+      'body_focus',
+      `Concurrent First ${suffix}`,
+      `concurrent-first-${suffix}`,
+    );
+    const secondId = await insertTag(
+      'body_focus',
+      `Concurrent Second ${suffix}`,
+      `concurrent-second-${suffix}`,
+    );
+    const first = await pool.connect();
+    const second = await pool.connect();
+    const monitor = await pool.connect();
+
+    try {
+      await first.query("SET statement_timeout = '5000'");
+      await second.query("SET statement_timeout = '5000'");
+      const pidRows = await second.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+      const secondPid = pidRows.rows[0]?.pid;
+      if (!secondPid) {
+        throw new Error('Expected a backend identifier for the concurrent update');
+      }
+
+      await first.query('BEGIN');
+      await first.query('UPDATE tags SET parent_id = $2 WHERE id = $1', [firstId, secondId]);
+
+      await second.query('BEGIN');
+      const secondOutcome = (async (): Promise<'committed' | 'rejected'> => {
+        try {
+          await second.query('UPDATE tags SET parent_id = $2 WHERE id = $1', [secondId, firstId]);
+          await second.query('COMMIT');
+          return 'committed';
+        } catch {
+          return 'rejected';
+        }
+      })();
+
+      await waitUntilBlockedOrSettled(monitor, secondPid, secondOutcome);
+      const firstCommitted = await first.query('COMMIT').then(
+        () => true,
+        () => false,
+      );
+      const secondCommitted = (await secondOutcome) === 'committed';
+
+      expect(Number(firstCommitted) + Number(secondCommitted)).toBe(1);
+
+      const firstTag = await readTag(firstId);
+      const secondTag = await readTag(secondId);
+      const mutuallyLinked = firstTag?.parent_id === secondId && secondTag?.parent_id === firstId;
+      expect(mutuallyLinked).toBe(false);
+      expect(
+        [firstTag?.parent_id, secondTag?.parent_id].filter(
+          (parentId) => parentId === firstId || parentId === secondId,
+        ),
+      ).toHaveLength(1);
+
+      const probe = await pool.connect();
+      try {
+        await probe.query("SET statement_timeout = '2000'");
+        const ancestors = await probe.query<{ count: number }>(
+          `WITH RECURSIVE ancestors AS (
+             SELECT id, parent_id FROM tags WHERE id = $1
+             UNION ALL
+             SELECT tags.id, tags.parent_id FROM tags JOIN ancestors ON tags.id = ancestors.parent_id
+           ) SELECT count(*)::int AS count FROM ancestors`,
+          [firstId],
+        );
+        expect(Number(ancestors.rows[0]?.count)).toBeGreaterThan(0);
+      } finally {
+        probe.release(true);
+      }
+    } finally {
+      first.release(true);
+      second.release(true);
+      monitor.release();
+      await query('UPDATE tags SET parent_id = NULL WHERE id = ANY($1::uuid[])', [
+        [firstId, secondId],
+      ]);
+      await query('DELETE FROM tags WHERE id = ANY($1::uuid[])', [[firstId, secondId]]);
+    }
+  });
+
+  it('indexes routine tag usage and body-focus parent lookups', async () => {
+    const indexes = await query(
+      `SELECT c.relname AS index_name, t.relname AS table_name, a.attname AS column_name
+         FROM pg_class c
+         JOIN pg_index i ON i.indexrelid = c.oid
+         JOIN pg_class t ON t.oid = i.indrelid
+         JOIN pg_namespace n ON n.oid = t.relnamespace
+         JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)
+        WHERE n.nspname = 'public' AND c.relname = ANY($1::text[])
+        ORDER BY c.relname, a.attnum`,
+      [['routine_tags_tag_id_idx', 'tags_parent_id_idx']],
+    );
+
+    expect(indexes).toEqual([
+      { index_name: 'routine_tags_tag_id_idx', table_name: 'routine_tags', column_name: 'tag_id' },
+      { index_name: 'tags_parent_id_idx', table_name: 'tags', column_name: 'parent_id' },
+    ]);
+  });
+
+  it('rejects a name whose generated slug is empty without creating a tag', async () => {
+    const actorUserId = await seededAdminId();
+    const name = '瑜伽';
+
+    await query("DELETE FROM tags WHERE normalized_name = $1 AND slug = ''", [name]);
+    const error = await captureTaxonomyError(
+      createTag(TEST_DATABASE_URL, { kind: 'discipline', name, actorUserId }),
+    );
+
+    expect(error.code).toBe('name');
+    const matches = await query('SELECT id FROM tags WHERE normalized_name = $1', [name]);
+    expect(matches).toEqual([]);
+  });
+
+  it('rejects a distinct name that produces an existing slug without creating a tag', async () => {
+    const suffix = uniqueSuffix();
+    const actorUserId = await seededAdminId();
+    const originalName = `Full Body ${suffix}`;
+    const conflictName = `Full-Body ${suffix}`;
+    const original = await createTag(TEST_DATABASE_URL, {
+      kind: 'discipline',
+      name: originalName,
+      actorUserId,
+    });
+
+    const error = await captureTaxonomyError(
+      createTag(TEST_DATABASE_URL, {
+        kind: 'discipline',
+        name: conflictName,
+        actorUserId,
+      }),
+    );
+
+    expect(error.code).toBe('slug');
+    const matches = await query('SELECT id, name FROM tags WHERE kind = $1 AND slug = $2', [
+      'discipline',
+      tagSlug('Full Body', suffix),
+    ]);
+    expect(matches).toEqual([{ id: original.id, name: originalName }]);
+    const conflicting = await query('SELECT id FROM tags WHERE normalized_name = $1', [
+      normalizedName('Full-Body', suffix),
+    ]);
+    expect(conflicting).toEqual([]);
+  });
 });
 
 describe('taxonomy audit events', () => {
   it('audits successful create, update and delete for the actor without secrets', async () => {
     const suffix = uniqueSuffix();
     const actor = await createFreshActor();
+    const seededAdminUserId = await seededAdminId();
     const name = `Audited ${suffix}`;
     const updatedName = `Audited Updated ${suffix}`;
+    const parent = await createTag(TEST_DATABASE_URL, {
+      kind: 'body_focus',
+      name: `Audit Parent ${suffix}`,
+      actorUserId: seededAdminUserId,
+    });
 
     const created = await createTag(TEST_DATABASE_URL, {
-      kind: 'discipline',
+      kind: 'body_focus',
       name,
+      parentId: parent.id,
       actorUserId: actor.id,
     });
     await updateTag(TEST_DATABASE_URL, created.id, {
       name: updatedName,
+      parentId: null,
       actorUserId: actor.id,
     });
     await deleteTag(TEST_DATABASE_URL, created.id, { actorUserId: actor.id });
@@ -533,12 +712,65 @@ describe('taxonomy audit events', () => {
       'taxonomy.tag.updated',
       'taxonomy.tag.deleted',
     ]);
+    expect(events[0]?.metadata).toMatchObject({
+      tagId: created.id,
+      kind: 'body_focus',
+      name,
+      slug: tagSlug('Audited', suffix),
+      parentId: parent.id,
+    });
+    expect(events[1]?.metadata).toMatchObject({
+      tagId: created.id,
+      kind: 'body_focus',
+      name: updatedName,
+      slug: tagSlug('Audited Updated', suffix),
+      parentId: null,
+      previousName: name,
+      previousParentId: parent.id,
+    });
+    expect(events[2]?.metadata).toMatchObject({
+      tagId: created.id,
+      kind: 'body_focus',
+      name: updatedName,
+      slug: tagSlug('Audited Updated', suffix),
+      parentId: null,
+    });
     for (const event of events) {
       expect(event.actor_user_id).toBe(actor.id);
       const serialised = JSON.stringify(event.metadata);
       expect(serialised).not.toContain(TEST_DATABASE_URL);
       expect(serialised).not.toContain(actor.password);
     }
+  });
+
+  it('records a null previous parent for an update on a root tag', async () => {
+    const suffix = uniqueSuffix();
+    const actor = await createFreshActor();
+    const name = `Audit Root ${suffix}`;
+    const updatedName = `Audit Root Updated ${suffix}`;
+
+    const created = await createTag(TEST_DATABASE_URL, {
+      kind: 'body_focus',
+      name,
+      actorUserId: actor.id,
+    });
+    await updateTag(TEST_DATABASE_URL, created.id, {
+      name: updatedName,
+      actorUserId: actor.id,
+    });
+
+    const events = await query(
+      "SELECT metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'taxonomy.tag.updated'",
+      [actor.id],
+    );
+    expect(events).toHaveLength(1);
+    expect(events[0]?.metadata).toMatchObject({
+      tagId: created.id,
+      name: updatedName,
+      parentId: null,
+      previousName: name,
+      previousParentId: null,
+    });
   });
 
   it('writes no mutation or audit row when a duplicate create fails', async () => {

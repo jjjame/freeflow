@@ -9,6 +9,8 @@ const { Pool } = pg;
 const seededAdmin = { email: 'admin@freeflow.test', password: 'freeflow-test-admin-password' };
 const e2eAdminPassword = 'freeflow-taxonomy-e2e-password';
 const appOrigin = 'http://127.0.0.1:4173';
+const slugConflictMessage = 'A tag with that slug already exists. Choose a different name.';
+const invalidNameMessage = 'Enter a name with at least one Latin letter or digit.';
 
 let uniqueSequence = 0;
 
@@ -23,7 +25,11 @@ function normalizedName(name: string): string {
 }
 
 function slugFor(name: string): string {
-  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 async function queryRows(text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
@@ -103,6 +109,27 @@ async function submitExpectingFailure(page: Page, button: Locator): Promise<numb
   return status;
 }
 
+async function expectInvalidNameControl(page: Page): Promise<Locator> {
+  const nameInput = createForm(page).getByLabel('Name', { exact: true });
+  await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+  const describedBy = (await nameInput.getAttribute('aria-describedby')) ?? '';
+  expect(describedBy).not.toBe('');
+  const message = page.locator(`[id="${describedBy}"]`);
+  await expect(message).toBeVisible();
+  await expect(message).not.toBeEmpty();
+  await expect(message).toHaveAttribute('role', 'alert');
+  const focusIsValid = await page.evaluate(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) {
+      return false;
+    }
+    const invalid = document.querySelector('[aria-invalid="true"]');
+    return active === invalid || active.getAttribute('role') === 'alert';
+  });
+  expect(focusIsValid).toBe(true);
+  return message;
+}
+
 async function pressSubmitAndWait(page: Page): Promise<number> {
   const responsePromise = page.waitForResponse(
     (response) =>
@@ -140,10 +167,9 @@ test('reaches routine taxonomy from the admin area', async ({ page }) => {
   await expect(createForm(page)).toBeVisible();
 });
 
-test('creates flat tags and a nested body-focus pair through the forms', async (
-  { page },
-  testInfo,
-) => {
+test('creates flat tags and a nested body-focus pair through the forms', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const disciplineName = `Discipline ${suffix}`;
   const experienceName = `Experience ${suffix}`;
@@ -165,10 +191,9 @@ test('creates flat tags and a nested body-focus pair through the forms', async (
   await expectTagState(page, equipmentName, 'None');
 });
 
-test('rejects a duplicate name that differs only by whitespace and case', async (
-  { page },
-  testInfo,
-) => {
+test('rejects a duplicate name that differs only by whitespace and case', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Duplicate ${suffix}`;
   const duplicateName = `  ${name.toUpperCase()}  `;
@@ -181,9 +206,9 @@ test('rejects a duplicate name that differs only by whitespace and case', async 
   await form.getByLabel('Name', { exact: true }).fill(duplicateName);
   await submitExpectingFailure(page, form.getByRole('button', { name: 'Add tag', exact: true }));
 
-  await expect(
-    page.getByText(`Normalized: ${normalizedName(name)}`, { exact: true }),
-  ).toHaveCount(1);
+  await expect(page.getByText(`Normalized: ${normalizedName(name)}`, { exact: true })).toHaveCount(
+    1,
+  );
   await expectTagState(page, name, 'None');
 
   const nameInput = createForm(page).getByLabel('Name', { exact: true });
@@ -227,10 +252,7 @@ test('rejects a self-parent edit and preserves the tree', async ({ page }, testI
   await expectTagState(page, childName, parentName);
 });
 
-test('rejects a longer hierarchy cycle edit and preserves the tree', async (
-  { page },
-  testInfo,
-) => {
+test('rejects a longer hierarchy cycle edit and preserves the tree', async ({ page }, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const rootName = `Cycle Root ${suffix}`;
   const childName = `Cycle Child ${suffix}`;
@@ -289,10 +311,9 @@ test('requires reassigning a child before deleting its parent', async ({ page },
   await expectTagState(page, childName, 'None');
 });
 
-test('redirects an unauthenticated taxonomy mutation to login without changing data', async (
-  { request },
-  testInfo,
-) => {
+test('redirects an unauthenticated taxonomy mutation to login without changing data', async ({
+  request,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Anonymous ${suffix}`;
 
@@ -310,10 +331,9 @@ test('redirects an unauthenticated taxonomy mutation to login without changing d
   expect(rows).toEqual([]);
 });
 
-test('redirects a disabled admin taxonomy mutation to login without changing data', async (
-  { page },
-  testInfo,
-) => {
+test('redirects a disabled admin taxonomy mutation to login without changing data', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Disabled Admin ${suffix}`;
   const email = `taxonomy-disabled-${suffix}@freeflow.test`;
@@ -342,10 +362,9 @@ test('redirects a disabled admin taxonomy mutation to login without changing dat
   expect(rows).toEqual([]);
 });
 
-test('creates a tag with the keyboard and focuses the first invalid control', async (
-  { page },
-  testInfo,
-) => {
+test('creates a tag with the keyboard and focuses the first invalid control', async ({
+  page,
+}, testInfo) => {
   const suffix = uniqueSuffix(testInfo);
   const name = `Keyboard ${suffix}`;
 
@@ -436,4 +455,54 @@ test('taxonomy controls show a visible focus indication', async ({ page }) => {
   });
   const visibleOutline = focusStyle.outlineStyle !== 'none' && focusStyle.outlineWidth !== '0px';
   expect(visibleOutline || focusStyle.boxShadow !== 'none').toBe(true);
+});
+
+test('rejects a distinct name with an existing slug and focuses the name control', async ({
+  page,
+}, testInfo) => {
+  const suffix = uniqueSuffix(testInfo);
+  const originalName = `Slug Collision ${suffix}`;
+  const conflictingName = `Slug-Collision ${suffix}`;
+
+  await openTaxonomy(page);
+  await createTag(page, { kind: 'discipline', name: originalName });
+
+  const form = createForm(page);
+  await form.getByLabel('Kind', { exact: true }).selectOption('discipline');
+  await form.getByLabel('Name', { exact: true }).fill(conflictingName);
+  await submitExpectingFailure(page, form.getByRole('button', { name: 'Add tag', exact: true }));
+
+  const message = await expectInvalidNameControl(page);
+  await expect(message).toHaveText(slugConflictMessage);
+  await expect(tagItem(page, originalName)).toHaveCount(1);
+  await expect(
+    page.getByText(`Normalized: ${normalizedName(originalName)}`, { exact: true }),
+  ).toHaveCount(1);
+  await expect(tagItem(page, conflictingName)).toHaveCount(0);
+});
+
+test('rejects a non-Latin-only name without creating a tag', async ({ page }) => {
+  const name = '瑜伽';
+  const normalized = normalizedName(name);
+  const deleteLeftover = () =>
+    queryRows('DELETE FROM tags WHERE normalized_name = $1 AND slug = $2', [normalized, '']);
+
+  await deleteLeftover();
+  try {
+    await openTaxonomy(page);
+    const form = createForm(page);
+    await form.getByLabel('Kind', { exact: true }).selectOption('discipline');
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await submitExpectingFailure(page, form.getByRole('button', { name: 'Add tag', exact: true }));
+
+    const message = await expectInvalidNameControl(page);
+    await expect(message).toHaveText(invalidNameMessage);
+    const rows = await queryRows('SELECT id FROM tags WHERE normalized_name = $1', [
+      normalizedName(name),
+    ]);
+    expect(rows).toEqual([]);
+    await expect(tagItem(page, name)).toHaveCount(0);
+  } finally {
+    await deleteLeftover();
+  }
 });

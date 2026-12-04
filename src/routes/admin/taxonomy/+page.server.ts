@@ -19,6 +19,18 @@ function taxonomyFailure(error: unknown, nameField: string, parentField: string)
         fieldId: nameField,
       });
     }
+    if (error.code === 'name') {
+      return fail(400, {
+        message: 'Enter a name with at least one Latin letter or digit.',
+        fieldId: nameField,
+      });
+    }
+    if (error.code === 'slug') {
+      return fail(400, {
+        message: 'A tag with that slug already exists. Choose a different name.',
+        fieldId: nameField,
+      });
+    }
     if (error.code === 'cycle') {
       return fail(400, {
         message: 'That parent would create a cycle.',
