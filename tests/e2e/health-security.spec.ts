@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const expectedRevision = 1735689600003;
+const expectedRevision = 1735689600004;
 const securedPaths = ['/', '/health/live', '/health/ready', '/health/version'];
 
 function directiveSources(policy: string, name: string): string[] {
