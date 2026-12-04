@@ -221,7 +221,7 @@ gh issue view <n> --json comments --jq '[.comments[].body | select(test("^Attemp
 gh issue view <n> --json closedByPullRequestsReferences --jq '.closedByPullRequestsReferences[] | .number'
 
 # merged PR that references Closes #<n> even when the issue stayed open
-gh pr list --state merged --search "Closes #<n>" --json number,url,baseRefName,headRefName,mergeCommit,state
+gh pr list --state merged --search "\"Closes #<n>\"" --json number,url,baseRefName,headRefName,mergeCommit,state,body
 
 # confirm the PR links the ticket and targets the feature branch
 gh pr view <pr> --json baseRefName,state,mergeCommit,closingIssuesReferences

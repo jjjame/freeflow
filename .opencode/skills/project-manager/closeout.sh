@@ -159,8 +159,12 @@ qa_verdict=$(jq -r '.evidence.qa.verdict // empty' "$result")
 secrets_status=$(jq -r '.evidence.secrets.status // empty' "$result")
 [[ $secrets_status == pass ]] || failed "secrets status is not pass"
 
-merged_prs=$(gh pr list --repo "$repo" --state merged --search "Closes #$ticket" \
-  --json number,baseRefName,mergeCommit,url)
+merged_prs=$(gh pr list --repo "$repo" --state merged --search "\"Closes #$ticket\"" \
+  --json number,baseRefName,mergeCommit,url,body)
+merged_prs=$(jq -c --argjson ticket "$ticket" '
+  [ .[]
+    | select((.body // "") | test("(?i)(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+#" + ($ticket | tostring) + "\\b"))
+  ]' <<<"$merged_prs")
 pr_count=$(jq -r 'length' <<<"$merged_prs")
 [[ $pr_count -eq 1 ]] || failed "expected exactly one merged PR referencing Closes #$ticket, found $pr_count"
 candidate_pr=$(jq -r '.[0].number' <<<"$merged_prs")
