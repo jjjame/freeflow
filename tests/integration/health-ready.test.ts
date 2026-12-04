@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '../../src/routes/health/ready/+server';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 
-const expectedRevision = 1735689600000;
+const expectedRevision = 1735689600001;
 const unreachableDatabaseUrl = 'postgres://freeflow:freeflow@127.0.0.1:1/freeflow';
 
 type HealthReadyHandler = (event: {

@@ -254,12 +254,10 @@ export function loadConfig(role: ConfigRole, env: Environment): RuntimeConfig {
   const nodeEnv = resolveNodeEnvironment(issues, env.NODE_ENV);
   const databaseUrl = resolveDatabaseUrl(issues, env.DATABASE_URL, nodeEnv);
   const databaseSsl = resolveDatabaseSsl(issues, env.DATABASE_SSL, nodeEnv);
-  const betterAuthSecret = optionalSetting(
-    issues,
-    'BETTER_AUTH_SECRET',
-    env.BETTER_AUTH_SECRET,
-    nonBlankSchema,
-  );
+  const betterAuthSecret =
+    role === 'web' && nodeEnv === 'production'
+      ? requiredSetting(issues, 'BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET, nonBlankSchema)
+      : optionalSetting(issues, 'BETTER_AUTH_SECRET', env.BETTER_AUTH_SECRET, nonBlankSchema);
   const sentryDsn = optionalSetting(issues, 'SENTRY_DSN', env.SENTRY_DSN, nonBlankSchema);
   const youtubeApiKey =
     role === 'sync'

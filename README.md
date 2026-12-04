@@ -50,7 +50,7 @@ forwarded host or protocol disagrees.
 | `ADDRESS_HEADER` | `x-forwarded-for` | `x-forwarded-for` | `x-forwarded-for` | Optional | Server-only | `x-forwarded-for` |
 | `XFF_DEPTH` | `1` | `1` | `1` | Required in production | Server-only | `1` |
 | `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
-| `BETTER_AUTH_SECRET` | Empty | Set | Set | Optional until auth lands | Secret | None |
+| `BETTER_AUTH_SECRET` | Empty; per-process development fallback | Set | Set | Required in staging and production `web` | Secret | None |
 | `YOUTUBE_API_KEY` | Empty | Sync worker only | Sync worker only | Required for `sync` | Secret | None |
 | `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
 | Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
@@ -66,6 +66,54 @@ tests use `test`. `.env.example` lists the complete local setting set.
 database connection stays on a documented private network with isolation, such
 as Railway private networking. Any connection that leaves that private network
 must use `DATABASE_SSL=require`. `rejectUnauthorized: false` is never permitted.
+
+Staging and production must set `BETTER_AUTH_SECRET` in the platform secret
+store. Local development and tests use a per-process fallback when it is absent,
+so sessions do not survive a restart. `ORIGIN` drives `baseURL`, trusted origins
+and the secure-cookie policy: cookies are `Secure` only when `ORIGIN` uses
+`https:`.
+
+## Administrator access
+
+Catalog administration uses a protected email/password sign-in. There is no
+public registration, self-service password reset or browser account recovery;
+operators create accounts and reset credentials from the server.
+
+The development and test seed creates these synthetic accounts:
+
+| Email | Password | State |
+|---|---|---|
+| `admin@freeflow.test` | `freeflow-test-admin-password` | Enabled |
+| `disabled@freeflow.test` | `freeflow-test-admin-password` | Disabled |
+
+Sessions are database-backed for a 12-hour absolute lifetime with no sliding
+refresh and no cookie cache. Each sign-in creates a new session identifier.
+Changing a password or disabling an administrator revokes every stored session
+for that account, so the next sign-in rotates the identifier. The cookie is
+`HttpOnly`, `SameSite=Lax`, scoped to `/`, and `Secure` on an `https:` origin.
+Signing out, changing a password or disabling an administrator revokes every
+stored session for that account. Sessions are revalidated against the database
+on every admin request. The admin area shows a session summary with the
+signed-in email, session start time and session expiry.
+
+Sign-in failures return one generic message. The database allows five failed
+attempts per normalized email and client-address pair in a rolling 15-minute
+window; the sixth attempt returns the same generic message with an HTTP 429
+status. Only Railway's trusted forwarded address is used as the client address.
+
+Audit events record successful, failed and throttled sign-ins, sign-out,
+password changes and enable/disable operations. They store the email and client
+address but never a password, session token, cookie value, auth secret or
+database URL.
+
+Operator recovery uses the interactive commands, which read passwords from
+stdin without echoing:
+
+```sh
+npm run admin:create -- admin@example.com
+npm run admin:password -- admin@example.com
+npm run admin:disable -- admin@example.com
+```
 
 ## Commands
 
@@ -113,8 +161,9 @@ Staging tracks `feature/freeflow-v1` and deploys to
 <https://freeflow-staging.up.railway.app/>. Production builds `main` only after
 the approved feature release. Railway runs `npm run db:migrate` as the
 pre-deploy command and uses `/health/ready` as the readiness health check. The
-full deployment and rollback runbook is in
-[`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
+staging and production web roles require `BETTER_AUTH_SECRET`; startup fails
+before listening when it is missing. The full deployment and rollback runbook is
+in [`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
 
 The production release is:
 

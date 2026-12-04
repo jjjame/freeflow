@@ -4,7 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const root = process.cwd();
-const committedPath = join(root, 'drizzle', 'meta', '0000_snapshot.json');
+const journalPath = join(root, 'drizzle', 'meta', '_journal.json');
+const journal = JSON.parse(readFileSync(journalPath, 'utf8'));
+const latestEntry = journal.entries.at(-1);
+if (!latestEntry || typeof latestEntry.idx !== 'number') {
+  throw new Error(`Drizzle journal has no latest entry: ${journalPath}`);
+}
+const committedPath = join(
+  root,
+  'drizzle',
+  'meta',
+  `${String(latestEntry.idx).padStart(4, '0')}_snapshot.json`,
+);
 const workspace = mkdtempSync(join(tmpdir(), 'freeflow-drizzle-check-'));
 const outputDirectory = join(workspace, 'drizzle');
 const configPath = join(workspace, 'drizzle.check.config.ts');
@@ -53,7 +64,7 @@ try {
   const generated = withoutGeneratedIds(JSON.parse(readFileSync(generatedPath, 'utf8')));
   if (committed !== generated) {
     console.error(
-      'Drizzle metadata drift detected between drizzle/meta/0000_snapshot.json and the schema.',
+      `Drizzle metadata drift detected between ${committedPath} and the schema.`,
     );
     process.exitCode = 1;
   }

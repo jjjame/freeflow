@@ -3,6 +3,9 @@ import { loadConfig } from './config';
 
 const productionDatabaseUrl = 'postgres://freeflow:production-password@db.internal:5432/freeflow';
 
+const productionBetterAuthSecret =
+  'better-auth-secret-value-0123456789abcdef0123456789abcdef0123456789abcdef';
+
 const productionWeb: Record<string, string | undefined> = {
   NODE_ENV: 'production',
   DATABASE_URL: productionDatabaseUrl,
@@ -10,6 +13,7 @@ const productionWeb: Record<string, string | undefined> = {
   ORIGIN: 'https://app.example.com',
   XFF_DEPTH: '1',
   PORT: '3000',
+  BETTER_AUTH_SECRET: productionBetterAuthSecret,
 };
 
 function captureError(run: () => unknown): Error {
@@ -212,26 +216,33 @@ describe('production configuration', () => {
     },
   );
 
-  it('does not require YOUTUBE_API_KEY or BETTER_AUTH_SECRET for web', () => {
+  it('requires BETTER_AUTH_SECRET for production web without requiring YOUTUBE_API_KEY', () => {
     const config = loadConfig('web', productionWeb);
 
     expect(config.youtubeApiKey).toBeUndefined();
-    expect(config.betterAuthSecret).toBeUndefined();
+    expect(config.betterAuthSecret).toBe(productionBetterAuthSecret);
     expect(config.sentryDsn).toBeUndefined();
   });
 
-  it('exposes optional BETTER_AUTH_SECRET and SENTRY_DSN when supplied', () => {
-    const betterAuthSecret =
-      'better-auth-secret-value-0123456789abcdef0123456789abcdef0123456789abcdef';
+  it.each([
+    { name: 'missing', betterAuthSecret: undefined },
+    { name: 'blank', betterAuthSecret: '   ' },
+  ])('rejects a $name production BETTER_AUTH_SECRET', ({ betterAuthSecret }) => {
+    expect(() =>
+      loadConfig('web', { ...productionWeb, BETTER_AUTH_SECRET: betterAuthSecret }),
+    ).toThrow(/BETTER_AUTH_SECRET/);
+  });
+
+  it('exposes BETTER_AUTH_SECRET and optional SENTRY_DSN when supplied', () => {
     const sentryDsn = 'https://sentry.example.com/1';
 
     const config = loadConfig('web', {
       ...productionWeb,
-      BETTER_AUTH_SECRET: betterAuthSecret,
+      BETTER_AUTH_SECRET: productionBetterAuthSecret,
       SENTRY_DSN: sentryDsn,
     });
 
-    expect(config.betterAuthSecret).toBe(betterAuthSecret);
+    expect(config.betterAuthSecret).toBe(productionBetterAuthSecret);
     expect(config.sentryDsn).toBe(sentryDsn);
   });
 
@@ -264,6 +275,15 @@ describe('development and test configuration', () => {
     expect(config.protocolHeader).toBe('x-forwarded-proto');
     expect(config.hostHeader).toBe('x-forwarded-host');
     expect(config.addressHeader).toBe('x-forwarded-for');
+  });
+
+  it('loads local development web without BETTER_AUTH_SECRET', () => {
+    const config = loadConfig('web', {
+      NODE_ENV: 'development',
+      DATABASE_URL: 'postgres://freeflow:freeflow@127.0.0.1:5432/freeflow',
+    });
+
+    expect(config.betterAuthSecret).toBeUndefined();
   });
 
   it('allows an explicit local http origin in development', () => {

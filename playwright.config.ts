@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import { TEST_DATABASE_URL } from './tests/fixtures/database';
 
+process.env.BETTER_AUTH_SECRET ??= 'freeflow-e2e-better-auth-secret';
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
@@ -33,6 +35,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: TEST_DATABASE_URL,
+      BETTER_AUTH_SECRET: 'freeflow-e2e-better-auth-secret',
       ORIGIN: 'http://127.0.0.1:4173',
       PORT: '4173',
     },
