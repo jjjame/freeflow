@@ -59,6 +59,16 @@ For `human-required`, set:
 { "blocker": { "kind": "direct", "reason": "short reason" } }
 ```
 
+## Blocker ownership
+
+A non-done result may add `blocker.owner` as `red`, `green`, `unblocker`,
+`operator` or `human`. `human-required` must name a human-owned decision,
+access, secret, irreversible action or unauthorized path. If an authorized
+operator fix remains and the path is in the dispatch `operator_paths`, the tech
+lead must apply it, record it as an operator fix and rerun the gates instead of
+returning `human-required`. A mechanical patch with a known diff is not a human
+blocker.
+
 ## Done invariants
 
 - The initial red phase failed for the right reason.

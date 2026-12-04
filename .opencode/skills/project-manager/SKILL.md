@@ -39,10 +39,14 @@ the exact gap; do not guess.
   branch. Never create it.
 - Spec path or link. Design path or link, or `none`.
 - Operator-approved verification wrappers, required CI check names, lock paths,
-  QA runner and normal user entry point. QA base URL and QA failure base URL for
-  the disposable database-failure instance that `scripts/runtime-qa-start`
-  starts, each defaulting to `none` when unstated.
+  QA runner and normal user entry point. QA base URL defaults to `none`; the QA
+  failure base URL defaults to `runtime` when `scripts/runtime-qa-start` writes
+  `.git/tech-lead/qa-endpoints.json`, otherwise `none`.
 - Operator-approved runtime wrappers, or `none`.
+- Operator fix authorization: `operator_fix` is `none`, `docs` or
+  `docs+harness`, with exact `operator_paths`; default `none`. This lets the
+  tech lead apply a non-product blocker patch without a human round. It never
+  covers product code, tests, secrets, production or permission changes.
 - `commit`, `push`, `pr` and `merge` booleans. All four are true unless an
   inline `Authorize:` override withholds one.
 - `AC1`..`ACn` from the ticket's `## Acceptance criteria` checkbox bullets, in

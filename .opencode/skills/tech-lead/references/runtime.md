@@ -50,7 +50,8 @@ create, replace or edit a wrapper. If a required wrapper is missing, return
   a built app exists, a disposable instance whose `DATABASE_URL` is unreachable
   at `http://localhost:5180/` for the database-failure criterion. It must reach
   an observable readiness check for both, or a current external runtime must
-  already serve the base URL.
+  already serve the base URL. It writes `.git/tech-lead/qa-endpoints.json` with
+  the normal and failure URLs; use those when present.
 - `runtime-cleanup`: after the final passing QA and review and before the merge,
   while the ticket branch is active. It stops both QA instances. It must be
   idempotent and own only this attempt. Never let a cleanup failure replace the
