@@ -1,3 +1,5 @@
+import { normalizeDurationRangeIds } from './duration-ranges';
+
 export type RoutineStatus = 'draft' | 'published' | 'unpublished';
 export type SourceStatus = 'available' | 'unavailable';
 
@@ -35,6 +37,7 @@ export interface CatalogSearchFilters {
   level?: string[];
   equipment?: string[];
   channel?: string[];
+  duration?: string[];
 }
 
 export interface CatalogChannelOption {
@@ -78,6 +81,7 @@ export interface CatalogSearchHrefState {
   level?: string[];
   equipment?: string[];
   channel?: string[];
+  duration?: string[];
   cursor?: string | null;
 }
 
@@ -111,6 +115,9 @@ export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
   }
   for (const value of normalizeFacetValues(state.channel)) {
     params.append('channel', value);
+  }
+  for (const id of normalizeDurationRangeIds(state.duration ?? [])) {
+    params.append('duration', id);
   }
   if (state.cursor) {
     params.set('cursor', state.cursor);

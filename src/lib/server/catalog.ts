@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, sql } from 'drizzle-orm';
+import { and, eq, exists, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import {
   normalizeFacetValues,
@@ -9,6 +9,7 @@ import {
   type CatalogSearchResult,
   type CatalogService,
 } from '../catalog';
+import { resolveDurationRanges } from '../duration-ranges';
 import type { TagKind } from '../taxonomy';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
@@ -170,6 +171,18 @@ export function getCatalogService(
             : [];
         const channelFilter =
           channelIds.length > 0 ? inArray(routines.channelId, channelIds) : undefined;
+        const durationRanges = resolveDurationRanges(filters?.duration);
+        const durationFilter =
+          durationRanges.length > 0
+            ? or(
+                ...durationRanges.map((range) => {
+                  const lowerBound = gte(routines.durationSeconds, range.lowerSeconds);
+                  return range.upperSeconds === null
+                    ? lowerBound
+                    : and(lowerBound, lt(routines.durationSeconds, range.upperSeconds));
+                }),
+              )
+            : undefined;
         const matchingFilter = and(
           publishedRoutineFilter,
           matchFilter,
@@ -178,6 +191,7 @@ export function getCatalogService(
           levelFilter,
           equipmentFilter,
           channelFilter,
+          durationFilter,
         );
         const [totalRow] = await db
           .select({ count: sql<number>`count(*)::int` })

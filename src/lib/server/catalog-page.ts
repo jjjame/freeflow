@@ -6,6 +6,7 @@ import {
   type CatalogSearchResult,
   type CatalogService,
 } from '../catalog';
+import { normalizeDurationRangeIds } from '../duration-ranges';
 
 export interface CatalogPageData {
   routines: CatalogRoutine[];
@@ -23,6 +24,7 @@ export interface CatalogSearchPageOptions {
   level?: string[];
   equipment?: string[];
   channel?: string[];
+  duration?: string[];
 }
 
 export interface CatalogSearchPageData extends CatalogSearchResult {
@@ -33,6 +35,7 @@ export interface CatalogSearchPageData extends CatalogSearchResult {
   level: string[];
   equipment: string[];
   channel: string[];
+  duration: string[];
 }
 
 export async function loadCatalogSearchPage(
@@ -45,6 +48,7 @@ export async function loadCatalogSearchPage(
   const level = normalizeFacetValues(options.level);
   const equipment = normalizeFacetValues(options.equipment);
   const channel = normalizeFacetValues(options.channel);
+  const duration = normalizeDurationRangeIds(options.duration ?? []);
   if (parsed.tooLong) {
     return {
       routines: [],
@@ -59,6 +63,7 @@ export async function loadCatalogSearchPage(
       level,
       equipment,
       channel,
+      duration,
     };
   }
   try {
@@ -68,6 +73,7 @@ export async function loadCatalogSearchPage(
       level,
       equipment,
       channel,
+      duration,
     });
     return {
       ...result,
@@ -78,6 +84,7 @@ export async function loadCatalogSearchPage(
       level,
       equipment,
       channel,
+      duration,
     };
   } catch {
     throw error(503, 'Catalog unavailable');
