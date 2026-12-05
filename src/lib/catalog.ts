@@ -31,7 +31,11 @@ export interface CatalogSearchResult {
 
 export interface CatalogService {
   listPublishedRoutines(): Promise<CatalogRoutine[]>;
-  searchPublishedRoutines(query: string, cursor?: string | null): Promise<CatalogSearchResult>;
+  searchPublishedRoutines(
+    query: string,
+    cursor?: string | null,
+    bodyFocusSlugs?: string[],
+  ): Promise<CatalogSearchResult>;
   getPublishedRoutine(id: string): Promise<CatalogRoutine | null>;
 }
 
@@ -60,5 +64,16 @@ export interface CatalogSearchHrefState {
 }
 
 export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
-  throw new Error('not implemented');
+  const params = new URLSearchParams();
+  if (state.query) {
+    params.set('q', state.query);
+  }
+  for (const slug of state.body) {
+    params.append('body', slug);
+  }
+  if (state.cursor) {
+    params.set('cursor', state.cursor);
+  }
+  const queryString = params.toString();
+  return queryString ? `/?${queryString}` : '/';
 }

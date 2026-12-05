@@ -1,9 +1,15 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createAdminAccount, setAdminPassword } from '../admin';
-import { SEEDED_CHANNELS, SEEDED_ROUTINES } from '../../catalog-fixture';
+import {
+  SEEDED_CHANNELS,
+  SEEDED_ROUTINE_TAGS,
+  SEEDED_ROUTINES,
+  SEEDED_TAGS,
+} from '../../catalog-fixture';
+import { normalizeTagName } from '../../taxonomy';
 import type { DatabaseSslMode } from '../config';
 import { getSharedPool } from './pool';
-import { channels, routines } from './schema';
+import { channels, routineTags, routines, tags } from './schema';
 
 export function assertSeedAllowed(): void {
   const nodeEnv = process.env.NODE_ENV;
@@ -96,6 +102,35 @@ export async function seedCatalog(
           sourceStatus: values.sourceStatus,
         },
       });
+  }
+  for (const tag of SEEDED_TAGS) {
+    const values = {
+      id: tag.id,
+      kind: tag.kind,
+      name: tag.name,
+      normalizedName: normalizeTagName(tag.name),
+      slug: tag.slug,
+      parentId: tag.parentId,
+    };
+    await db
+      .insert(tags)
+      .values(values)
+      .onConflictDoUpdate({
+        target: tags.id,
+        set: {
+          kind: values.kind,
+          name: values.name,
+          normalizedName: values.normalizedName,
+          slug: values.slug,
+          parentId: values.parentId,
+        },
+      });
+  }
+  for (const routineTag of SEEDED_ROUTINE_TAGS) {
+    await db
+      .insert(routineTags)
+      .values({ routineId: routineTag.routineId, tagId: routineTag.tagId })
+      .onConflictDoNothing();
   }
   for (const admin of seededAdmins) {
     await seedAdmin(databaseUrl, databaseSsl, admin);
