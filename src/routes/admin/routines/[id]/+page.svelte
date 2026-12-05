@@ -65,6 +65,8 @@
 <section aria-labelledby="source-preview-heading">
   <h2 id="source-preview-heading">Official source preview</h2>
   <dl>
+    <dt>Editorial title</dt>
+    <dd>{data.routine.title || 'Not set'}</dd>
     <dt>Source title</dt>
     <dd>{data.routine.sourceTitle}</dd>
     <dt>Source description</dt>
