@@ -26,6 +26,9 @@ import {
 const { Pool } = pg;
 
 const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+const createdChannelIds = new Set<string>();
+const createdTagIds = new Set<string>();
+const createdRunIds = new Set<string>();
 
 interface FakeChannelFixture {
   channelId: string;
@@ -78,23 +81,27 @@ async function seededAdminId(): Promise<string> {
 }
 
 async function createTokenTag(kind: TagKind, label: string, token: string): Promise<Tag> {
-  return createTag(TEST_DATABASE_URL, {
+  const tag = await createTag(TEST_DATABASE_URL, {
     kind,
     name: `${label}${token}`,
     actorUserId: await seededAdminId(),
   });
+  createdTagIds.add(tag.id);
+  return tag;
 }
 
 async function registerFixtureChannel(
   youtubeChannelId: string,
   defaults: Array<{ kind: TagKind; tagId: string }> = [],
 ) {
-  return registerChannel(TEST_DATABASE_URL, {
+  const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId,
     displayName: `Import Channel ${uniqueToken()}`,
     defaults,
     actorUserId: await seededAdminId(),
   });
+  createdChannelIds.add(channel.id);
+  return channel;
 }
 
 function uploadRecord(
@@ -170,6 +177,7 @@ async function syncWith(fixtures: FakeChannelFixture[]) {
     client: createFakeClient(fixtures),
     logger,
   });
+  createdRunIds.add(result.runId);
   return { result, records };
 }
 
@@ -297,6 +305,20 @@ const rejectionCases: RejectionCase[] = [
 ];
 
 afterAll(async () => {
+  const channelIds = [...createdChannelIds];
+  const tagIds = [...createdTagIds];
+  const runIds = [...createdRunIds];
+  await query(
+    `DELETE FROM routine_tags
+      WHERE routine_id IN (SELECT id FROM routines WHERE channel_id = ANY($1::uuid[]))`,
+    [channelIds],
+  );
+  await query('DELETE FROM routines WHERE channel_id = ANY($1::uuid[])', [channelIds]);
+  await query('DELETE FROM channel_default_tags WHERE channel_id = ANY($1::uuid[])', [channelIds]);
+  await query('DELETE FROM channels WHERE id = ANY($1::uuid[])', [channelIds]);
+  await query('DELETE FROM tags WHERE id = ANY($1::uuid[])', [tagIds]);
+  await query('DELETE FROM import_issues WHERE run_id = ANY($1::uuid[])', [runIds]);
+  await query('DELETE FROM import_runs WHERE id = ANY($1::uuid[])', [runIds]);
   await pool.end();
 });
 
@@ -670,6 +692,7 @@ describe('malicious metadata safety', () => {
     );
 
     const result = await runSync({ databaseUrl: TEST_DATABASE_URL, client, logger });
+    createdRunIds.add(result.runId);
 
     expect(result.status).toBe('completed');
     const routine = await readRoutine(videoId);
@@ -717,6 +740,7 @@ describe('malicious metadata safety', () => {
     );
 
     const result = await runSync({ databaseUrl: TEST_DATABASE_URL, client, logger });
+    createdRunIds.add(result.runId);
 
     expect(result.status).toBe('completed');
     expect(await issuesForRun(result.runId)).toEqual([
