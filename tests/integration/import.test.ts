@@ -9,7 +9,11 @@ import { runSync } from '../../src/lib/server/import';
 import type { ImportIssueReason } from '../../src/lib/server/import-rules';
 import { createLogger } from '../../src/lib/server/logger';
 import { createTag } from '../../src/lib/server/taxonomy';
-import type { UploadsPage, YoutubeClient } from '../../src/lib/server/youtube';
+import {
+  YoutubeRequestError,
+  type UploadsPage,
+  type YoutubeClient,
+} from '../../src/lib/server/youtube';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 import {
   FIXTURE_OTHER_CHANNEL_ID,
@@ -179,21 +183,42 @@ function deferredSignal(): { promise: Promise<void>; resolve: () => void } {
   return { promise, resolve };
 }
 
-async function syncWith(fixtures: FakeChannelFixture[]) {
+async function syncWithClient(client: YoutubeClient) {
   const { logger, records } = capturedLogger();
   const result = await runSync({
     databaseUrl: TEST_DATABASE_URL,
-    client: createFakeClient(fixtures),
+    client,
     logger,
+    retryDelayMs: 0,
   });
   createdRunIds.add(result.runId);
   return { result, records };
 }
 
+async function syncWith(fixtures: FakeChannelFixture[]) {
+  return syncWithClient(createFakeClient(fixtures));
+}
+
+function flakyListUploadsClient(fixture: FakeChannelFixture, failures: number) {
+  const base = createFakeClient([fixture]);
+  let attempts = 0;
+  const client: YoutubeClient = {
+    ...base,
+    async listUploads(playlistId, pageToken) {
+      attempts += 1;
+      if (attempts <= failures) {
+        throw new YoutubeRequestError();
+      }
+      return base.listUploads(playlistId, pageToken);
+    },
+  };
+  return { client, attempts: () => attempts };
+}
+
 async function readRoutine(videoId: string): Promise<Record<string, unknown> | undefined> {
   const rows = await query(
     `SELECT id, youtube_video_id, channel_id, title, source_title, source_description,
-            duration_seconds, status, source_status, classification
+            duration_seconds, status, source_status, classification, updated_at
        FROM routines WHERE youtube_video_id = $1`,
     [videoId],
   );
@@ -222,6 +247,11 @@ async function issuesForRun(
 
 async function countTags(): Promise<number> {
   const rows = await query('SELECT count(*)::int AS count FROM tags');
+  return Number(rows[0]?.count);
+}
+
+async function countImportRuns(): Promise<number> {
+  const rows = await query('SELECT count(*)::int AS count FROM import_runs');
   return Number(rows[0]?.count);
 }
 
@@ -564,6 +594,204 @@ describe('source identity idempotency', () => {
   });
 });
 
+describe('bounded YouTube retries', () => {
+  it('retries a transient request failure and completes one run with one routine and no issue', async () => {
+    const channel = await registerFixtureChannel(uniqueChannelId());
+    const videoId = uniqueVideoId();
+    const upload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      'Retry Routine',
+      '',
+      'PT5M',
+    );
+    const runsBefore = await countImportRuns();
+    const flaky = flakyListUploadsClient(
+      fixtureFor(channel.youtubeChannelId, [upload]),
+      2,
+    );
+
+    const { result } = await syncWithClient(flaky.client);
+
+    expect(flaky.attempts()).toBe(3);
+    expect(result.status).toBe('completed');
+    expect(await countImportRuns()).toBe(runsBefore + 1);
+    expect(await readRoutine(videoId)).toMatchObject({
+      youtube_video_id: videoId,
+      channel_id: channel.id,
+      status: 'draft',
+      source_status: 'available',
+    });
+    const routineRows = await query(
+      'SELECT count(*)::int AS count FROM routines WHERE youtube_video_id = $1',
+      [videoId],
+    );
+    expect(routineRows[0]?.count).toBe(1);
+    const runRows = await query(
+      'SELECT status, finished_at FROM import_runs WHERE id = $1',
+      [result.runId],
+    );
+    expect(runRows[0]).toMatchObject({ status: 'completed' });
+    expect(runRows[0]?.finished_at).toEqual(expect.any(Date));
+    expect(await issuesForRun(result.runId)).toEqual([]);
+  });
+
+  it('records one request_failed issue with three attempts and fails the run when every attempt fails', async () => {
+    const channel = await registerFixtureChannel(uniqueChannelId());
+    const videoId = uniqueVideoId();
+    const upload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      'Unavailable Routine',
+      '',
+      'PT5M',
+    );
+    const runsBefore = await countImportRuns();
+    const flaky = flakyListUploadsClient(
+      fixtureFor(channel.youtubeChannelId, [upload]),
+      Number.MAX_SAFE_INTEGER,
+    );
+
+    const { result, records } = await syncWithClient(flaky.client);
+
+    expect(flaky.attempts()).toBe(3);
+    expect(result.status).toBe('failed');
+    expect(await countImportRuns()).toBe(runsBefore + 1);
+    const runRows = await query(
+      'SELECT status, started_at, finished_at FROM import_runs WHERE id = $1',
+      [result.runId],
+    );
+    expect(runRows[0]).toMatchObject({ status: 'failed' });
+    expect(runRows[0]?.started_at).toEqual(expect.any(Date));
+    expect(runRows[0]?.finished_at).toEqual(expect.any(Date));
+    expect(await issuesForRun(result.runId)).toEqual([
+      { source_item_id: channel.youtubeChannelId, reason_code: 'request_failed' },
+    ]);
+    expect(records).toContainEqual(
+      expect.objectContaining({
+        event: 'import.channel.failed',
+        channelId: channel.youtubeChannelId,
+        reason: 'request_failed',
+        attempts: 3,
+      }),
+    );
+    const routineRows = await query(
+      'SELECT count(*)::int AS count FROM routines WHERE youtube_video_id = $1',
+      [videoId],
+    );
+    expect(routineRows[0]?.count).toBe(0);
+  });
+
+  it('keeps a published routine available with its editorial fields and tags after a failed run', async () => {
+    const token = uniqueToken();
+    const defaultTag = await createTokenTag('body_focus', 'DefaultFocus', token);
+    const adminTag = await createTokenTag('equipment', 'AdminPick', token);
+    const channel = await registerFixtureChannel(uniqueChannelId(), [
+      { kind: 'body_focus', tagId: defaultTag.id },
+    ]);
+    const videoId = uniqueVideoId();
+    const upload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      `Catalog Routine ${token}`,
+      'Stable source',
+      'PT5M',
+    );
+    await syncWith([fixtureFor(channel.youtubeChannelId, [upload])]);
+    const imported = await readRoutine(videoId);
+    const routineId = String(imported?.id);
+    const correctedTitle = `Published Catalog Routine ${token}`;
+    await query('UPDATE routines SET title = $2, status = $3 WHERE id = $1', [
+      routineId,
+      correctedTitle,
+      'published',
+    ]);
+    await query('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [
+      routineId,
+      adminTag.id,
+    ]);
+    const before = await readRoutine(videoId);
+    const tagsBefore = await routineTagIds(routineId);
+    const catalog = getCatalogService(TEST_DATABASE_URL);
+    expect((await catalog.searchPublishedRoutines(token)).totalCount).toBe(1);
+
+    const failing = flakyListUploadsClient(
+      fixtureFor(channel.youtubeChannelId, [upload]),
+      Number.MAX_SAFE_INTEGER,
+    );
+    const { result } = await syncWithClient(failing.client);
+
+    expect(result.status).toBe('failed');
+    expect(await issuesForRun(result.runId)).toEqual([
+      { source_item_id: channel.youtubeChannelId, reason_code: 'request_failed' },
+    ]);
+    expect(await readRoutine(videoId)).toEqual(before);
+    expect(await routineTagIds(routineId)).toEqual(tagsBefore);
+    expect((await catalog.searchPublishedRoutines(token)).totalCount).toBe(1);
+    expect(await catalog.getPublishedRoutine(routineId)).not.toBeNull();
+    const unavailableRows = await query(
+      "SELECT count(*)::int AS count FROM routines WHERE channel_id = $1 AND source_status = 'unavailable'",
+      [channel.id],
+    );
+    expect(unavailableRows[0]?.count).toBe(0);
+  });
+
+  it('reconciles the same source identity after an external failure and a later success', async () => {
+    const channel = await registerFixtureChannel(uniqueChannelId());
+    const videoId = uniqueVideoId();
+    const firstUpload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      'Recovered Routine',
+      'Initial source',
+      'PT5M',
+    );
+    const firstRun = await syncWith([fixtureFor(channel.youtubeChannelId, [firstUpload])]);
+    const firstRoutine = await readRoutine(videoId);
+    expect(firstRun.result.status).toBe('completed');
+    expect(firstRoutine).toBeDefined();
+    const routineId = String(firstRoutine?.id);
+
+    const failing = flakyListUploadsClient(
+      fixtureFor(channel.youtubeChannelId, [firstUpload]),
+      Number.MAX_SAFE_INTEGER,
+    );
+    const failedRun = await syncWithClient(failing.client);
+    expect(failedRun.result.status).toBe('failed');
+    expect(await issuesForRun(failedRun.result.runId)).toEqual([
+      { source_item_id: channel.youtubeChannelId, reason_code: 'request_failed' },
+    ]);
+
+    const recoveredUpload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      'Recovered Routine',
+      'Recovered source',
+      'PT6M',
+    );
+    const recoveredRun = await syncWith([
+      fixtureFor(channel.youtubeChannelId, [recoveredUpload]),
+    ]);
+
+    expect(recoveredRun.result.status).toBe('completed');
+    const recovered = await readRoutine(videoId);
+    expect(recovered?.id).toBe(routineId);
+    expect(recovered).toMatchObject({
+      source_title: 'Recovered Routine',
+      source_description: 'Recovered source',
+      duration_seconds: 360,
+      status: 'draft',
+      source_status: 'available',
+    });
+    const routineRows = await query(
+      'SELECT count(*)::int AS count FROM routines WHERE youtube_video_id = $1',
+      [videoId],
+    );
+    expect(routineRows[0]?.count).toBe(1);
+    expect(await issuesForRun(recoveredRun.result.runId)).toEqual([]);
+  });
+});
+
 describe('metadata refresh', () => {
   it('updates source fields and classification while preserving corrected title, state and tags', async () => {
     const token = uniqueToken();
@@ -773,7 +1001,7 @@ describe('malicious metadata safety', () => {
 });
 
 describe('overlapping sync runs', () => {
-  it('serializes a second run until the first run releases its lock', async () => {
+  it('skips a second run with one observable record and no YouTube fetch while the first run holds the lock', async () => {
     const channel = await registerFixtureChannel(uniqueChannelId());
     const videoId = uniqueVideoId();
     const upload = uploadRecord(
@@ -788,9 +1016,8 @@ describe('overlapping sync runs', () => {
     const secondBase = createFakeClient([fixture]);
     const firstStarted = deferredSignal();
     const release = deferredSignal();
-    const secondCalled = deferredSignal();
     let firstBlocked = false;
-    let secondStarted = false;
+    let secondCalls = 0;
     const firstClient: YoutubeClient = {
       ...firstBase,
       async listUploads(playlistId, pageToken) {
@@ -804,48 +1031,67 @@ describe('overlapping sync runs', () => {
     };
     const secondClient: YoutubeClient = {
       ...secondBase,
+      async resolveUploadsPlaylistId(channelId) {
+        secondCalls += 1;
+        return secondBase.resolveUploadsPlaylistId(channelId);
+      },
       async listUploads(playlistId, pageToken) {
-        if (!secondStarted) {
-          secondStarted = true;
-          secondCalled.resolve();
-        }
+        secondCalls += 1;
         return secondBase.listUploads(playlistId, pageToken);
       },
+      async getVideos(videoIds) {
+        secondCalls += 1;
+        return secondBase.getVideos(videoIds);
+      },
     };
+    const runsBefore = await countImportRuns();
     const firstLogger = capturedLogger();
     const secondLogger = capturedLogger();
     const firstRun = runSync({
       databaseUrl: TEST_DATABASE_URL,
       client: firstClient,
       logger: firstLogger.logger,
+      retryDelayMs: 0,
     });
     await firstStarted.promise;
     const secondRun = runSync({
       databaseUrl: TEST_DATABASE_URL,
       client: secondClient,
       logger: secondLogger.logger,
+      retryDelayMs: 0,
     });
-    const secondProceeded = await Promise.race([
-      secondCalled.promise.then(() => true),
-      delay(250).then(() => false),
+    const outcome = await Promise.race([
+      secondRun.then((result) => ({ kind: 'result' as const, result })),
+      delay(500).then(() => ({ kind: 'waiting' as const })),
     ]);
-    let concurrencyError: unknown;
-    try {
-      expect(secondProceeded).toBe(false);
-      expect(secondStarted).toBe(false);
-    } catch (error) {
-      concurrencyError = error;
-    }
     release.resolve();
     const firstResult = await firstRun;
     const secondResult = await secondRun;
     createdRunIds.add(firstResult.runId);
     createdRunIds.add(secondResult.runId);
-    if (concurrencyError !== undefined) {
-      throw concurrencyError;
-    }
+
+    expect(outcome.kind).toBe('result');
+    expect(secondCalls).toBe(0);
     expect(firstResult.status).toBe('completed');
-    expect(secondResult.status).toBe('completed');
+    expect(secondResult.status).toBe('skipped');
+    const skippedRows = await query(
+      'SELECT status, started_at, finished_at FROM import_runs WHERE id = $1',
+      [secondResult.runId],
+    );
+    expect(skippedRows[0]).toMatchObject({ status: 'skipped' });
+    expect(skippedRows[0]?.started_at).toEqual(expect.any(Date));
+    expect(skippedRows[0]?.finished_at).toEqual(expect.any(Date));
+    expect(secondLogger.records).toContainEqual(
+      expect.objectContaining({
+        event: 'import.run.skipped',
+        runId: secondResult.runId,
+        status: 'skipped',
+        reason: 'already_running',
+      }),
+    );
+    expect(await countImportRuns()).toBe(runsBefore + 2);
+    const followUpRun = await syncWith([fixture]);
+    expect(followUpRun.result.status).toBe('completed');
     const routineRows = await query('SELECT id FROM routines WHERE youtube_video_id = $1', [
       videoId,
     ]);

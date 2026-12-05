@@ -13,13 +13,14 @@ import {
 import type { Logger } from './logger';
 import type { UploadPlaylistItem, YoutubeClient, YoutubeVideo } from './youtube';
 
-export type ImportRunStatus = 'completed' | 'failed';
+export type ImportRunStatus = 'completed' | 'failed' | 'skipped';
 
 export interface SyncOptions {
   databaseUrl: string;
   databaseSsl?: DatabaseSslMode;
   client: YoutubeClient;
   logger?: Logger;
+  retryDelayMs?: number;
 }
 
 export interface SyncResult {
