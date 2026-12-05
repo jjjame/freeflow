@@ -7,6 +7,19 @@ export interface CatalogFixtureChannel {
   displayName: string;
 }
 
+export interface CatalogFixtureTag {
+  id: string;
+  kind: 'body_focus';
+  name: string;
+  slug: string;
+  parentId: string | null;
+}
+
+export interface CatalogFixtureRoutineTag {
+  routineId: string;
+  tagId: string;
+}
+
 export interface CatalogFixtureRoutine {
   id: string;
   youtubeVideoId: string;
@@ -408,5 +421,106 @@ export const NON_PUBLIC_ROUTINES: CatalogFixtureRoutine[] = [
   UNAVAILABLE_ROUTINE,
 ];
 
+export const FULL_BODY_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000001',
+  kind: 'body_focus',
+  name: 'Full Body',
+  slug: 'full-body',
+  parentId: null,
+};
+
+export const LOWER_BODY_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000002',
+  kind: 'body_focus',
+  name: 'Lower Body',
+  slug: 'lower-body',
+  parentId: null,
+};
+
+export const UPPER_BODY_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000003',
+  kind: 'body_focus',
+  name: 'Upper Body',
+  slug: 'upper-body',
+  parentId: null,
+};
+
+export const HIPS_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000004',
+  kind: 'body_focus',
+  name: 'Hips',
+  slug: 'hips',
+  parentId: LOWER_BODY_TAG.id,
+};
+
+export const HAMSTRINGS_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000005',
+  kind: 'body_focus',
+  name: 'Hamstrings',
+  slug: 'hamstrings',
+  parentId: LOWER_BODY_TAG.id,
+};
+
+export const SHOULDERS_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000006',
+  kind: 'body_focus',
+  name: 'Shoulders',
+  slug: 'shoulders',
+  parentId: UPPER_BODY_TAG.id,
+};
+
+export const NECK_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000007',
+  kind: 'body_focus',
+  name: 'Neck',
+  slug: 'neck',
+  parentId: SHOULDERS_TAG.id,
+};
+
+export const BODY_FOCUS_TAGS: CatalogFixtureTag[] = [
+  FULL_BODY_TAG,
+  LOWER_BODY_TAG,
+  UPPER_BODY_TAG,
+  HIPS_TAG,
+  HAMSTRINGS_TAG,
+  SHOULDERS_TAG,
+  NECK_TAG,
+];
+
+export const ROUTINE_BODY_FOCUS_TAGS: CatalogFixtureRoutineTag[] = [
+  { routineId: '10000000-0000-4000-8000-000000000001', tagId: SHOULDERS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000002', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000003', tagId: LOWER_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000004', tagId: SHOULDERS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000005', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000007', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000008', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000009', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000010', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000011', tagId: HIPS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000011', tagId: HAMSTRINGS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000012', tagId: LOWER_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000013', tagId: SHOULDERS_TAG.id },
+  { routineId: PUBLISHED_ROUTINE_ID, tagId: UPPER_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000015', tagId: SHOULDERS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000015', tagId: NECK_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000016', tagId: HAMSTRINGS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000017', tagId: FULL_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000018', tagId: HAMSTRINGS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000019', tagId: UPPER_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000020', tagId: SHOULDERS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000021', tagId: UPPER_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000022', tagId: LOWER_BODY_TAG.id },
+  { routineId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', tagId: HAMSTRINGS_TAG.id },
+  { routineId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', tagId: HAMSTRINGS_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000025', tagId: UPPER_BODY_TAG.id },
+  { routineId: '10000000-0000-4000-8000-000000000026', tagId: HAMSTRINGS_TAG.id },
+  { routineId: DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: HIPS_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: HIPS_TAG.id },
+];
+
 export const SEEDED_CHANNELS = CHANNELS;
 export const SEEDED_ROUTINES = [...PUBLISHED_ROUTINES, ...NON_PUBLIC_ROUTINES];
+export const SEEDED_TAGS = BODY_FOCUS_TAGS;
+export const SEEDED_ROUTINE_TAGS = ROUTINE_BODY_FOCUS_TAGS;

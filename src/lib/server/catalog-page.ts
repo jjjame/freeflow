@@ -17,11 +17,13 @@ export interface RoutinePageData {
 export interface CatalogSearchPageOptions {
   query?: string | null;
   cursor?: string | null;
+  body?: string[];
 }
 
 export interface CatalogSearchPageData extends CatalogSearchResult {
   query: string;
   queryError: 'too_long' | null;
+  body: string[];
 }
 
 export async function loadCatalogSearchPage(
@@ -29,6 +31,7 @@ export async function loadCatalogSearchPage(
   options: CatalogSearchPageOptions = {},
 ): Promise<CatalogSearchPageData> {
   const parsed = parseSearchQuery(options.query);
+  const body = options.body ?? [];
   if (parsed.tooLong) {
     return {
       routines: [],
@@ -38,11 +41,12 @@ export async function loadCatalogSearchPage(
       nextCursor: null,
       query: parsed.text,
       queryError: 'too_long',
+      body,
     };
   }
   try {
-    const result = await service.searchPublishedRoutines(parsed.text, options.cursor);
-    return { ...result, query: parsed.text, queryError: null };
+    const result = await service.searchPublishedRoutines(parsed.text, options.cursor, body);
+    return { ...result, query: parsed.text, queryError: null, body };
   } catch {
     throw error(503, 'Catalog unavailable');
   }

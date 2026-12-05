@@ -31,7 +31,11 @@ export interface CatalogSearchResult {
 
 export interface CatalogService {
   listPublishedRoutines(): Promise<CatalogRoutine[]>;
-  searchPublishedRoutines(query: string, cursor?: string | null): Promise<CatalogSearchResult>;
+  searchPublishedRoutines(
+    query: string,
+    cursor?: string | null,
+    bodyFocusSlugs?: string[],
+  ): Promise<CatalogSearchResult>;
   getPublishedRoutine(id: string): Promise<CatalogRoutine | null>;
 }
 
@@ -51,4 +55,25 @@ export function formatDuration(seconds: number): string {
   const paddedMinutes = String(minutes).padStart(2, '0');
   const paddedSeconds = String(remainingSeconds).padStart(2, '0');
   return hours > 0 ? `${hours}:${paddedMinutes}:${paddedSeconds}` : `${minutes}:${paddedSeconds}`;
+}
+
+export interface CatalogSearchHrefState {
+  query: string;
+  body: string[];
+  cursor?: string | null;
+}
+
+export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
+  const params = new URLSearchParams();
+  if (state.query) {
+    params.set('q', state.query);
+  }
+  for (const slug of state.body) {
+    params.append('body', slug);
+  }
+  if (state.cursor) {
+    params.set('cursor', state.cursor);
+  }
+  const queryString = params.toString();
+  return queryString ? `/?${queryString}` : '/';
 }

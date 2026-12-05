@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import {
   SEARCH_PAGE_SIZE,
@@ -8,7 +8,7 @@ import {
 } from '../catalog';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
-import { channels, routines } from './db/schema';
+import { channels, routines, routineTags } from './db/schema';
 
 export type { CatalogRoutine, CatalogService };
 
@@ -98,6 +98,7 @@ export function getCatalogService(
     async searchPublishedRoutines(
       query: string,
       cursor?: string | null,
+      bodyFocusSlugs?: string[],
     ): Promise<CatalogSearchResult> {
       return queryCatalog(async () => {
         const text = query.trim();
@@ -105,7 +106,37 @@ export function getCatalogService(
         const matchFilter = text
           ? sql`(${routines.title} ilike ${`%${escapeLikeText(text)}%`} escape '\\' or ${channels.displayName} ilike ${`%${escapeLikeText(text)}%`} escape '\\')`
           : undefined;
-        const matchingFilter = and(publishedRoutineFilter, matchFilter);
+        const bodySlugs = bodyFocusSlugs ?? [];
+        const bodyTagRows =
+          bodySlugs.length > 0
+            ? await db.execute<{ id: string }>(sql`
+                WITH RECURSIVE selected_body_tags AS (
+                  SELECT id FROM tags
+                  WHERE kind = 'body_focus' AND slug = ANY(${sql.param(bodySlugs)}::text[])
+                  UNION
+                  SELECT child.id FROM tags child
+                  JOIN selected_body_tags parent ON child.parent_id = parent.id
+                  WHERE child.kind = 'body_focus'
+                )
+                SELECT id FROM selected_body_tags
+              `)
+            : null;
+        const bodyTagIds = bodyTagRows?.rows.map((row) => row.id) ?? [];
+        const bodyFilter =
+          bodyTagIds.length > 0
+            ? exists(
+                db
+                  .select({ match: sql`1` })
+                  .from(routineTags)
+                  .where(
+                    and(
+                      eq(routineTags.routineId, routines.id),
+                      inArray(routineTags.tagId, bodyTagIds),
+                    ),
+                  ),
+              )
+            : undefined;
+        const matchingFilter = and(publishedRoutineFilter, matchFilter, bodyFilter);
         const [totalRow] = await db
           .select({ count: sql<number>`count(*)::int` })
           .from(routines)

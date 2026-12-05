@@ -1,23 +1,66 @@
 <script lang="ts">
-  import { formatDuration } from '$lib/catalog';
+  import { buildCatalogSearchHref, formatDuration } from '$lib/catalog';
+  import type { Tag } from '$lib/taxonomy';
   import type { PageData } from './$types';
+
+  interface BodyTagNode extends Tag {
+    children: BodyTagNode[];
+  }
 
   let { data }: { data: PageData } = $props();
 
-  function nextPageHref(query: string, cursor: string): string {
-    const params = new URLSearchParams({ cursor });
-    if (query) {
-      params.set('q', query);
+  function buildBodyTagTree(tags: Tag[]): BodyTagNode[] {
+    const nodes = new Map<string, BodyTagNode>(
+      tags.map((tag): [string, BodyTagNode] => [tag.id, { ...tag, children: [] }]),
+    );
+    const roots: BodyTagNode[] = [];
+    for (const tag of tags) {
+      const node = nodes.get(tag.id);
+      if (!node) {
+        continue;
+      }
+      const parent = tag.parentId ? nodes.get(tag.parentId) : undefined;
+      if (parent) {
+        parent.children.push(node);
+      } else {
+        roots.push(node);
+      }
     }
-    return `/?${params.toString()}`;
+    return roots;
   }
 
-  const nextPage = $derived(data.nextCursor ? nextPageHref(data.query, data.nextCursor) : null);
+  const bodyTags = $derived(buildBodyTagTree(data.bodyFocusTags));
+  const nextPage = $derived(
+    data.nextCursor
+      ? buildCatalogSearchHref({ query: data.query, body: data.body, cursor: data.nextCursor })
+      : null,
+  );
+  const clearFiltersHref = $derived(buildCatalogSearchHref({ query: data.query, body: [] }));
   const statusText = $derived(
     `${data.totalCount} ${data.totalCount === 1 ? 'routine' : 'routines'}, ` +
       `page ${data.pageNumber} of ${data.pageCount}`,
   );
 </script>
+
+{#snippet bodyTagNode(tag: BodyTagNode)}
+  <li role="listitem">
+    <input
+      id={`body-${tag.id}`}
+      type="checkbox"
+      name="body"
+      value={tag.slug}
+      checked={data.body.includes(tag.slug)}
+    />
+    <label for={`body-${tag.id}`}>{tag.name}</label>
+    {#if tag.children.length > 0}
+      <ul role="list">
+        {#each tag.children as child (child.id)}
+          {@render bodyTagNode(child)}
+        {/each}
+      </ul>
+    {/if}
+  </li>
+{/snippet}
 
 <svelte:head>
   <title>Routine catalog | Freeflow</title>
@@ -39,8 +82,20 @@
       spellcheck="false"
     />
     <button type="submit">Search</button>
+    <fieldset>
+      <legend>Body focus</legend>
+      <ul role="list">
+        {#each bodyTags as tag (tag.id)}
+          {@render bodyTagNode(tag)}
+        {/each}
+      </ul>
+    </fieldset>
   </form>
 </search>
+
+{#if data.body.length > 0}
+  <p><a href={clearFiltersHref}>Clear filters</a></p>
+{/if}
 
 <h2>Search results</h2>
 <p role="status">{statusText}</p>
@@ -80,25 +135,64 @@
     gap: 0.5rem;
   }
 
-  label {
+  form > label {
     flex-basis: 100%;
   }
 
   input,
   button {
     font: inherit;
+    font-size: max(1rem, 1em);
     min-block-size: 44px;
     padding: 0.5rem;
     box-sizing: border-box;
   }
 
-  input {
+  input[type='search'] {
     min-inline-size: 16rem;
     max-inline-size: 100%;
   }
 
+  input[type='checkbox'] {
+    block-size: 1.5rem;
+    flex: none;
+    inline-size: 1.5rem;
+    margin: 0;
+    min-block-size: 1.5rem;
+    padding: 0;
+  }
+
   button {
     min-inline-size: 44px;
+  }
+
+  fieldset {
+    border: 0;
+    flex-basis: 100%;
+    margin: 0;
+    min-inline-size: 0;
+    padding: 0;
+  }
+
+  legend {
+    font-weight: 600;
+    margin-block-end: 0.25rem;
+  }
+
+  fieldset ul {
+    gap: 0;
+    list-style: none;
+    padding-left: 0;
+  }
+
+  fieldset ul ul {
+    padding-inline-start: 1.5rem;
+  }
+
+  fieldset label {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
   }
 
   input:focus-visible,
