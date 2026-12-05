@@ -1,0 +1,489 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "$#" -ne 0 ]; then
+  echo "verify-sync: accepts no arguments" >&2
+  exit 2
+fi
+
+db="freeflow_verify_sync_$$"
+api_key="freeflow-verify-sync-key-marker-$$"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/freeflow-verify-sync.XXXXXX")"
+fixture_pid=
+app_pid=
+
+fail() {
+  echo "verify-sync: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$app_pid" ] && kill -0 "$app_pid" 2>/dev/null; then
+    kill "$app_pid" 2>/dev/null || true
+    wait "$app_pid" 2>/dev/null || true
+  fi
+  if [ -n "$fixture_pid" ] && kill -0 "$fixture_pid" 2>/dev/null; then
+    kill "$fixture_pid" 2>/dev/null || true
+    wait "$fixture_pid" 2>/dev/null || true
+  fi
+  docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS \"$db\";" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+psql_db() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 -tAc "$1"
+}
+
+psql_script() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 >/dev/null
+}
+
+docker compose up -d --wait db >/dev/null
+docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS \"$db\";" \
+  -c "CREATE DATABASE \"$db\";" >/dev/null
+
+echo "== build =="
+if ! npm run build >"$tmp/build.log" 2>&1; then
+  tail -n 40 "$tmp/build.log" >&2
+  fail "build failed"
+fi
+
+echo "== migrate disposable database =="
+if ! DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+  DATABASE_SSL=disable NODE_ENV=test node build/migrate.js >"$tmp/migrate.log" 2>&1; then
+  tail -n 40 "$tmp/migrate.log" >&2
+  fail "migration failed"
+fi
+
+echo "== seed deterministic import fixtures =="
+psql_script <<'SQL'
+INSERT INTO channels (id, youtube_channel_id, display_name) VALUES
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'UCsyncChannelAAA', 'Sync Channel A'),
+  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'UCsyncChannelBBB', 'Sync Channel B');
+
+INSERT INTO tags (id, kind, name, normalized_name, slug) VALUES
+  ('10000000-0000-4000-8000-000000000001', 'body_focus', 'Hips', 'hips', 'hips'),
+  ('10000000-0000-4000-8000-000000000002', 'discipline', 'Mobility', 'mobility', 'mobility'),
+  ('10000000-0000-4000-8000-000000000003', 'experience_level', 'Beginner', 'beginner', 'beginner'),
+  ('10000000-0000-4000-8000-000000000004', 'equipment', 'Mat', 'mat', 'mat'),
+  ('10000000-0000-4000-8000-000000000005', 'equipment', 'Admin Pick', 'admin pick', 'admin-pick');
+
+INSERT INTO channel_default_tags (channel_id, tag_id, kind) VALUES
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '10000000-0000-4000-8000-000000000001', 'body_focus');
+
+INSERT INTO routines (
+  id, youtube_video_id, channel_id, title, source_title, source_description,
+  duration_seconds, status, source_status, classification
+) VALUES
+  (
+    '20000000-0000-4000-8000-000000000001', 'refresh0001',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Admin Corrected', 'Old Source',
+    'Old source', 300, 'published', 'available', 'uncertain'
+  ),
+  (
+    '20000000-0000-4000-8000-000000000002', 'conflictV01',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Admin Conflict', 'Old Conflict',
+    '', 300, 'unpublished', 'available', 'uncertain'
+  );
+
+INSERT INTO routine_tags (routine_id, tag_id) VALUES
+  ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000005');
+SQL
+
+cat >"$tmp/fixture-server.mjs" <<'NODE'
+import { createServer } from 'node:http';
+import { writeFileSync } from 'node:fs';
+
+const channelA = 'UCsyncChannelAAA';
+const channelB = 'UCsyncChannelBBB';
+const playlistA = 'UUsyncChannelAAA';
+const playlistB = 'UUsyncChannelBBB';
+
+const videos = {
+  clearVid001: {
+    channelId: channelA,
+    title: 'Clear Morning Routine with Mobility, Beginner and Mat',
+    description: 'A steady flow practice with a mat',
+    duration: 'PT12M34S',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  uncertain01: {
+    channelId: channelA,
+    title: 'Quiet Evening Session',
+    description: 'A calm wind down',
+    duration: 'PT10M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  malformed01: {
+    channelId: channelA,
+    title: 'Malformed Routine',
+    description: '',
+    duration: 'not-a-duration',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  missingT001: {
+    channelId: channelA,
+    title: '   ',
+    description: 'No title',
+    duration: 'PT5M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  liveVideo01: {
+    channelId: channelA,
+    title: 'Live Routine',
+    description: '',
+    duration: 'PT5M',
+    liveBroadcastContent: 'live',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  upcomingV01: {
+    channelId: channelA,
+    title: 'Upcoming Routine',
+    description: '',
+    duration: 'PT5M',
+    liveBroadcastContent: 'upcoming',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  zeroDurV001: {
+    channelId: channelA,
+    title: 'Zero Duration Routine',
+    description: '',
+    duration: 'PT0S',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  privateV001: {
+    channelId: channelA,
+    title: 'Private Routine',
+    description: '',
+    duration: 'PT5M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'private',
+    embeddable: true,
+  },
+  deletedV001: {
+    channelId: channelA,
+    title: 'Deleted Routine',
+    description: '',
+    duration: 'PT5M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'deleted',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  noEmbedV001: {
+    channelId: channelA,
+    title: 'Non Embeddable Routine',
+    description: '',
+    duration: 'PT5M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: false,
+  },
+  malicious01: {
+    channelId: channelA,
+    title: "<script>alert('imported')</script> Routine",
+    description: '<img src=x onerror="window.__imported=1"> flow',
+    duration: 'PT8M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  refresh0001: {
+    channelId: channelA,
+    title: 'Updated Mobility Routine',
+    description: 'Refreshed source',
+    duration: 'PT9M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+  conflictV01: {
+    channelId: channelB,
+    title: 'Identity Conflict Routine',
+    description: '',
+    duration: 'PT6M',
+    liveBroadcastContent: 'none',
+    uploadStatus: 'processed',
+    privacyStatus: 'public',
+    embeddable: true,
+  },
+};
+
+const uploads = {
+  [playlistA]: [
+    ['playlist-clear', 'clearVid001', channelA, 'Clear Morning Routine with Mobility, Beginner and Mat', 'A steady flow practice with a mat', 'none'],
+    ['playlist-uncertain', 'uncertain01', channelA, 'Quiet Evening Session', 'A calm wind down', 'none'],
+    ['playlist-malformed', 'malformed01', channelA, 'Malformed Routine', '', 'none'],
+    ['playlist-missing-title', 'missingT001', channelA, '   ', 'No title', 'none'],
+    ['playlist-live', 'liveVideo01', channelA, 'Live Routine', '', 'live'],
+    ['playlist-upcoming', 'upcomingV01', channelA, 'Upcoming Routine', '', 'upcoming'],
+    ['playlist-zero', 'zeroDurV001', channelA, 'Zero Duration Routine', '', 'none'],
+    ['playlist-private', 'privateV001', channelA, 'Private Routine', '', 'none'],
+    ['playlist-deleted', 'deletedV001', channelA, 'Deleted Routine', '', 'none'],
+    ['playlist-no-embed', 'noEmbedV001', channelA, 'Non Embeddable Routine', '', 'none'],
+    ['playlist-malicious', 'malicious01', channelA, "<script>alert('imported')</script> Routine", '<img src=x onerror="window.__imported=1"> flow', 'none'],
+    ['playlist-refresh', 'refresh0001', channelA, 'Updated Mobility Routine', 'Refreshed source', 'none'],
+    ['playlist-item-missing-identity', undefined, channelA, 'Missing Identity Session', 'No video id', 'none'],
+  ],
+  [playlistB]: [
+    ['playlist-conflict', 'conflictV01', channelB, 'Identity Conflict Routine', '', 'none'],
+  ],
+};
+
+function send(response, body) {
+  response.statusCode = 200;
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify(body));
+}
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  if (url.pathname.endsWith('/channels')) {
+    const id = url.searchParams.get('id');
+    const playlist = id === channelA ? playlistA : id === channelB ? playlistB : null;
+    send(
+      response,
+      playlist === null
+        ? { items: [] }
+        : { items: [{ contentDetails: { relatedPlaylists: { uploads: playlist } } }] },
+    );
+    return;
+  }
+  if (url.pathname.endsWith('/playlistItems')) {
+    const playlistId = url.searchParams.get('playlistId');
+    const items = uploads[playlistId] ?? [];
+    send(response, {
+      items: items.map(([id, videoId, channelId, title, description, live]) => ({
+        id,
+        snippet: {
+          channelId,
+          title,
+          description,
+          liveBroadcastContent: live,
+          resourceId: videoId === undefined ? {} : { videoId },
+        },
+        contentDetails: videoId === undefined ? {} : { videoId },
+      })),
+    });
+    return;
+  }
+  if (url.pathname.endsWith('/videos')) {
+    const ids = (url.searchParams.get('id') ?? '').split(',').filter(Boolean);
+    send(response, {
+      items: ids
+        .filter((id) => videos[id] !== undefined)
+        .map((id) => {
+          const video = videos[id];
+          return {
+            id,
+            snippet: {
+              channelId: video.channelId,
+              title: video.title,
+              description: video.description,
+              liveBroadcastContent: video.liveBroadcastContent,
+            },
+            contentDetails: { duration: video.duration },
+            status: {
+              uploadStatus: video.uploadStatus,
+              privacyStatus: video.privacyStatus,
+              embeddable: video.embeddable,
+            },
+          };
+        }),
+    });
+    return;
+  }
+  response.statusCode = 404;
+  response.end();
+});
+
+server.listen(0, '127.0.0.1', () => {
+  writeFileSync(process.argv[2], String(server.address().port));
+});
+NODE
+
+node "$tmp/fixture-server.mjs" "$tmp/fixture-port" >"$tmp/fixture.log" 2>&1 &
+fixture_pid=$!
+for _ in $(seq 1 50); do
+  if [ -s "$tmp/fixture-port" ]; then
+    break
+  fi
+  sleep 0.1
+done
+[ -s "$tmp/fixture-port" ] || fail "fixture server did not start"
+fixture_base="http://127.0.0.1:$(cat "$tmp/fixture-port")/youtube/v3"
+
+sync_env=(
+  "DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:5432/$db"
+  "DATABASE_SSL=disable"
+  "NODE_ENV=test"
+  "YOUTUBE_API_KEY=$api_key"
+  "YOUTUBE_API_BASE_URL=$fixture_base"
+)
+
+echo "== first make sync =="
+if ! env "${sync_env[@]}" make sync >"$tmp/sync1.log" 2>&1; then
+  tail -n 40 "$tmp/sync1.log" >&2
+  fail "first make sync failed"
+fi
+echo "== second make sync =="
+if ! env "${sync_env[@]}" make sync >"$tmp/sync2.log" 2>&1; then
+  tail -n 40 "$tmp/sync2.log" >&2
+  fail "second make sync failed"
+fi
+
+run1=$(psql_db "SELECT id FROM import_runs ORDER BY started_at, id LIMIT 1")
+[ -n "$run1" ] || fail "no import run was recorded"
+
+clear=$(psql_db "SELECT status || '|' || classification || '|' || source_title || '|' || source_description || '|' || duration_seconds FROM routines WHERE youtube_video_id = 'clearVid001'")
+[ "$clear" = "draft|clear|Clear Morning Routine with Mobility, Beginner and Mat|A steady flow practice with a mat|754" ] ||
+  fail "AC1 draft metadata mismatch: $clear"
+clear_tags=$(psql_db "SELECT string_agg(t.name, ',' ORDER BY t.name) FROM routine_tags rt JOIN tags t ON t.id = rt.tag_id JOIN routines r ON r.id = rt.routine_id WHERE r.youtube_video_id = 'clearVid001'")
+[ "$clear_tags" = "Beginner,Hips,Mat,Mobility" ] || fail "AC1 suggested tags mismatch: $clear_tags"
+clear_public=$(psql_db "SELECT count(*) FROM routines WHERE youtube_video_id IN ('clearVid001', 'uncertain01', 'malicious01') AND status = 'published'")
+[ "$clear_public" = "0" ] || fail "AC1 imported routine became public"
+echo "AC1 PASS: one clear draft with source metadata and channel/rule tags; nothing public"
+
+uncertain=$(psql_db "SELECT status || '|' || classification FROM routines WHERE youtube_video_id = 'uncertain01'")
+[ "$uncertain" = "draft|uncertain" ] || fail "AC2 uncertain draft mismatch: $uncertain"
+echo "AC2 PASS: uncertain upload remains a draft for admin assessment"
+
+check_issue() {
+  local source_item=$1
+  local reason=$2
+  local count
+  count=$(psql_db "SELECT count(*) FROM import_issues WHERE run_id = '$run1' AND source_item_id = '$source_item' AND reason_code = '$reason'")
+  [ "$count" = "1" ] || fail "AC3 expected one $reason issue for $source_item, got $count"
+}
+
+check_no_routine() {
+  local video_id=$1
+  local count
+  count=$(psql_db "SELECT count(*) FROM routines WHERE youtube_video_id = '$video_id'")
+  [ "$count" = "0" ] || fail "AC3 partial routine created for $video_id"
+}
+
+check_issue malformed01 invalid_metadata
+check_issue missingT001 missing_title
+check_issue playlist-item-missing-identity missing_identity
+check_issue liveVideo01 live_or_upcoming
+check_issue upcomingV01 live_or_upcoming
+check_issue zeroDurV001 non_positive_duration
+check_issue privateV001 source_not_public
+check_issue deletedV001 source_deleted
+check_issue noEmbedV001 not_embeddable
+for video in malformed01 missingT001 liveVideo01 upcomingV01 zeroDurV001 privateV001 deletedV001 noEmbedV001; do
+  check_no_routine "$video"
+done
+echo "AC3 PASS: invalid metadata creates no routine and one safe ImportIssue per source item"
+
+clear_count=$(psql_db "SELECT count(*) FROM routines WHERE youtube_video_id = 'clearVid001'")
+[ "$clear_count" = "1" ] || fail "AC4 repeated import created $clear_count clear routines"
+if psql_db "UPDATE routines SET youtube_video_id = 'clearVid001' WHERE youtube_video_id = 'uncertain01'" >/dev/null 2>&1; then
+  fail "AC4 allowed an existing identity to be reassigned"
+fi
+echo "AC4 PASS: repeated sync keeps one identity and the unique source identity cannot be reassigned"
+
+refresh=$(psql_db "SELECT title || '|' || status || '|' || source_status || '|' || source_title || '|' || source_description || '|' || duration_seconds || '|' || classification FROM routines WHERE youtube_video_id = 'refresh0001'")
+[ "$refresh" = "Admin Corrected|published|available|Updated Mobility Routine|Refreshed source|540|clear" ] ||
+  fail "AC5 refresh did not preserve editorial/state fields: $refresh"
+refresh_tags=$(psql_db "SELECT string_agg(t.name, ',' ORDER BY t.name) FROM routine_tags rt JOIN tags t ON t.id = rt.tag_id JOIN routines r ON r.id = rt.routine_id WHERE r.youtube_video_id = 'refresh0001'")
+[ "$refresh_tags" = "Admin Pick" ] || fail "AC5 refresh changed admin tags: $refresh_tags"
+conflict=$(psql_db "SELECT title || '|' || status || '|' || channel_id FROM routines WHERE youtube_video_id = 'conflictV01'")
+[ "$conflict" = "Admin Conflict|unpublished|aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" ] ||
+  fail "AC5 identity conflict changed the stored routine: $conflict"
+check_issue conflictV01 identity_conflict
+echo "AC5 PASS: refresh preserves editorial title, state, source status and tags; identity conflict is surfaced"
+
+malicious_title=$(psql_db "SELECT source_title FROM routines WHERE youtube_video_id = 'malicious01'")
+[ "$malicious_title" = "<script>alert('imported')</script> Routine" ] ||
+  fail "AC6 malicious title was not stored literally"
+malicious_description=$(psql_db "SELECT source_description FROM routines WHERE youtube_video_id = 'malicious01'")
+[ "$malicious_description" = '<img src=x onerror="window.__imported=1"> flow' ] ||
+  fail "AC6 malicious description was not stored literally"
+
+if grep -R -F "$api_key" build/client >/dev/null 2>&1; then
+  fail "AC6 API key leaked into the browser bundle"
+fi
+if grep -F "$api_key" "$tmp/sync1.log" "$tmp/sync2.log" >/dev/null 2>&1; then
+  fail "AC6 API key appeared in sync logs"
+fi
+
+app_port="$(node -e "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")"
+psql_script <<'SQL'
+INSERT INTO routines (
+  id, youtube_video_id, channel_id, title, source_title, source_description,
+  duration_seconds, status, source_status, classification
+) VALUES (
+  '30000000-0000-4000-8000-000000000001', 'renderV001',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  $$<script>alert('render')</script><img src=x onerror="window.__render=1">$$,
+  $$<script>alert('render')</script><img src=x onerror="window.__render=1">$$,
+  '', 300, 'published', 'available', 'clear'
+);
+SQL
+
+DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+DATABASE_SSL=disable NODE_ENV=test ORIGIN="http://127.0.0.1:$app_port" \
+PORT="$app_port" BETTER_AUTH_SECRET="freeflow-verify-sync-app-secret" \
+node build >"$tmp/app.log" 2>&1 &
+app_pid=$!
+app_ready=
+for _ in $(seq 1 90); do
+  if curl -fsS "http://127.0.0.1:$app_port/health/live" >/dev/null 2>&1; then
+    app_ready=1
+    break
+  fi
+  if ! kill -0 "$app_pid" 2>/dev/null; then
+    cat "$tmp/app.log" >&2
+    fail "app exited before becoming live"
+  fi
+  sleep 0.5
+done
+[ "$app_ready" = "1" ] || {
+  cat "$tmp/app.log" >&2
+  fail "app did not become live"
+}
+html=$(curl -fsS "http://127.0.0.1:$app_port/routines/30000000-0000-4000-8000-000000000001")
+printf '%s' "$html" | grep -Fq '&lt;script>alert' || fail "AC6 rendering did not escape script markup"
+printf '%s' "$html" | grep -Fq '&lt;img src=x onerror=' || fail "AC6 rendering did not escape image markup"
+if printf '%s' "$html" | grep -Fq "<script>alert('render')</script>"; then
+  fail "AC6 rendering emitted executable markup"
+fi
+if printf '%s' "$html" | grep -Fq '<img src=x onerror="window.__render=1">'; then
+  fail "AC6 rendering emitted an executable image payload"
+fi
+
+for term in 'uploads-playlist' 'ticket 10' 'private' 'deleted' 'live/upcoming' 'non-embeddable' 'server-only'; do
+  grep -Fqi "$term" docs/freeflow-v1/design.md || fail "AC6 design documentation is missing $term"
+done
+echo "AC6 PASS: malicious metadata is inert and escaped, the API key stays server-only, and lifecycle fixtures are documented for ticket 10"
+
+echo "verify-sync: all acceptance criteria passed"

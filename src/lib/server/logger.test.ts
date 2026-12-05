@@ -125,3 +125,35 @@ describe('structured logger', () => {
     expect(sink).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('import log redaction', () => {
+  it('never writes titles, descriptions, API keys or raw payloads', () => {
+    const { records, sink } = collectRecords();
+    const logger = createLogger({ role: 'sync', identifier: 'run-import-1', sink });
+
+    logger.info('youtube.import.item', {
+      youtubeApiKey: 'youtube-key-marker',
+      apiKey: 'api-key-marker',
+      title: 'title-marker',
+      description: 'description-marker',
+      payload: { raw: 'payload-marker' },
+      nested: {
+        title: 'nested-title-marker',
+        metadata: { description: 'nested-description-marker' },
+      },
+    });
+
+    const serialised = JSON.stringify(records);
+    for (const marker of [
+      'youtube-key-marker',
+      'api-key-marker',
+      'title-marker',
+      'description-marker',
+      'payload-marker',
+      'nested-title-marker',
+      'nested-description-marker',
+    ]) {
+      expect(serialised).not.toContain(marker);
+    }
+  });
+});

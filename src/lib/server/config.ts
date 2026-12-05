@@ -19,6 +19,7 @@ export interface RuntimeConfig {
   port?: number;
   betterAuthSecret?: string;
   youtubeApiKey?: string;
+  youtubeApiBaseUrl?: string;
   sentryDsn?: string;
 }
 
@@ -31,6 +32,7 @@ export class ConfigError extends Error {
 
 const localDatabaseUrl = 'postgres://freeflow:freeflow@127.0.0.1:5432/freeflow';
 const localOrigin = 'http://localhost:5173';
+const officialYoutubeApiBaseUrl = 'https://www.googleapis.com/youtube/v3';
 const defaultProtocolHeader = 'x-forwarded-proto';
 const defaultHostHeader = 'x-forwarded-host';
 const defaultAddressHeader = 'x-forwarded-for';
@@ -109,6 +111,23 @@ const localOriginSchema = nonBlankSchema.refine((value) => {
     url !== null &&
     isCanonicalOrigin(url) &&
     (url.protocol === 'http:' || url.protocol === 'https:')
+  );
+});
+
+const localYoutubeApiBaseUrlSchema = nonBlankSchema.refine((value) => {
+  const url = parseUrl(value);
+  return (
+    url !== null && (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== ''
+  );
+});
+
+const officialYoutubeApiBaseUrlSchema = nonBlankSchema.refine((value) => {
+  const url = parseUrl(value);
+  return (
+    url !== null &&
+    url.protocol === 'https:' &&
+    url.hostname === 'www.googleapis.com' &&
+    url.pathname.replace(/\/+$/, '') === '/youtube/v3'
   );
 });
 
@@ -263,6 +282,18 @@ export function loadConfig(role: ConfigRole, env: Environment): RuntimeConfig {
     role === 'sync'
       ? requiredSetting(issues, 'YOUTUBE_API_KEY', env.YOUTUBE_API_KEY, nonBlankSchema)
       : undefined;
+  let youtubeApiBaseUrl: string | undefined;
+  if (role === 'sync') {
+    const youtubeApiBaseUrlSchema =
+      nodeEnv === 'production' ? officialYoutubeApiBaseUrlSchema : localYoutubeApiBaseUrlSchema;
+    youtubeApiBaseUrl = settingOrDefault(
+      issues,
+      'YOUTUBE_API_BASE_URL',
+      env.YOUTUBE_API_BASE_URL,
+      youtubeApiBaseUrlSchema,
+      officialYoutubeApiBaseUrl,
+    );
+  }
 
   let origin: string | undefined;
   let xffDepth: number | undefined;
@@ -310,6 +341,7 @@ export function loadConfig(role: ConfigRole, env: Environment): RuntimeConfig {
     port,
     betterAuthSecret,
     youtubeApiKey,
+    youtubeApiBaseUrl,
     sentryDsn,
   };
 }
