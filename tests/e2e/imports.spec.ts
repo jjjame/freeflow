@@ -107,10 +107,7 @@ async function expectSemanticRunsTable(page: Page) {
 }
 
 test.beforeEach(async ({ browserName }) => {
-  test.skip(
-    browserName !== 'chromium',
-    'import run bounds share one database across projects',
-  );
+  test.skip(browserName !== 'chromium', 'import run bounds share one database across projects');
   await queryRows('DELETE FROM import_runs');
 });
 
@@ -122,7 +119,10 @@ test.afterEach(async () => {
   await queryRows('DELETE FROM import_runs WHERE id = ANY($1::uuid[])', [runIds]);
 });
 
-test('redirects an unauthenticated visitor from the import runs page', async ({ page, request }) => {
+test('redirects an unauthenticated visitor from the import runs page', async ({
+  page,
+  request,
+}) => {
   const response = await request.get('/admin/imports', { maxRedirects: 0 });
   expect(response.status()).toBe(303);
   expect(response.headers()['location'] ?? '').toContain('/admin/login');
