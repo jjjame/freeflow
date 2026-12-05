@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('sync command wiring', () => {
@@ -22,6 +22,40 @@ describe('sync command wiring', () => {
     expect(packageJson.scripts?.['jobs:sync']).toEqual(expect.any(String));
     expect(packageJson.scripts?.['jobs:sync']?.trim()).not.toBe('');
     expect(packageJson.scripts?.['jobs:sync']).not.toContain('local-env');
+  });
+
+  it('runs the compiled sync entrypoint that build:migrate emits and CI asserts', () => {
+    const packageJson = JSON.parse(
+      readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
+    ) as { scripts?: Record<string, string> };
+    const jobsSync = packageJson.scripts?.['jobs:sync'] ?? '';
+    expect(jobsSync).toBe('node build/sync.js');
+    expect(jobsSync).not.toContain('tsx');
+    expect(jobsSync).not.toContain('src/');
+
+    const buildScript = `${packageJson.scripts?.['build'] ?? ''} ${
+      packageJson.scripts?.['build:migrate'] ?? ''
+    }`;
+    const configMatch = buildScript.match(/--config\s+(\S+)/);
+    expect(configMatch).not.toBeNull();
+    const configUrl = new URL(`../../../${configMatch?.[1] ?? ''}`, import.meta.url);
+    expect(existsSync(configUrl)).toBe(true);
+    const buildConfig = readFileSync(configUrl, 'utf8');
+    expect(buildConfig).toMatch(
+      /\bsync\s*:\s*['"]\.?\/?src\/lib\/server\/import-cli\.ts['"]/,
+    );
+
+    const workflow = readFileSync(
+      new URL('../../../.github/workflows/ci.yml', import.meta.url),
+      'utf8',
+    );
+    const imageContentsMatch = workflow.match(
+      /- name: Assert the image contents\n([\s\S]*?)(?=\n\s*- name:)/,
+    );
+    expect(imageContentsMatch).not.toBeNull();
+    const requiredPaths =
+      (imageContentsMatch?.[1] ?? '').match(/for path in ([^;]+); do/)?.[1] ?? '';
+    expect(requiredPaths).toContain('build/sync.js');
   });
 
   it('documents the six-hour Railway schedule with the same jobs:sync import path as make sync', () => {
