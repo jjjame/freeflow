@@ -26,6 +26,7 @@
     "db:revision": "node build/revision.js",
     "db:check": "node scripts/check-drizzle-metadata.mjs",
     "db:seed": "tsx src/lib/server/db/seed-cli.ts",
+    "jobs:sync": "tsx src/lib/server/import-cli.ts",
     "admin:create": "tsx src/lib/server/db/admin-cli.ts create",
     "admin:password": "tsx src/lib/server/db/admin-cli.ts password",
     "admin:disable": "tsx src/lib/server/db/admin-cli.ts disable"

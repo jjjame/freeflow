@@ -18,6 +18,7 @@ import {
 
 export const routineStatus = pgEnum('routine_status', ['draft', 'published', 'unpublished']);
 export const sourceStatus = pgEnum('source_status', ['available', 'unavailable']);
+export const routineClassification = pgEnum('routine_classification', ['clear', 'uncertain']);
 export const tagKind = pgEnum('tag_kind', [
   'body_focus',
   'discipline',
@@ -42,9 +43,12 @@ export const routines = pgTable(
       .notNull()
       .references(() => channels.id),
     title: text('title').notNull(),
+    sourceTitle: text('source_title').notNull().default(''),
+    sourceDescription: text('source_description').notNull().default(''),
     durationSeconds: integer('duration_seconds').notNull(),
     status: routineStatus('status').notNull().default('draft'),
     sourceStatus: sourceStatus('source_status').notNull().default('available'),
+    classification: routineClassification('classification').notNull().default('uncertain'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -183,6 +187,23 @@ export const channelDefaultTags = pgTable(
     index('channel_default_tags_tag_id_idx').on(table.tagId),
   ],
 );
+
+export const importRuns = pgTable('import_runs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  status: text('status').notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+});
+
+export const importIssues = pgTable('import_issues', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  runId: uuid('run_id')
+    .notNull()
+    .references(() => importRuns.id, { onDelete: 'cascade' }),
+  sourceItemId: text('source_item_id').notNull(),
+  reasonCode: text('reason_code').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const routineTags = pgTable(
   'routine_tags',

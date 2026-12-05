@@ -1,4 +1,4 @@
-.PHONY: setup dev build start prod test test-unit test-integration test-e2e verify format lint typecheck db-start db-stop db-migrate db-seed help
+.PHONY: setup dev build start prod test test-unit test-integration test-e2e verify format lint typecheck db-start db-stop db-migrate db-seed sync help
 
 LOCAL_ENV = . ./scripts/local-env &&
 LOCAL_TEST_ENV = LOCAL_NODE_ENV=test . ./scripts/local-env &&
@@ -59,6 +59,14 @@ db-migrate: build
 db-seed:
 	$(LOCAL_ENV) npm run db:seed
 
+sync:
+	@DATABASE_URL="$${DATABASE_URL:-postgres://freeflow:freeflow@127.0.0.1:5432/freeflow}" \
+	DATABASE_SSL="$${DATABASE_SSL:-disable}" \
+	NODE_ENV="$${NODE_ENV:-development}" \
+	YOUTUBE_API_KEY="$${YOUTUBE_API_KEY:-}" \
+	YOUTUBE_API_BASE_URL="$${YOUTUBE_API_BASE_URL:-}" \
+	npm run jobs:sync
+
 help:
 	@echo "setup              Install dependencies, start PostgreSQL, migrate, seed and install browsers"
 	@echo "dev                Start the development server at http://localhost:5173"
@@ -77,4 +85,5 @@ help:
 	@echo "db-stop            Stop the local PostgreSQL container"
 	@echo "db-migrate         Apply database migrations"
 	@echo "db-seed            Seed the database"
+	@echo "sync               Run the YouTube sync job"
 	@echo "help               List supported targets"

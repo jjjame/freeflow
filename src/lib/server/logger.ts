@@ -24,6 +24,11 @@ const sensitiveKeys = new Set([
   'preferences',
   'favourites',
   'content',
+  'apikey',
+  'youtubeapikey',
+  'title',
+  'description',
+  'payload',
 ]);
 
 function sanitiseString(value: string): string {
