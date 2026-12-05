@@ -29,13 +29,27 @@ export interface CatalogSearchResult {
   nextCursor: string | null;
 }
 
+export interface CatalogSearchFilters {
+  body?: string[];
+  discipline?: string[];
+  level?: string[];
+  equipment?: string[];
+  channel?: string[];
+}
+
+export interface CatalogChannelOption {
+  id: string;
+  displayName: string;
+}
+
 export interface CatalogService {
   listPublishedRoutines(): Promise<CatalogRoutine[]>;
   searchPublishedRoutines(
     query: string,
     cursor?: string | null,
-    bodyFocusSlugs?: string[],
+    filters?: CatalogSearchFilters,
   ): Promise<CatalogSearchResult>;
+  listChannelOptions(): Promise<CatalogChannelOption[]>;
   getPublishedRoutine(id: string): Promise<CatalogRoutine | null>;
 }
 
@@ -60,6 +74,10 @@ export function formatDuration(seconds: number): string {
 export interface CatalogSearchHrefState {
   query: string;
   body: string[];
+  discipline?: string[];
+  level?: string[];
+  equipment?: string[];
+  channel?: string[];
   cursor?: string | null;
 }
 

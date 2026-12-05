@@ -2,7 +2,9 @@ import { and, eq, exists, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import {
   SEARCH_PAGE_SIZE,
+  type CatalogChannelOption,
   type CatalogRoutine,
+  type CatalogSearchFilters,
   type CatalogSearchResult,
   type CatalogService,
 } from '../catalog';
@@ -98,7 +100,7 @@ export function getCatalogService(
     async searchPublishedRoutines(
       query: string,
       cursor?: string | null,
-      bodyFocusSlugs?: string[],
+      filters?: CatalogSearchFilters,
     ): Promise<CatalogSearchResult> {
       return queryCatalog(async () => {
         const text = query.trim();
@@ -106,7 +108,7 @@ export function getCatalogService(
         const matchFilter = text
           ? sql`(${routines.title} ilike ${`%${escapeLikeText(text)}%`} escape '\\' or ${channels.displayName} ilike ${`%${escapeLikeText(text)}%`} escape '\\')`
           : undefined;
-        const bodySlugs = bodyFocusSlugs ?? [];
+        const bodySlugs = filters?.body ?? [];
         const bodyTagRows =
           bodySlugs.length > 0
             ? await db.execute<{ id: string }>(sql`
@@ -182,6 +184,9 @@ export function getCatalogService(
           nextCursor,
         };
       });
+    },
+    async listChannelOptions(): Promise<CatalogChannelOption[]> {
+      throw new Error('Not implemented');
     },
     async getPublishedRoutine(id: string): Promise<CatalogRoutine | null> {
       if (!uuidPattern.test(id)) {

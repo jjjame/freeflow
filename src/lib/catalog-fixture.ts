@@ -725,7 +725,237 @@ export const REVIEW_SEED_ROUTINE_TAGS: CatalogFixtureRoutineTag[] = [
   { routineId: REVIEW_CONCURRENCY_DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
 ];
 
+export const YOGA_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000001',
+  kind: 'discipline',
+  name: 'Yoga',
+  slug: 'yoga',
+  parentId: null,
+};
+
+export const STRETCHING_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000002',
+  kind: 'discipline',
+  name: 'Stretching',
+  slug: 'stretching',
+  parentId: null,
+};
+
+export const COMBINATION_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000003',
+  kind: 'discipline',
+  name: 'Combination',
+  slug: 'combination',
+  parentId: null,
+};
+
+export const INTERMEDIATE_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000004',
+  kind: 'experience_level',
+  name: 'Intermediate',
+  slug: 'intermediate',
+  parentId: null,
+};
+
+export const ADVANCED_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000005',
+  kind: 'experience_level',
+  name: 'Advanced',
+  slug: 'advanced',
+  parentId: null,
+};
+
+export const BLOCKS_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000006',
+  kind: 'equipment',
+  name: 'Blocks',
+  slug: 'blocks',
+  parentId: null,
+};
+
+export const STRAP_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000007',
+  kind: 'equipment',
+  name: 'Strap',
+  slug: 'strap',
+  parentId: null,
+};
+
+export const DISCIPLINE_TAGS: CatalogFixtureTag[] = [
+  REVIEW_MOBILITY_TAG,
+  YOGA_TAG,
+  STRETCHING_TAG,
+  COMBINATION_TAG,
+];
+
+export const EXPERIENCE_LEVEL_TAGS: CatalogFixtureTag[] = [
+  REVIEW_BEGINNER_TAG,
+  INTERMEDIATE_TAG,
+  ADVANCED_TAG,
+];
+
+export const EQUIPMENT_TAGS: CatalogFixtureTag[] = [REVIEW_MAT_TAG, BLOCKS_TAG, STRAP_TAG];
+
+export const SEEDED_FACET_TAGS: CatalogFixtureTag[] = [
+  YOGA_TAG,
+  STRETCHING_TAG,
+  COMBINATION_TAG,
+  INTERMEDIATE_TAG,
+  ADVANCED_TAG,
+  BLOCKS_TAG,
+  STRAP_TAG,
+];
+
+export const UNSPECIFIED_FACET_ROUTINE_ID = '10000000-0000-4000-8000-000000000026';
+
+export const DISCIPLINE_ROUTINE_IDS: Record<string, string[]> = {
+  mobility: [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000007',
+    '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000009',
+  ],
+  yoga: [
+    '10000000-0000-4000-8000-000000000010',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
+    '10000000-0000-4000-8000-000000000013',
+    PUBLISHED_ROUTINE_ID,
+    '10000000-0000-4000-8000-000000000015',
+  ],
+  stretching: [
+    '10000000-0000-4000-8000-000000000016',
+    '10000000-0000-4000-8000-000000000017',
+    '10000000-0000-4000-8000-000000000018',
+    '10000000-0000-4000-8000-000000000019',
+    '10000000-0000-4000-8000-000000000020',
+  ],
+  combination: [
+    '10000000-0000-4000-8000-000000000021',
+    '10000000-0000-4000-8000-000000000022',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '10000000-0000-4000-8000-000000000025',
+  ],
+};
+
+export const EXPERIENCE_LEVEL_ROUTINE_IDS: Record<string, string[]> = {
+  beginner: [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000007',
+    '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000009',
+  ],
+  intermediate: [
+    '10000000-0000-4000-8000-000000000010',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
+    '10000000-0000-4000-8000-000000000013',
+    PUBLISHED_ROUTINE_ID,
+    '10000000-0000-4000-8000-000000000015',
+    '10000000-0000-4000-8000-000000000016',
+    '10000000-0000-4000-8000-000000000017',
+  ],
+  advanced: [
+    '10000000-0000-4000-8000-000000000018',
+    '10000000-0000-4000-8000-000000000019',
+    '10000000-0000-4000-8000-000000000020',
+    '10000000-0000-4000-8000-000000000021',
+    '10000000-0000-4000-8000-000000000022',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '10000000-0000-4000-8000-000000000025',
+  ],
+};
+
+export const EQUIPMENT_ROUTINE_IDS: Record<string, string[]> = {
+  mat: [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000019',
+    '10000000-0000-4000-8000-000000000020',
+    '10000000-0000-4000-8000-000000000021',
+  ],
+  blocks: [
+    '10000000-0000-4000-8000-000000000007',
+    '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000009',
+    '10000000-0000-4000-8000-000000000010',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
+    '10000000-0000-4000-8000-000000000013',
+    '10000000-0000-4000-8000-000000000022',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  ],
+  strap: [
+    PUBLISHED_ROUTINE_ID,
+    '10000000-0000-4000-8000-000000000015',
+    '10000000-0000-4000-8000-000000000016',
+    '10000000-0000-4000-8000-000000000017',
+    '10000000-0000-4000-8000-000000000018',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '10000000-0000-4000-8000-000000000025',
+  ],
+};
+
+const disciplineTagIdsBySlug: Record<string, string> = {
+  mobility: REVIEW_MOBILITY_TAG.id,
+  yoga: YOGA_TAG.id,
+  stretching: STRETCHING_TAG.id,
+  combination: COMBINATION_TAG.id,
+};
+
+const experienceLevelTagIdsBySlug: Record<string, string> = {
+  beginner: REVIEW_BEGINNER_TAG.id,
+  intermediate: INTERMEDIATE_TAG.id,
+  advanced: ADVANCED_TAG.id,
+};
+
+const equipmentTagIdsBySlug: Record<string, string> = {
+  mat: REVIEW_MAT_TAG.id,
+  blocks: BLOCKS_TAG.id,
+  strap: STRAP_TAG.id,
+};
+
+function facetAssignments(
+  routineIdsBySlug: Record<string, string[]>,
+  tagIdsBySlug: Record<string, string>,
+): CatalogFixtureRoutineTag[] {
+  return Object.entries(routineIdsBySlug).flatMap(([slug, routineIds]) =>
+    routineIds.map((routineId) => ({ routineId, tagId: tagIdsBySlug[slug] })),
+  );
+}
+
+export const ROUTINE_FACET_TAGS: CatalogFixtureRoutineTag[] = [
+  ...facetAssignments(DISCIPLINE_ROUTINE_IDS, disciplineTagIdsBySlug),
+  ...facetAssignments(EXPERIENCE_LEVEL_ROUTINE_IDS, experienceLevelTagIdsBySlug),
+  ...facetAssignments(EQUIPMENT_ROUTINE_IDS, equipmentTagIdsBySlug),
+  { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_MOBILITY_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_MOBILITY_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_MOBILITY_TAG.id },
+  { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_BEGINNER_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_BEGINNER_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_BEGINNER_TAG.id },
+  { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+];
+
 export const SEEDED_CHANNELS = CHANNELS;
 export const SEEDED_ROUTINES = [...PUBLISHED_ROUTINES, ...NON_PUBLIC_ROUTINES];
-export const SEEDED_TAGS = BODY_FOCUS_TAGS;
-export const SEEDED_ROUTINE_TAGS = ROUTINE_BODY_FOCUS_TAGS;
+export const SEEDED_TAGS = [...BODY_FOCUS_TAGS, ...SEEDED_FACET_TAGS];
+export const SEEDED_ROUTINE_TAGS = [...ROUTINE_BODY_FOCUS_TAGS, ...ROUTINE_FACET_TAGS];

@@ -110,4 +110,122 @@ describe('buildCatalogSearchHref', () => {
       }),
     ).toBe('/?q=mobility+%26+balance&body=hips');
   });
+
+  it('preserves every selected facet with the query and cursor', () => {
+    const href = buildCatalogSearchHref({
+      query: 'morning',
+      body: ['hips'],
+      discipline: ['yoga'],
+      level: ['beginner'],
+      equipment: ['mat'],
+      channel: ['11111111-1111-4111-8111-111111111111'],
+      cursor: 'next-page',
+    });
+    const url = new URL(href, 'http://localhost');
+    expect(url.pathname).toBe('/');
+    expect(url.searchParams.get('q')).toBe('morning');
+    expect(url.searchParams.getAll('body')).toEqual(['hips']);
+    expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
+    expect(url.searchParams.getAll('level')).toEqual(['beginner']);
+    expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
+    expect(url.searchParams.getAll('channel')).toEqual([
+      '11111111-1111-4111-8111-111111111111',
+    ]);
+    expect(url.searchParams.get('cursor')).toBe('next-page');
+  });
+
+  it('appends every value of a repeated facet in selection order', () => {
+    const href = buildCatalogSearchHref({
+      query: '',
+      body: [],
+      discipline: ['mobility', 'yoga', 'combination'],
+      level: ['beginner', 'advanced'],
+      equipment: ['mat', 'strap'],
+      channel: [
+        '11111111-1111-4111-8111-111111111111',
+        '77777777-7777-4777-8777-777777777777',
+      ],
+    });
+    const url = new URL(href, 'http://localhost');
+    expect(url.searchParams.getAll('discipline')).toEqual(['mobility', 'yoga', 'combination']);
+    expect(url.searchParams.getAll('level')).toEqual(['beginner', 'advanced']);
+    expect(url.searchParams.getAll('equipment')).toEqual(['mat', 'strap']);
+    expect(url.searchParams.getAll('channel')).toEqual([
+      '11111111-1111-4111-8111-111111111111',
+      '77777777-7777-4777-8777-777777777777',
+    ]);
+  });
+
+  it('trims facet values and drops empty values', () => {
+    const href = buildCatalogSearchHref({
+      query: '',
+      body: ['  hips  ', '', '   '],
+      discipline: [' yoga '],
+      level: ['  '],
+      equipment: [' mat ', ''],
+      channel: ['   ', ' 11111111-1111-4111-8111-111111111111 '],
+    });
+    const url = new URL(href, 'http://localhost');
+    expect(url.searchParams.getAll('body')).toEqual(['hips']);
+    expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
+    expect(url.searchParams.getAll('level')).toEqual([]);
+    expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
+    expect(url.searchParams.getAll('channel')).toEqual([
+      '11111111-1111-4111-8111-111111111111',
+    ]);
+  });
+
+  it('removes duplicate facet values', () => {
+    const href = buildCatalogSearchHref({
+      query: '',
+      body: ['hips', 'hips', 'upper-body'],
+      discipline: ['yoga', 'yoga'],
+      level: ['beginner', 'beginner'],
+      equipment: ['mat', 'mat'],
+      channel: [
+        '11111111-1111-4111-8111-111111111111',
+        '11111111-1111-4111-8111-111111111111',
+      ],
+    });
+    const url = new URL(href, 'http://localhost');
+    expect(url.searchParams.getAll('body')).toEqual(['hips', 'upper-body']);
+    expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
+    expect(url.searchParams.getAll('level')).toEqual(['beginner']);
+    expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
+    expect(url.searchParams.getAll('channel')).toEqual([
+      '11111111-1111-4111-8111-111111111111',
+    ]);
+  });
+
+  it('encodes facet values for use in a URL', () => {
+    const href = buildCatalogSearchHref({
+      query: '',
+      body: [],
+      discipline: ['yoga & balance'],
+      level: ['beginner level'],
+      equipment: [],
+      channel: [],
+    });
+    expect(href).toContain('discipline=yoga+%26+balance');
+    expect(href).toContain('level=beginner+level');
+    const url = new URL(href, 'http://localhost');
+    expect(url.searchParams.getAll('discipline')).toEqual(['yoga & balance']);
+    expect(url.searchParams.getAll('level')).toEqual(['beginner level']);
+  });
+
+  it('keeps the cursor when only new facets are selected', () => {
+    const href = buildCatalogSearchHref({
+      query: '',
+      body: [],
+      discipline: ['yoga'],
+      level: [],
+      equipment: ['mat'],
+      channel: [],
+      cursor: 'next-page',
+    });
+    const url = new URL(href, 'http://localhost');
+    expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
+    expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
+    expect(url.searchParams.get('cursor')).toBe('next-page');
+  });
 });

@@ -588,7 +588,9 @@ describe('publication', () => {
     const catalog = getCatalogService(TEST_DATABASE_URL);
     const search = await catalog.searchPublishedRoutines(correctedTitle);
     expect(search.routines.map((result) => result.id)).toEqual([routineId]);
-    const bodySearch = await catalog.searchPublishedRoutines(correctedTitle, null, [HIPS_TAG.slug]);
+    const bodySearch = await catalog.searchPublishedRoutines(correctedTitle, null, {
+      body: [HIPS_TAG.slug],
+    });
     expect(bodySearch.routines.map((result) => result.id)).toEqual([routineId]);
     await expect(catalog.getPublishedRoutine(routineId)).resolves.toMatchObject({
       id: routineId,
