@@ -226,10 +226,7 @@ test('the public catalog renders labelled facet groups with checked state after 
   await expect(channelGroup).toHaveCount(1);
   await expect(channelGroup.locator('legend')).toHaveText('Channel');
   for (const option of CHANNEL_OPTIONS) {
-    const checkbox = channelGroup.getByRole('checkbox', {
-      name: option.displayName,
-      exact: true,
-    });
+    const checkbox = channelGroup.getByRole('checkbox', { name: option.displayName, exact: true });
     await expect(checkbox).toBeVisible();
     await expect(checkbox).toHaveAttribute('name', 'channel');
     await expect(checkbox).toHaveAttribute('value', option.id);
@@ -248,10 +245,7 @@ test('the public catalog renders labelled facet groups with checked state after 
     const tag = facet.tags.find((candidate) => candidate.slug === selectedValues[facet.param]);
     if (tag) {
       await expect(
-        filterGroup(page, facet.legend).getByRole('checkbox', {
-          name: tag.name,
-          exact: true,
-        }),
+        filterGroup(page, facet.legend).getByRole('checkbox', { name: tag.name, exact: true }),
       ).toBeChecked();
     }
   }
@@ -274,18 +268,13 @@ for (const tag of DISCIPLINE_TAGS) {
     expect(hrefs).toEqual(expectedIds.map((id) => `/routines/${id}`));
     await expect(statusRegion(page)).toContainText(statusPattern(expectedIds.length, 1, 1));
     await expect(
-      filterGroup(page, 'Discipline').getByRole('checkbox', {
-        name: tag.name,
-        exact: true,
-      }),
+      filterGroup(page, 'Discipline').getByRole('checkbox', { name: tag.name, exact: true }),
     ).toBeChecked();
   });
 }
 
 test('multiple discipline values broaden the facet', async ({ page }) => {
-  await page.goto(
-    searchPath({ discipline: [YOGA_TAG.slug, COMBINATION_TAG.slug] }),
-  );
+  await page.goto(searchPath({ discipline: [YOGA_TAG.slug, COMBINATION_TAG.slug] }));
   const expectedIds = orderedIds([
     ...DISCIPLINE_ROUTINE_IDS[YOGA_TAG.slug],
     ...DISCIPLINE_ROUTINE_IDS[COMBINATION_TAG.slug],
@@ -340,12 +329,7 @@ test('facet selections combine with the keyword query', async ({ page }) => {
 });
 
 test('a channel selection combines with a discipline selection', async ({ page }) => {
-  await page.goto(
-    searchPath({
-      channel: [SECOND_CHANNEL_ID],
-      discipline: [YOGA_TAG.slug],
-    }),
-  );
+  await page.goto(searchPath({ channel: [SECOND_CHANNEL_ID], discipline: [YOGA_TAG.slug] }));
   await expect(resultLinks(page)).toHaveCount(1);
   await expect(resultLinks(page).first()).toHaveAttribute(
     'href',
@@ -371,8 +355,7 @@ test('a routine with no discipline is excluded while the facet is active and eli
   await Promise.all([
     page.waitForURL(
       (url) =>
-        url.searchParams.get('q') === query &&
-        url.searchParams.getAll('discipline').length === 0,
+        url.searchParams.get('q') === query && url.searchParams.getAll('discipline').length === 0,
     ),
     clearFilters.click(),
   ]);
@@ -401,10 +384,7 @@ test('clearing filters keeps the keyword query and clears every facet', async ({
   await expect(filterGroup(page, 'Channel')).toBeVisible();
   await expect(filterGroup(page, 'Body focus')).toBeVisible();
   await expect(
-    filterGroup(page, 'Discipline').getByRole('checkbox', {
-      name: YOGA_TAG.name,
-      exact: true,
-    }),
+    filterGroup(page, 'Discipline').getByRole('checkbox', { name: YOGA_TAG.name, exact: true }),
   ).toBeChecked();
   const clearFilters = page.getByRole('link', { name: /clear filters/i });
   await expect(clearFilters).toBeVisible();
@@ -425,28 +405,19 @@ test('clearing filters keeps the keyword query and clears every facet', async ({
   ]);
   for (const tag of BODY_FOCUS_TAGS) {
     await expect(
-      filterGroup(page, 'Body focus').getByRole('checkbox', {
-        name: tag.name,
-        exact: true,
-      }),
+      filterGroup(page, 'Body focus').getByRole('checkbox', { name: tag.name, exact: true }),
     ).not.toBeChecked();
   }
   for (const facet of TAG_FACET_GROUPS) {
     for (const tag of facet.tags) {
       await expect(
-        filterGroup(page, facet.legend).getByRole('checkbox', {
-          name: tag.name,
-          exact: true,
-        }),
+        filterGroup(page, facet.legend).getByRole('checkbox', { name: tag.name, exact: true }),
       ).not.toBeChecked();
     }
   }
   for (const option of CHANNEL_OPTIONS) {
     await expect(
-      filterGroup(page, 'Channel').getByRole('checkbox', {
-        name: option.displayName,
-        exact: true,
-      }),
+      filterGroup(page, 'Channel').getByRole('checkbox', { name: option.displayName, exact: true }),
     ).not.toBeChecked();
   }
   await expect(resultLinks(page)).toHaveCount(2);
@@ -458,7 +429,9 @@ test('pagination keeps every active facet on the next page', async ({ page }) =>
   const levels = EXPERIENCE_LEVEL_TAGS.map((tag) => tag.slug);
   const equipment = EQUIPMENT_TAGS.map((tag) => tag.slug);
   const channels = [CHANNEL_ID, SECOND_CHANNEL_ID];
-  await page.goto(searchPath({ discipline: disciplines, level: levels, equipment, channel: channels }));
+  await page.goto(
+    searchPath({ discipline: disciplines, level: levels, equipment, channel: channels }),
+  );
   await expect(resultLinks(page)).toHaveCount(24);
   await expect(statusRegion(page)).toContainText(statusPattern(25, 1, 2));
   const nextPage = page.getByRole('link', { name: /next page/i });
@@ -597,10 +570,12 @@ test('an editorial facet value with markup is rendered as inert text and removed
     await expect(label).toBeVisible();
     await expect(label).toHaveText(payload);
     await expect(group.locator('script')).toHaveCount(0);
-    const injectedScripts = await page.locator('script').evaluateAll(
-      (elements, text) => elements.filter((element) => element.textContent === text).length,
-      payload,
-    );
+    const injectedScripts = await page
+      .locator('script')
+      .evaluateAll(
+        (elements, text) => elements.filter((element) => element.textContent === text).length,
+        payload,
+      );
     expect(injectedScripts).toBe(0);
     expect(dialogs).toEqual([]);
   } finally {

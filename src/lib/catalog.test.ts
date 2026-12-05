@@ -128,9 +128,7 @@ describe('buildCatalogSearchHref', () => {
     expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
     expect(url.searchParams.getAll('level')).toEqual(['beginner']);
     expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
-    expect(url.searchParams.getAll('channel')).toEqual([
-      '11111111-1111-4111-8111-111111111111',
-    ]);
+    expect(url.searchParams.getAll('channel')).toEqual(['11111111-1111-4111-8111-111111111111']);
     expect(url.searchParams.get('cursor')).toBe('next-page');
   });
 
@@ -141,10 +139,7 @@ describe('buildCatalogSearchHref', () => {
       discipline: ['mobility', 'yoga', 'combination'],
       level: ['beginner', 'advanced'],
       equipment: ['mat', 'strap'],
-      channel: [
-        '11111111-1111-4111-8111-111111111111',
-        '77777777-7777-4777-8777-777777777777',
-      ],
+      channel: ['11111111-1111-4111-8111-111111111111', '77777777-7777-4777-8777-777777777777'],
     });
     const url = new URL(href, 'http://localhost');
     expect(url.searchParams.getAll('discipline')).toEqual(['mobility', 'yoga', 'combination']);
@@ -170,9 +165,7 @@ describe('buildCatalogSearchHref', () => {
     expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
     expect(url.searchParams.getAll('level')).toEqual([]);
     expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
-    expect(url.searchParams.getAll('channel')).toEqual([
-      '11111111-1111-4111-8111-111111111111',
-    ]);
+    expect(url.searchParams.getAll('channel')).toEqual(['11111111-1111-4111-8111-111111111111']);
   });
 
   it('removes duplicate facet values', () => {
@@ -182,19 +175,14 @@ describe('buildCatalogSearchHref', () => {
       discipline: ['yoga', 'yoga'],
       level: ['beginner', 'beginner'],
       equipment: ['mat', 'mat'],
-      channel: [
-        '11111111-1111-4111-8111-111111111111',
-        '11111111-1111-4111-8111-111111111111',
-      ],
+      channel: ['11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111'],
     });
     const url = new URL(href, 'http://localhost');
     expect(url.searchParams.getAll('body')).toEqual(['hips', 'upper-body']);
     expect(url.searchParams.getAll('discipline')).toEqual(['yoga']);
     expect(url.searchParams.getAll('level')).toEqual(['beginner']);
     expect(url.searchParams.getAll('equipment')).toEqual(['mat']);
-    expect(url.searchParams.getAll('channel')).toEqual([
-      '11111111-1111-4111-8111-111111111111',
-    ]);
+    expect(url.searchParams.getAll('channel')).toEqual(['11111111-1111-4111-8111-111111111111']);
   });
 
   it('encodes facet values for use in a URL', () => {

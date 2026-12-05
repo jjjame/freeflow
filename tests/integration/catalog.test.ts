@@ -351,7 +351,9 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('broadens the body facet with multiple selected values', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, { body: ['hips', 'upper-body'] });
+    const result = await service.searchPublishedRoutines('', null, {
+      body: ['hips', 'upper-body'],
+    });
     const expectedIds = [
       '10000000-0000-4000-8000-000000000001',
       '10000000-0000-4000-8000-000000000002',
@@ -494,16 +496,19 @@ describe('catalog facet filters with real PostgreSQL', () => {
   it.each<[string, number]>([
     [CHANNEL_ID, 14],
     [SECOND_CHANNEL_ID, 12],
-  ])('returns only published available routines from channel %s', async (channelId, expectedCount) => {
-    const service = getCatalogService(TEST_DATABASE_URL);
-    const expectedIds = PUBLIC_ROUTINE_ORDER.filter(
-      (id) => publishedById.get(id)?.channelId === channelId,
-    );
-    expect(expectedIds).toHaveLength(expectedCount);
-    const result = await service.searchPublishedRoutines('', null, { channel: [channelId] });
-    expect(result.routines).toEqual(expectedRoutines(expectedIds));
-    expect(result.totalCount).toBe(expectedCount);
-  });
+  ])(
+    'returns only published available routines from channel %s',
+    async (channelId, expectedCount) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const expectedIds = PUBLIC_ROUTINE_ORDER.filter(
+        (id) => publishedById.get(id)?.channelId === channelId,
+      );
+      expect(expectedIds).toHaveLength(expectedCount);
+      const result = await service.searchPublishedRoutines('', null, { channel: [channelId] });
+      expect(result.routines).toEqual(expectedRoutines(expectedIds));
+      expect(result.totalCount).toBe(expectedCount);
+    },
+  );
 
   it('broadens the discipline facet with multiple selected values', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
@@ -536,10 +541,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
     const result = await service.searchPublishedRoutines('', null, {
       equipment: [REVIEW_MAT_TAG.slug, 'strap'],
     });
-    const expectedIds = publicOrder([
-      ...EQUIPMENT_ROUTINE_IDS.mat,
-      ...EQUIPMENT_ROUTINE_IDS.strap,
-    ]);
+    const expectedIds = publicOrder([...EQUIPMENT_ROUTINE_IDS.mat, ...EQUIPMENT_ROUTINE_IDS.strap]);
     expect(result.routines).toEqual(expectedRoutines(expectedIds));
     expect(result.totalCount).toBe(16);
   });
@@ -598,11 +600,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
   });
 
   it.each<[string, CatalogSearchFilters, string[]]>([
-    [
-      'discipline',
-      { discipline: [REVIEW_MOBILITY_TAG.slug] },
-      DISCIPLINE_ROUTINE_IDS.mobility,
-    ],
+    ['discipline', { discipline: [REVIEW_MOBILITY_TAG.slug] }, DISCIPLINE_ROUTINE_IDS.mobility],
     [
       'experience level',
       { level: [REVIEW_BEGINNER_TAG.slug] },
@@ -626,9 +624,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
 
   it('keeps the channel facet subject to published and available visibility', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const draft = await service.searchPublishedRoutines('', null, {
-      channel: [DRAFT_CHANNEL_ID],
-    });
+    const draft = await service.searchPublishedRoutines('', null, { channel: [DRAFT_CHANNEL_ID] });
     expect(draft.routines).toEqual([]);
     expect(draft.totalCount).toBe(0);
     const unavailable = await service.searchPublishedRoutines('', null, {
@@ -636,9 +632,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
     });
     expect(unavailable.routines).toEqual([]);
     expect(unavailable.totalCount).toBe(0);
-    const published = await service.searchPublishedRoutines('', null, {
-      channel: [CHANNEL_ID],
-    });
+    const published = await service.searchPublishedRoutines('', null, { channel: [CHANNEL_ID] });
     expect(published.totalCount).toBe(14);
     const serialized = JSON.stringify(published);
     for (const routine of NON_PUBLIC_ROUTINES) {
@@ -715,9 +709,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
       expect(active.routines).toEqual([]);
       expect(active.totalCount).toBe(0);
       const cleared = await service.searchPublishedRoutines('Wind-Down Stretch', null, {});
-      expect(cleared.routines.map((routine) => routine.id)).toEqual([
-        UNSPECIFIED_FACET_ROUTINE_ID,
-      ]);
+      expect(cleared.routines.map((routine) => routine.id)).toEqual([UNSPECIFIED_FACET_ROUTINE_ID]);
       expect(cleared.totalCount).toBe(1);
     },
   );
@@ -759,9 +751,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
       const service = getCatalogService(TEST_DATABASE_URL);
       const options = await service.listChannelOptions();
       const matching = options.filter((option) => option.displayName === displayName);
-      expect(matching).toEqual(
-        channelIds.map((id) => ({ id, displayName })),
-      );
+      expect(matching).toEqual(channelIds.map((id) => ({ id, displayName })));
       expect(options[0]).toEqual({ id: channelIds[0], displayName });
       const lowerNames = options.map((option) => option.displayName.toLowerCase());
       expect(lowerNames).toEqual([...lowerNames].sort());
