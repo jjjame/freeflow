@@ -1,6 +1,10 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createAdminAccount, setAdminPassword } from '../admin';
 import {
+  REVIEW_SEED_CHANNELS,
+  REVIEW_SEED_ROUTINE_TAGS,
+  REVIEW_SEED_ROUTINES,
+  REVIEW_SEED_TAGS,
   SEEDED_CHANNELS,
   SEEDED_ROUTINE_TAGS,
   SEEDED_ROUTINES,
@@ -62,7 +66,7 @@ export async function seedCatalog(
   assertSeedAllowed();
   const pool = getSharedPool({ role: 'seed', databaseUrl, databaseSsl });
   const db = drizzle(pool);
-  for (const channel of SEEDED_CHANNELS) {
+  for (const channel of [...SEEDED_CHANNELS, ...REVIEW_SEED_CHANNELS]) {
     await db
       .insert(channels)
       .values({
@@ -78,7 +82,7 @@ export async function seedCatalog(
         },
       });
   }
-  for (const routine of SEEDED_ROUTINES) {
+  for (const routine of [...SEEDED_ROUTINES, ...REVIEW_SEED_ROUTINES]) {
     const values = {
       id: routine.id,
       youtubeVideoId: routine.youtubeVideoId,
@@ -87,6 +91,9 @@ export async function seedCatalog(
       durationSeconds: routine.durationSeconds,
       status: routine.status,
       sourceStatus: routine.sourceStatus,
+      sourceTitle: routine.sourceTitle ?? '',
+      sourceDescription: routine.sourceDescription ?? '',
+      classification: routine.classification ?? 'uncertain',
     };
     await db
       .insert(routines)
@@ -100,10 +107,13 @@ export async function seedCatalog(
           durationSeconds: values.durationSeconds,
           status: values.status,
           sourceStatus: values.sourceStatus,
+          sourceTitle: values.sourceTitle,
+          sourceDescription: values.sourceDescription,
+          classification: values.classification,
         },
       });
   }
-  for (const tag of SEEDED_TAGS) {
+  for (const tag of [...SEEDED_TAGS, ...REVIEW_SEED_TAGS]) {
     const values = {
       id: tag.id,
       kind: tag.kind,
@@ -126,7 +136,7 @@ export async function seedCatalog(
         },
       });
   }
-  for (const routineTag of SEEDED_ROUTINE_TAGS) {
+  for (const routineTag of [...SEEDED_ROUTINE_TAGS, ...REVIEW_SEED_ROUTINE_TAGS]) {
     await db
       .insert(routineTags)
       .values({ routineId: routineTag.routineId, tagId: routineTag.tagId })

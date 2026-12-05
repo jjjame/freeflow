@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkMigrationReadiness, readAppliedRevision } from '../../src/lib/server/db/revision';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 
-const appliedRevision = 1735689600005;
+const appliedRevision = 1735689600006;
 const unreachableDatabaseUrl = 'postgres://freeflow:freeflow@127.0.0.1:1/freeflow';
 
 afterEach(() => {

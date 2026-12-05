@@ -16,14 +16,32 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: ['**/review.spec.ts'],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'firefox',
+      testIgnore: ['**/review.spec.ts'],
       use: { ...devices['Desktop Firefox'] },
     },
     {
       name: 'webkit',
+      testIgnore: ['**/review.spec.ts'],
+      use: { ...devices['Desktop Safari'] },
+    },
+    {
+      name: 'review-chromium',
+      testMatch: ['**/review.spec.ts'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'review-firefox',
+      testMatch: ['**/review.spec.ts'],
+      use: { ...devices['Desktop Firefox'] },
+    },
+    {
+      name: 'review-webkit',
+      testMatch: ['**/review.spec.ts'],
       use: { ...devices['Desktop Safari'] },
     },
   ],

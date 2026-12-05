@@ -1,5 +1,8 @@
+import type { TagKind } from './taxonomy';
+
 export type CatalogFixtureStatus = 'draft' | 'published' | 'unpublished';
 export type CatalogFixtureSourceStatus = 'available' | 'unavailable';
+export type CatalogFixtureClassification = 'clear' | 'uncertain';
 
 export interface CatalogFixtureChannel {
   id: string;
@@ -9,7 +12,7 @@ export interface CatalogFixtureChannel {
 
 export interface CatalogFixtureTag {
   id: string;
-  kind: 'body_focus';
+  kind: TagKind;
   name: string;
   slug: string;
   parentId: string | null;
@@ -29,6 +32,10 @@ export interface CatalogFixtureRoutine {
   durationSeconds: number;
   status: CatalogFixtureStatus;
   sourceStatus: CatalogFixtureSourceStatus;
+  sourceTitle?: string;
+  sourceDescription?: string;
+  classification?: CatalogFixtureClassification;
+  version?: number;
 }
 
 export const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
@@ -67,6 +74,35 @@ export const UNAVAILABLE_ROUTINE_TITLE = 'Archived Morning Mobility';
 export const UNAVAILABLE_ROUTINE_DURATION_SECONDS = 611;
 export const UNAVAILABLE_ROUTINE_DURATION_LABEL = '10:11';
 
+export const REVIEW_SEED_CHANNEL_ID = '99999999-9999-4999-8999-999999999999';
+export const REVIEW_DRAFT_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000001';
+export const REVIEW_REPEAT_DRAFT_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000002';
+export const REVIEW_CONCURRENCY_DRAFT_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000003';
+export const REVIEW_WHITESPACE_TITLE_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000004';
+export const REVIEW_MISSING_IDENTITY_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000005';
+export const REVIEW_NON_POSITIVE_DURATION_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000006';
+export const REVIEW_UNLINKED_CHANNEL_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000007';
+
+export const REVIEW_MOBILITY_TAG_ID = 'c0000000-0000-4000-8000-000000000001';
+export const REVIEW_BEGINNER_TAG_ID = 'c0000000-0000-4000-8000-000000000002';
+export const REVIEW_MAT_TAG_ID = 'c0000000-0000-4000-8000-000000000003';
+
+export const REVIEW_DRAFT_ROUTINE_TITLE = 'Admin Review Draft';
+export const REVIEW_REPEAT_DRAFT_ROUTINE_TITLE = 'Repeat Publish Draft';
+export const REVIEW_CONCURRENCY_DRAFT_ROUTINE_TITLE = 'Concurrent Review Draft';
+export const REVIEW_WHITESPACE_TITLE_ROUTINE_TITLE = '   ';
+export const REVIEW_MISSING_IDENTITY_ROUTINE_TITLE = 'Missing Source Identity Draft';
+export const REVIEW_NON_POSITIVE_DURATION_ROUTINE_TITLE = 'Non Positive Duration Draft';
+export const REVIEW_UNLINKED_CHANNEL_ROUTINE_TITLE = 'Unlinked Channel Draft';
+
+export const REVIEW_DRAFT_DURATION_SECONDS = 720;
+export const REVIEW_REPEAT_DRAFT_DURATION_SECONDS = 640;
+export const REVIEW_CONCURRENCY_DRAFT_DURATION_SECONDS = 680;
+export const REVIEW_WHITESPACE_TITLE_DURATION_SECONDS = 700;
+export const REVIEW_MISSING_IDENTITY_DURATION_SECONDS = 700;
+export const REVIEW_NON_POSITIVE_DURATION_SECONDS = 0;
+export const REVIEW_UNLINKED_CHANNEL_DURATION_SECONDS = 700;
+
 export const CHANNELS: CatalogFixtureChannel[] = [
   {
     id: CHANNEL_ID,
@@ -89,6 +125,21 @@ export const CHANNELS: CatalogFixtureChannel[] = [
     displayName: UNAVAILABLE_ROUTINE_CHANNEL,
   },
 ];
+
+export const PUBLISHED_ROUTINE: CatalogFixtureRoutine = {
+  id: PUBLISHED_ROUTINE_ID,
+  youtubeVideoId: PUBLISHED_YOUTUBE_ID,
+  channelId: CHANNEL_ID,
+  title: PUBLISHED_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: PUBLISHED_ROUTINE_DURATION_SECONDS,
+  status: 'published',
+  sourceStatus: 'available',
+  sourceTitle: 'Updated Mobility Routine',
+  sourceDescription: 'Refreshed source',
+  classification: 'clear',
+  version: 1,
+};
 
 export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
   {
@@ -221,16 +272,7 @@ export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
     status: 'published',
     sourceStatus: 'available',
   },
-  {
-    id: PUBLISHED_ROUTINE_ID,
-    youtubeVideoId: PUBLISHED_YOUTUBE_ID,
-    channelId: CHANNEL_ID,
-    title: PUBLISHED_ROUTINE_TITLE,
-    channel: PUBLISHED_ROUTINE_CHANNEL,
-    durationSeconds: PUBLISHED_ROUTINE_DURATION_SECONDS,
-    status: 'published',
-    sourceStatus: 'available',
-  },
+  PUBLISHED_ROUTINE,
   {
     id: '10000000-0000-4000-8000-000000000015',
     youtubeVideoId: 'synthetic-published-video-15',
@@ -518,6 +560,169 @@ export const ROUTINE_BODY_FOCUS_TAGS: CatalogFixtureRoutineTag[] = [
   { routineId: DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
   { routineId: UNPUBLISHED_ROUTINE_ID, tagId: HIPS_TAG.id },
   { routineId: UNAVAILABLE_ROUTINE_ID, tagId: HIPS_TAG.id },
+];
+
+export const REVIEW_SEED_CHANNEL: CatalogFixtureChannel = {
+  id: REVIEW_SEED_CHANNEL_ID,
+  youtubeChannelId: '',
+  displayName: 'Unlinked Source',
+};
+
+export const REVIEW_SEED_CHANNELS: CatalogFixtureChannel[] = [REVIEW_SEED_CHANNEL];
+
+export const REVIEW_MOBILITY_TAG: CatalogFixtureTag = {
+  id: REVIEW_MOBILITY_TAG_ID,
+  kind: 'discipline',
+  name: 'Mobility',
+  slug: 'mobility',
+  parentId: null,
+};
+
+export const REVIEW_BEGINNER_TAG: CatalogFixtureTag = {
+  id: REVIEW_BEGINNER_TAG_ID,
+  kind: 'experience_level',
+  name: 'Beginner',
+  slug: 'beginner',
+  parentId: null,
+};
+
+export const REVIEW_MAT_TAG: CatalogFixtureTag = {
+  id: REVIEW_MAT_TAG_ID,
+  kind: 'equipment',
+  name: 'Mat',
+  slug: 'mat',
+  parentId: null,
+};
+
+export const REVIEW_SEED_TAGS: CatalogFixtureTag[] = [
+  REVIEW_MOBILITY_TAG,
+  REVIEW_BEGINNER_TAG,
+  REVIEW_MAT_TAG,
+];
+
+export const REVIEW_DRAFT_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_DRAFT_ROUTINE_ID,
+  youtubeVideoId: 'reviewDraft',
+  channelId: CHANNEL_ID,
+  title: REVIEW_DRAFT_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: REVIEW_DRAFT_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Admin Review Source',
+  sourceDescription: 'Source description for the admin review draft',
+  classification: 'clear',
+  version: 1,
+};
+
+export const REVIEW_REPEAT_DRAFT_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_REPEAT_DRAFT_ROUTINE_ID,
+  youtubeVideoId: 'repeatDraft',
+  channelId: CHANNEL_ID,
+  title: REVIEW_REPEAT_DRAFT_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: REVIEW_REPEAT_DRAFT_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Repeat Publish Source',
+  sourceDescription: 'Source description for the repeat publish draft',
+  classification: 'clear',
+  version: 1,
+};
+
+export const REVIEW_CONCURRENCY_DRAFT_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_CONCURRENCY_DRAFT_ROUTINE_ID,
+  youtubeVideoId: 'concDraft01',
+  channelId: CHANNEL_ID,
+  title: REVIEW_CONCURRENCY_DRAFT_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: REVIEW_CONCURRENCY_DRAFT_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Concurrent Review Source',
+  sourceDescription: 'Source description for the concurrent review draft',
+  classification: 'clear',
+  version: 1,
+};
+
+export const REVIEW_WHITESPACE_TITLE_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_WHITESPACE_TITLE_ROUTINE_ID,
+  youtubeVideoId: 'invalidTtl1',
+  channelId: CHANNEL_ID,
+  title: REVIEW_WHITESPACE_TITLE_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: REVIEW_WHITESPACE_TITLE_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Source Title Without Editorial Title',
+  sourceDescription: 'A source title is present but the editorial title is blank',
+  classification: 'clear',
+  version: 1,
+};
+
+export const REVIEW_MISSING_IDENTITY_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_MISSING_IDENTITY_ROUTINE_ID,
+  youtubeVideoId: '',
+  channelId: CHANNEL_ID,
+  title: REVIEW_MISSING_IDENTITY_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: REVIEW_MISSING_IDENTITY_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Missing Source Identity Source',
+  sourceDescription: 'No YouTube video identity is available',
+  classification: 'uncertain',
+  version: 1,
+};
+
+export const REVIEW_NON_POSITIVE_DURATION_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_NON_POSITIVE_DURATION_ROUTINE_ID,
+  youtubeVideoId: 'zeroDurDft1',
+  channelId: CHANNEL_ID,
+  title: REVIEW_NON_POSITIVE_DURATION_ROUTINE_TITLE,
+  channel: PUBLISHED_ROUTINE_CHANNEL,
+  durationSeconds: REVIEW_NON_POSITIVE_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Non Positive Duration Source',
+  sourceDescription: 'The source duration is not positive',
+  classification: 'uncertain',
+  version: 1,
+};
+
+export const REVIEW_UNLINKED_CHANNEL_ROUTINE: CatalogFixtureRoutine = {
+  id: REVIEW_UNLINKED_CHANNEL_ROUTINE_ID,
+  youtubeVideoId: 'unlinkedVid',
+  channelId: REVIEW_SEED_CHANNEL_ID,
+  title: REVIEW_UNLINKED_CHANNEL_ROUTINE_TITLE,
+  channel: REVIEW_SEED_CHANNEL.displayName,
+  durationSeconds: REVIEW_UNLINKED_CHANNEL_DURATION_SECONDS,
+  status: 'draft',
+  sourceStatus: 'available',
+  sourceTitle: 'Unlinked Channel Source',
+  sourceDescription: 'The source channel has no YouTube channel identity',
+  classification: 'clear',
+  version: 1,
+};
+
+export const REVIEW_INVALID_ROUTINES: CatalogFixtureRoutine[] = [
+  REVIEW_WHITESPACE_TITLE_ROUTINE,
+  REVIEW_MISSING_IDENTITY_ROUTINE,
+  REVIEW_NON_POSITIVE_DURATION_ROUTINE,
+  REVIEW_UNLINKED_CHANNEL_ROUTINE,
+];
+
+export const REVIEW_SEED_ROUTINES: CatalogFixtureRoutine[] = [
+  REVIEW_DRAFT_ROUTINE,
+  REVIEW_REPEAT_DRAFT_ROUTINE,
+  REVIEW_CONCURRENCY_DRAFT_ROUTINE,
+  ...REVIEW_INVALID_ROUTINES,
+];
+
+export const REVIEW_SEED_ROUTINE_TAGS: CatalogFixtureRoutineTag[] = [
+  { routineId: REVIEW_DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
+  { routineId: REVIEW_REPEAT_DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
+  { routineId: REVIEW_CONCURRENCY_DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
 ];
 
 export const SEEDED_CHANNELS = CHANNELS;

@@ -49,11 +49,12 @@ export const routines = pgTable(
     status: routineStatus('status').notNull().default('draft'),
     sourceStatus: sourceStatus('source_status').notNull().default('available'),
     classification: routineClassification('classification').notNull().default('uncertain'),
+    version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check('routines_duration_positive', sql`duration_seconds > 0`),
+    check('routines_duration_positive', sql`status <> 'published' OR duration_seconds > 0`),
     index('routines_public_discovery_idx').on(table.status, table.sourceStatus),
   ],
 );

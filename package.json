@@ -19,7 +19,7 @@
     "lint": "eslint .",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "npm run build && (playwright test --project=chromium --project=firefox --project=webkit; main_status=$?; playwright test --project=review-chromium --project=review-firefox --project=review-webkit; review_status=$?; test $main_status -eq 0 -a $review_status -eq 0)",
     "test": "npm run test:unit && npm run test:integration && npm run test:e2e",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm run db:check && npm run test:unit && npm run test:integration && npm run build",
     "db:migrate": "node build/migrate.js",
