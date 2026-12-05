@@ -5,6 +5,8 @@ import pg from 'pg';
 import {
   BLOCKS_TAG,
   BODY_FOCUS_TAGS,
+  BOUNDARY_CHANNEL_ID,
+  BOUNDARY_ROUTINE_CHANNEL,
   CHANNEL_ID,
   COMBINATION_TAG,
   DISCIPLINE_ROUTINE_IDS,
@@ -47,6 +49,7 @@ const TAG_FACET_GROUPS: FacetGroup[] = [
 ];
 
 const CHANNEL_OPTIONS = [
+  { id: BOUNDARY_CHANNEL_ID, displayName: BOUNDARY_ROUTINE_CHANNEL },
   { id: CHANNEL_ID, displayName: PUBLISHED_ROUTINE_CHANNEL },
   { id: SECOND_CHANNEL_ID, displayName: SECOND_ROUTINE_CHANNEL },
 ];
@@ -196,6 +199,7 @@ test('the public catalog renders labelled facet groups with checked state after 
   await expect(form).toHaveAttribute('action', '/');
   expect(await form.locator('legend').allTextContents()).toEqual([
     'Body focus',
+    'Duration',
     'Discipline',
     'Experience level',
     'Equipment',

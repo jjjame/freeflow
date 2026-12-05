@@ -14,6 +14,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     level: url.searchParams.getAll('level'),
     equipment: url.searchParams.getAll('equipment'),
     channel: url.searchParams.getAll('channel'),
+    duration: url.searchParams.getAll('duration'),
   });
   const [tags, channelOptions] = await Promise.all([
     listTags(locals.databaseUrl, locals.databaseSsl),

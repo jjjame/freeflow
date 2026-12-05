@@ -3,6 +3,7 @@ import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import {
   BLOCKS_TAG,
+  BOUNDARY_CHANNEL_ID,
   CHANNEL_ID,
   COMBINATION_TAG,
   DISCIPLINE_ROUTINE_IDS,
@@ -75,6 +76,21 @@ const orderedPublishedRoutines = PUBLIC_ROUTINE_ORDER.map((id) =>
 
 const firstPage = orderedPublishedRoutines.slice(0, 24);
 const secondPage = orderedPublishedRoutines.slice(24);
+const existingPublishedOrder = PUBLIC_ROUTINE_ORDER.slice(0, 26);
+
+const boundaryUnderTenId = 'b1000000-0000-4000-8000-000000000599';
+const boundaryTenId = 'b1000000-0000-4000-8000-000000000600';
+const boundaryJustUnderTwentyId = 'b1000000-0000-4000-8000-000000001199';
+const boundaryTwentyId = 'b1000000-0000-4000-8000-000000001200';
+const boundaryJustUnderThirtyId = 'b1000000-0000-4000-8000-000000001799';
+const boundaryThirtyId = 'b1000000-0000-4000-8000-000000001800';
+const boundaryJustUnderFortyFiveId = 'b1000000-0000-4000-8000-000000002699';
+const boundaryFortyFiveId = 'b1000000-0000-4000-8000-000000002700';
+const boundaryJustUnderSixtyId = 'b1000000-0000-4000-8000-000000003599';
+const boundarySixtyId = 'b1000000-0000-4000-8000-000000003600';
+
+const tenToTwentyRangeIds = [boundaryTenId, boundaryJustUnderTwentyId];
+const tenToTwentyExpectedIds = [...existingPublishedOrder, ...tenToTwentyRangeIds];
 
 const publishedRoutine = catalogRoutine(
   publishedById.get(PUBLISHED_ROUTINE_ID) as CatalogFixtureRoutine,
@@ -87,6 +103,19 @@ function expectedRoutines(ids: string[]): CatalogRoutine[] {
 function publicOrder(ids: string[]): string[] {
   const selected = new Set(ids);
   return PUBLIC_ROUTINE_ORDER.filter((id) => selected.has(id));
+}
+
+async function allIdsForDurationRange(service: CatalogService, rangeId: string): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | null | undefined = null;
+  for (;;) {
+    const result = await service.searchPublishedRoutines('', cursor, { duration: [rangeId] });
+    ids.push(...result.routines.map((routine) => routine.id));
+    if (!result.nextCursor) {
+      return ids;
+    }
+    cursor = result.nextCursor;
+  }
 }
 
 const unavailableRoutine = catalogRoutine(
@@ -143,7 +172,7 @@ describe('catalog service with real PostgreSQL', () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const result = await service.searchPublishedRoutines('', null);
     expect(result.routines).toEqual(firstPage);
-    expect(result.totalCount).toBe(26);
+    expect(result.totalCount).toBe(36);
     expect(result.pageNumber).toBe(1);
     expect(result.pageCount).toBe(2);
     expect(result.nextCursor).not.toBeNull();
@@ -154,13 +183,13 @@ describe('catalog service with real PostgreSQL', () => {
     const first = await service.searchPublishedRoutines('');
     const second = await service.searchPublishedRoutines('', first.nextCursor);
     expect(second.routines).toEqual(secondPage);
-    expect(second.totalCount).toBe(26);
+    expect(second.totalCount).toBe(36);
     expect(second.pageNumber).toBe(2);
     expect(second.pageCount).toBe(2);
     expect(second.nextCursor).toBeNull();
     const ids = [...first.routines, ...second.routines].map((routine) => routine.id);
     expect(ids).toEqual(PUBLIC_ROUTINE_ORDER);
-    expect(new Set(ids).size).toBe(26);
+    expect(new Set(ids).size).toBe(36);
   });
 
   it('returns identical ordering for repeated requests', async () => {
@@ -202,7 +231,7 @@ describe('catalog service with real PostgreSQL', () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const result = await service.searchPublishedRoutines('   ');
     expect(result.routines).toEqual(firstPage);
-    expect(result.totalCount).toBe(26);
+    expect(result.totalCount).toBe(36);
   });
 
   it('excludes a source-unavailable routine from matching title results', async () => {
@@ -458,6 +487,188 @@ describe('body-focus filtering with real PostgreSQL', () => {
   });
 });
 
+describe('duration filtering with real PostgreSQL', () => {
+  it.each<[string, string[]]>([
+    ['under-10', [boundaryUnderTenId]],
+    ['10-20', tenToTwentyExpectedIds],
+    ['20-30', [boundaryTwentyId, boundaryJustUnderThirtyId]],
+    ['30-45', [boundaryThirtyId, boundaryJustUnderFortyFiveId]],
+    ['45-60', [boundaryFortyFiveId, boundaryJustUnderSixtyId]],
+    ['60-plus', [boundarySixtyId]],
+  ])(
+    'returns exactly the published available routines in the %s range',
+    async (rangeId, expectedIds) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const ids = await allIdsForDurationRange(service, rangeId);
+      expect(ids).toEqual(expectedIds);
+      const result = await service.searchPublishedRoutines('', null, { duration: [rangeId] });
+      expect(result.totalCount).toBe(expectedIds.length);
+    },
+  );
+
+  it.each<[string, string, string, string]>([
+    ['under-10', '10-20', boundaryUnderTenId, boundaryTenId],
+    ['10-20', '20-30', boundaryJustUnderTwentyId, boundaryTwentyId],
+    ['20-30', '30-45', boundaryJustUnderThirtyId, boundaryThirtyId],
+    ['30-45', '45-60', boundaryJustUnderFortyFiveId, boundaryFortyFiveId],
+    ['45-60', '60-plus', boundaryJustUnderSixtyId, boundarySixtyId],
+  ])(
+    'keeps the %s and %s boundary routines in their own ranges',
+    async (previousRangeId, nextRangeId, justBelowId, boundaryId) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const previousIds = await allIdsForDurationRange(service, previousRangeId);
+      expect(previousIds).toContain(justBelowId);
+      expect(previousIds).not.toContain(boundaryId);
+      const nextIds = await allIdsForDurationRange(service, nextRangeId);
+      expect(nextIds).toContain(boundaryId);
+      expect(nextIds).not.toContain(justBelowId);
+    },
+  );
+
+  it('broadens the duration facet with multiple selected values', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      duration: ['20-30', '45-60'],
+    });
+    expect(result.routines).toEqual(
+      expectedRoutines([
+        boundaryTwentyId,
+        boundaryJustUnderThirtyId,
+        boundaryFortyFiveId,
+        boundaryJustUnderSixtyId,
+      ]),
+    );
+    expect(result.totalCount).toBe(4);
+  });
+
+  it('ignores an unknown duration id and does not apply the facet', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, { duration: ['not-a-range'] });
+    expect(result.routines).toEqual(firstPage);
+    expect(result.totalCount).toBe(36);
+  });
+
+  it('ignores an unknown duration id while applying the known selection', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      duration: ['not-a-range', '60-plus'],
+    });
+    expect(result.routines).toEqual(expectedRoutines([boundarySixtyId]));
+    expect(result.totalCount).toBe(1);
+  });
+
+  it('combines the duration facet with body focus', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      duration: ['10-20'],
+      body: ['upper-body'],
+    });
+    expect(result.routines).toEqual(
+      expectedRoutines([
+        '10000000-0000-4000-8000-000000000001',
+        '10000000-0000-4000-8000-000000000004',
+        '10000000-0000-4000-8000-000000000013',
+        PUBLISHED_ROUTINE_ID,
+        '10000000-0000-4000-8000-000000000015',
+        '10000000-0000-4000-8000-000000000019',
+        '10000000-0000-4000-8000-000000000020',
+        '10000000-0000-4000-8000-000000000021',
+        '10000000-0000-4000-8000-000000000025',
+      ]),
+    );
+    expect(result.totalCount).toBe(9);
+  });
+
+  it('combines the duration facet with discipline', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      duration: ['10-20'],
+      discipline: [REVIEW_MOBILITY_TAG.slug],
+    });
+    expect(result.routines).toEqual(expectedRoutines(DISCIPLINE_ROUTINE_IDS.mobility));
+    expect(result.totalCount).toBe(9);
+  });
+
+  it('combines the duration facet with experience level', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      duration: ['10-20'],
+      level: [REVIEW_BEGINNER_TAG.slug],
+    });
+    expect(result.routines).toEqual(expectedRoutines(EXPERIENCE_LEVEL_ROUTINE_IDS.beginner));
+    expect(result.totalCount).toBe(9);
+  });
+
+  it('combines the duration facet with equipment', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      duration: ['10-20'],
+      equipment: [REVIEW_MAT_TAG.slug],
+    });
+    expect(result.routines).toEqual(expectedRoutines(EQUIPMENT_ROUTINE_IDS.mat));
+    expect(result.totalCount).toBe(9);
+  });
+
+  it('combines the duration facet with the keyword query', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('Zzz Duration Boundary', null, {
+      duration: ['20-30'],
+    });
+    expect(result.routines).toEqual(
+      expectedRoutines([boundaryTwentyId, boundaryJustUnderThirtyId]),
+    );
+    expect(result.totalCount).toBe(2);
+  });
+
+  it('combines the duration facet with a channel', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const matching = await service.searchPublishedRoutines('', null, {
+      duration: ['20-30'],
+      channel: [BOUNDARY_CHANNEL_ID],
+    });
+    expect(matching.routines).toEqual(
+      expectedRoutines([boundaryTwentyId, boundaryJustUnderThirtyId]),
+    );
+    expect(matching.totalCount).toBe(2);
+    const excluded = await service.searchPublishedRoutines('', null, {
+      duration: ['20-30'],
+      channel: [CHANNEL_ID],
+    });
+    expect(excluded.routines).toEqual([]);
+    expect(excluded.totalCount).toBe(0);
+  });
+
+  it('does not expose a draft or source-unavailable routine in a duration range', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, { duration: ['10-20'] });
+    expect(result.totalCount).toBe(28);
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain(DRAFT_ROUTINE_ID);
+    expect(serialized).not.toContain(UNAVAILABLE_ROUTINE_ID);
+  });
+
+  it('normalizes duration through the page seam and returns it', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const data = await loadCatalogSearchPage(service, {
+      duration: [' 60-plus ', '', '60-plus', 'not-a-range'],
+    });
+    expect(data.duration).toEqual(['60-plus']);
+    expect(data.routines).toEqual(expectedRoutines([boundarySixtyId]));
+    expect(data.totalCount).toBe(1);
+  });
+
+  it('returns normalized duration on the too-long early return', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const data = await loadCatalogSearchPage(service, {
+      query: 'a'.repeat(SEARCH_QUERY_MAX_LENGTH + 1),
+      duration: [' 20-30 ', '20-30', ''],
+    });
+    expect(data.queryError).toBe('too_long');
+    expect(data.duration).toEqual(['20-30']);
+    expect(data.routines).toEqual([]);
+  });
+});
+
 describe('catalog facet filters with real PostgreSQL', () => {
   it.each<[string, string[]]>([
     [REVIEW_MOBILITY_TAG.slug, DISCIPLINE_ROUTINE_IDS.mobility],
@@ -496,6 +707,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
   it.each<[string, number]>([
     [CHANNEL_ID, 14],
     [SECOND_CHANNEL_ID, 12],
+    [BOUNDARY_CHANNEL_ID, 10],
   ])(
     'returns only published available routines from channel %s',
     async (channelId, expectedCount) => {
@@ -676,7 +888,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
       expect(known.totalCount).toBe(expectedIds.length);
       const ignored = await service.searchPublishedRoutines('', null, unknownOnly);
       expect(ignored.routines).toEqual(firstPage);
-      expect(ignored.totalCount).toBe(26);
+      expect(ignored.totalCount).toBe(36);
     },
   );
 
@@ -686,7 +898,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
       channel: ['not-a-channel', randomUUID()],
     });
     expect(unknownOnly.routines).toEqual(firstPage);
-    expect(unknownOnly.totalCount).toBe(26);
+    expect(unknownOnly.totalCount).toBe(36);
     const mixed = await service.searchPublishedRoutines('', null, {
       channel: [randomUUID(), CHANNEL_ID],
     });
@@ -718,6 +930,7 @@ describe('catalog facet filters with real PostgreSQL', () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const options = await service.listChannelOptions();
     expect(options).toEqual([
+      { id: BOUNDARY_CHANNEL_ID, displayName: 'Boundary Range Studio' },
       { id: CHANNEL_ID, displayName: PUBLISHED_ROUTINE_CHANNEL },
       { id: SECOND_CHANNEL_ID, displayName: SECOND_ROUTINE_CHANNEL },
     ]);
@@ -802,7 +1015,7 @@ describe('public page data with real PostgreSQL', () => {
     expect(data.routines).toEqual(firstPage);
     expect(data.query).toBe('');
     expect(data.queryError).toBeNull();
-    expect(data.totalCount).toBe(26);
+    expect(data.totalCount).toBe(36);
     expect(data.pageNumber).toBe(1);
     expect(data.pageCount).toBe(2);
     expect(data.nextCursor).not.toBeNull();

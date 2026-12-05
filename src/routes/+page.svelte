@@ -1,5 +1,6 @@
 <script lang="ts">
   import { buildCatalogSearchHref, formatDuration, type CatalogChannelOption } from '$lib/catalog';
+  import { DURATION_RANGES } from '$lib/duration-ranges';
   import type { Tag } from '$lib/taxonomy';
   import type { PageData } from './$types';
 
@@ -39,6 +40,7 @@
           level: data.level,
           equipment: data.equipment,
           channel: data.channel,
+          duration: data.duration,
           cursor: data.nextCursor,
         })
       : null,
@@ -49,7 +51,8 @@
       data.discipline.length > 0 ||
       data.level.length > 0 ||
       data.equipment.length > 0 ||
-      data.channel.length > 0,
+      data.channel.length > 0 ||
+      data.duration.length > 0,
   );
   const statusText = $derived(
     `${data.totalCount} ${data.totalCount === 1 ? 'routine' : 'routines'}, ` +
@@ -142,6 +145,23 @@
       <ul role="list">
         {#each bodyTags as tag (tag.id)}
           {@render bodyTagNode(tag)}
+        {/each}
+      </ul>
+    </fieldset>
+    <fieldset>
+      <legend>Duration</legend>
+      <ul role="list">
+        {#each DURATION_RANGES as range (range.id)}
+          <li role="listitem">
+            <input
+              id={`duration-${range.id}`}
+              type="checkbox"
+              name="duration"
+              value={range.id}
+              checked={data.duration.includes(range.id)}
+            />
+            <label for={`duration-${range.id}`}>{range.label}</label>
+          </li>
         {/each}
       </ul>
     </fieldset>
