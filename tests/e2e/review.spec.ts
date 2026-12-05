@@ -29,8 +29,7 @@ const { Pool } = pg;
 const seededAdmin = { email: 'admin@freeflow.test', password: 'freeflow-test-admin-password' };
 const appOrigin = 'http://127.0.0.1:4173';
 const e2eAdminPassword = 'freeflow-review-e2e-password';
-const conflictMessage =
-  'This routine was changed by another administrator. Reload and try again.';
+const conflictMessage = 'This routine was changed by another administrator. Reload and try again.';
 const missingTitleMessage = 'Enter an editorial title.';
 const blockedPublicationMessage =
   'Publication blocked. Resolve the listed requirements and try again.';
@@ -92,16 +91,15 @@ async function insertFreshDraft(label: string): Promise<FreshDraft> {
 }
 
 async function routineState(routineId: string) {
-  const rows = await queryRows(
-    'SELECT status, version, title FROM routines WHERE id = $1',
-    [routineId],
-  );
+  const rows = await queryRows('SELECT status, version, title FROM routines WHERE id = $1', [
+    routineId,
+  ]);
   return rows[0];
 }
 
 async function routineAuditActions(routineId: string): Promise<string[]> {
   const rows = await queryRows(
-    "SELECT action FROM audit_events WHERE metadata::text LIKE $1 ORDER BY created_at ASC, ctid ASC",
+    'SELECT action FROM audit_events WHERE metadata::text LIKE $1 ORDER BY created_at ASC, ctid ASC',
     [`%${routineId}%`],
   );
   return rows.map((row) => String(row.action));
@@ -169,7 +167,8 @@ async function submitAndWait(page: Page, button: Locator, routineId: string): Pr
 }
 
 async function submissionFor(page: Page, form: Locator, button: Locator): Promise<Submission> {
-  const action = (await button.getAttribute('formaction')) ?? (await form.getAttribute('action')) ?? '';
+  const action =
+    (await button.getAttribute('formaction')) ?? (await form.getAttribute('action')) ?? '';
   const fields = await form.evaluate((element) => {
     const data = new FormData(element as HTMLFormElement);
     const values: Record<string, string> = {};
@@ -261,10 +260,7 @@ test('shows the official source preview for a seeded draft', async ({ page }) =>
   await expect(main).toContainText(/version\s*1/i);
   await expect(main).toContainText(/draft/i);
 
-  const sourceLink = page.getByRole('link', {
-    name: 'Open official YouTube source',
-    exact: true,
-  });
+  const sourceLink = page.getByRole('link', { name: 'Open official YouTube source', exact: true });
   await expect(sourceLink).toHaveAttribute(
     'href',
     `https://www.youtube.com/watch?v=${REVIEW_DRAFT_ROUTINE.youtubeVideoId}`,
@@ -318,22 +314,10 @@ test('publishes a corrected title and body tag into public search, filtering and
 });
 
 const invalidSeededDrafts = [
-  {
-    routine: REVIEW_WHITESPACE_TITLE_ROUTINE,
-    message: missingTitleMessage,
-  },
-  {
-    routine: REVIEW_MISSING_IDENTITY_ROUTINE,
-    message: blockedPublicationMessage,
-  },
-  {
-    routine: REVIEW_NON_POSITIVE_DURATION_ROUTINE,
-    message: blockedPublicationMessage,
-  },
-  {
-    routine: REVIEW_UNLINKED_CHANNEL_ROUTINE,
-    message: blockedPublicationMessage,
-  },
+  { routine: REVIEW_WHITESPACE_TITLE_ROUTINE, message: missingTitleMessage },
+  { routine: REVIEW_MISSING_IDENTITY_ROUTINE, message: blockedPublicationMessage },
+  { routine: REVIEW_NON_POSITIVE_DURATION_ROUTINE, message: blockedPublicationMessage },
+  { routine: REVIEW_UNLINKED_CHANNEL_ROUTINE, message: blockedPublicationMessage },
 ];
 
 for (const { routine, message } of invalidSeededDrafts) {
@@ -590,7 +574,9 @@ test('review detail remains usable on a narrow viewport with minimum touch targe
   await expect(bodyFocusGroup(page)).toBeVisible();
   await expect(form.getByRole('button', { name: 'Save changes', exact: true })).toBeVisible();
   await expect(form.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
-  await expect(unpublishForm(page).getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+  await expect(
+    unpublishForm(page).getByRole('button', { name: 'Unpublish', exact: true }),
+  ).toBeVisible();
 
   const controls = [
     editorialTitleInput(page),
@@ -679,7 +665,11 @@ test('rejects a tampered editorial tag selection without mutation', async ({ pag
   expect(response.status()).toBeGreaterThanOrEqual(400);
   expect(response.status()).toBeLessThan(500);
   expect(await response.text()).toContain(invalidTagMessage);
-  expect(await routineState(draft.id)).toMatchObject({ status: 'draft', version: 1, title: draft.title });
+  expect(await routineState(draft.id)).toMatchObject({
+    status: 'draft',
+    version: 1,
+    title: draft.title,
+  });
   expect(await routineAuditActions(draft.id)).toEqual([]);
 });
 
@@ -706,7 +696,11 @@ test('rejects a tampered stale version with the conflict message and preserves d
 
   expect(response.status()).toBe(409);
   expect(await response.text()).toContain(conflictMessage);
-  expect(await routineState(draft.id)).toMatchObject({ status: 'draft', version: 1, title: draft.title });
+  expect(await routineState(draft.id)).toMatchObject({
+    status: 'draft',
+    version: 1,
+    title: draft.title,
+  });
   expect(await routineAuditActions(draft.id)).toEqual([]);
 });
 
@@ -765,8 +759,5 @@ test('records the last routine audit action after each lifecycle mutation', asyn
   await page.goto(`/admin/routines/${draft.id}`);
   await expect(page.getByRole('main')).toContainText('routine.unpublished');
 
-  expect(await routineAuditActions(draft.id)).toEqual([
-    'routine.published',
-    'routine.unpublished',
-  ]);
+  expect(await routineAuditActions(draft.id)).toEqual(['routine.published', 'routine.unpublished']);
 });

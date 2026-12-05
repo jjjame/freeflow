@@ -128,11 +128,7 @@ async function createFreshActor(): Promise<{ id: string; password: string }> {
   return { id: account.id, password: actorPassword };
 }
 
-async function createReviewTag(
-  kind: TagKind,
-  label: string,
-  actorUserId: string,
-): Promise<Tag> {
+async function createReviewTag(kind: TagKind, label: string, actorUserId: string): Promise<Tag> {
   const tag = await createTag(TEST_DATABASE_URL, {
     kind,
     name: `${label} ${randomUUID()}`,
@@ -346,10 +342,7 @@ describe('review seed contract', () => {
     for (const expected of REVIEW_SEED_ROUTINE_TAGS) {
       expect(reviewTags).toContainEqual({ routine_id: expected.routineId, tag_id: expected.tagId });
     }
-    expect(reviewTags).toContainEqual({
-      routine_id: REVIEW_DRAFT_ROUTINE.id,
-      tag_id: HIPS_TAG.id,
-    });
+    expect(reviewTags).toContainEqual({ routine_id: REVIEW_DRAFT_ROUTINE.id, tag_id: HIPS_TAG.id });
   });
 });
 
@@ -500,10 +493,7 @@ describe('editorial saves', () => {
 
   it('rejects a whitespace-only title with the missing title issue and no mutation', async () => {
     const actor = await createFreshActor();
-    const routineId = await insertRoutine({
-      title: 'Untouched Title',
-      durationSeconds: 600,
-    });
+    const routineId = await insertRoutine({ title: 'Untouched Title', durationSeconds: 600 });
     const tag = await createReviewTag('body_focus', 'Untouched Body', actor.id);
     await assignTags(routineId, [tag.id]);
 
@@ -598,9 +588,7 @@ describe('publication', () => {
     const catalog = getCatalogService(TEST_DATABASE_URL);
     const search = await catalog.searchPublishedRoutines(correctedTitle);
     expect(search.routines.map((result) => result.id)).toEqual([routineId]);
-    const bodySearch = await catalog.searchPublishedRoutines(correctedTitle, null, [
-      HIPS_TAG.slug,
-    ]);
+    const bodySearch = await catalog.searchPublishedRoutines(correctedTitle, null, [HIPS_TAG.slug]);
     expect(bodySearch.routines.map((result) => result.id)).toEqual([routineId]);
     await expect(catalog.getPublishedRoutine(routineId)).resolves.toMatchObject({
       id: routineId,
@@ -651,9 +639,9 @@ describe('publication', () => {
 
       const catalog = getCatalogService(TEST_DATABASE_URL);
       await expect(catalog.getPublishedRoutine(fixture.id)).resolves.toBeNull();
-      expect(
-        (await catalog.listPublishedRoutines()).map((result) => result.id),
-      ).not.toContain(fixture.id);
+      expect((await catalog.listPublishedRoutines()).map((result) => result.id)).not.toContain(
+        fixture.id,
+      );
       const searchText = (before?.title ?? '').trim() || fixture.sourceTitle || '';
       if (searchText) {
         const search = await catalog.searchPublishedRoutines(searchText);
@@ -705,10 +693,7 @@ describe('publication', () => {
 describe('optimistic concurrency', () => {
   it('commits one of two saves at the same version and returns conflict to the stale editor', async () => {
     const actor = await createFreshActor();
-    const routineId = await insertRoutine({
-      title: 'Concurrent Original',
-      durationSeconds: 600,
-    });
+    const routineId = await insertRoutine({ title: 'Concurrent Original', durationSeconds: 600 });
     const firstTag = await createReviewTag('equipment', 'Concurrent First', actor.id);
     const secondTag = await createReviewTag('equipment', 'Concurrent Second', actor.id);
     const firstTitle = `Concurrent First Title ${randomUUID()}`;
@@ -902,7 +887,9 @@ describe('source refresh', () => {
     });
     expect(sortedTagIds(afterRefresh)).toEqual([bodyTag.id, equipmentTag.id].sort());
     expect(await auditCount(actor.id, 'routine.published')).toBe(auditBefore);
-    await expect(getCatalogService(TEST_DATABASE_URL).getPublishedRoutine(routineId)).resolves.toMatchObject({
+    await expect(
+      getCatalogService(TEST_DATABASE_URL).getPublishedRoutine(routineId),
+    ).resolves.toMatchObject({
       title: correctedTitle,
     });
   });

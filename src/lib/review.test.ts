@@ -27,9 +27,9 @@ describe('publication requirement checks', () => {
   });
 
   it('reports a missing source identity', () => {
-    expect(
-      findPublicationIssues({ ...validCandidate, youtubeVideoId: '   ' }),
-    ).toEqual(['missing_source_identity']);
+    expect(findPublicationIssues({ ...validCandidate, youtubeVideoId: '   ' })).toEqual([
+      'missing_source_identity',
+    ]);
   });
 
   it('reports a missing editorial title', () => {
@@ -40,10 +40,7 @@ describe('publication requirement checks', () => {
 
   it.each([
     { field: 'channel name', candidate: { ...validCandidate, channelName: ' ' } },
-    {
-      field: 'YouTube channel id',
-      candidate: { ...validCandidate, channelYoutubeId: '\t' },
-    },
+    { field: 'YouTube channel id', candidate: { ...validCandidate, channelYoutubeId: '\t' } },
   ])('reports a missing channel when the $field is empty', ({ candidate }) => {
     expect(findPublicationIssues(candidate)).toEqual(['missing_channel']);
   });
