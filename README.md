@@ -207,8 +207,10 @@ and secrets come from Railway platform variables.
 
 Railway runs the YouTube sync in a separate sync service built from the same
 repository and image. Configure its cron schedule to run every six hours, for
-example `0 */6 * * *`, with the command `npm run jobs:sync`. That command is the
-same import entrypoint as the manual `make sync` target. Set `DATABASE_URL`,
+example `0 */6 * * *`, with the command `npm run jobs:sync`. That command runs
+the compiled `build/sync.js` artifact emitted by `npm run build` and included in
+the image; the manual `make sync` target invokes the same npm script after
+building. Set `DATABASE_URL`,
 `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and `YOUTUBE_API_BASE_URL` on the
 sync service. `YOUTUBE_API_KEY` is required only on the sync service and stays
 server-only; the web service starts and serves without it.
@@ -242,9 +244,9 @@ missing. The full deployment and rollback runbook is in
 [`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
 
 The image contains `build/index.js`, `build/client`, `build/migrate.js`,
-`build/revision.js`, `build/drizzle`, `package.json` and production
-`node_modules`. It does not contain source, tests, docs, the lockfile or
-development tooling. The health gate uses `/health/live` for liveness and
+`build/revision.js`, `build/sync.js`, `build/drizzle`, `package.json` and
+production `node_modules`. It does not contain source, tests, docs, the lockfile
+or development tooling. The health gate uses `/health/live` for liveness and
 `/health/ready` for readiness. Readiness requires a reachable database whose
 applied revision is at least the build's expected revision: it returns `200`
 when healthy and `503` when the database is unreachable or behind.

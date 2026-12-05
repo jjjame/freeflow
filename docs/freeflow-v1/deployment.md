@@ -25,9 +25,9 @@ the repository root from the same contract. Every stage uses Node 24
   Peer auto-install is disabled in that stage, so dev-only Vite tooling never
   enters the image.
 - `runtime` copies only `build/` (`build/index.js`, `build/client`,
-  `build/migrate.js`, `build/revision.js` and `build/drizzle`), production
-  `node_modules` and `package.json`. It runs as the non-root `node` user with
-  `NODE_ENV=production` and starts with `npm run start`.
+  `build/migrate.js`, `build/revision.js`, `build/sync.js` and `build/drizzle`),
+  production `node_modules` and `package.json`. It runs as the non-root `node`
+  user with `NODE_ENV=production` and starts with `npm run start`.
 
 `PORT` and every secret come from the platform. The image never bakes `PORT`,
 `DATABASE_URL`, `DATABASE_SSL`, `ORIGIN`, `BETTER_AUTH_SECRET`,
@@ -53,7 +53,7 @@ curl --fail http://127.0.0.1:3000/health/live
 ```
 
 The `production-smoke` image-content checks assert that `build/index.js`,
-`build/client`, `build/migrate.js`, `build/revision.js`,
+`build/client`, `build/migrate.js`, `build/revision.js`, `build/sync.js`,
 `build/drizzle/meta/_journal.json`, `package.json` and `node_modules/pg` are
 present. They also assert that `src`, `tests`, `docs`, `.opencode`, `.git`,
 `AGENTS.md`, `README.md`, `Makefile`, `.github`, `.svelte-kit`, `compose.yaml`,
@@ -133,7 +133,9 @@ and the secure-cookie policy, so staging and production must use their absolute
 Deploy the YouTube sync as a separate Railway sync service using the same
 repository and image as the web service. Configure a six-hour cron schedule, for
 example `0 */6 * * *`, with `npm run jobs:sync` as the command. The npm script
-invokes the same import entrypoint as the manual `make sync` target.
+runs the compiled `build/sync.js` artifact emitted by `npm run build` and
+included in the image; the manual `make sync` target invokes the same npm script
+after building.
 
 Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and
 `YOUTUBE_API_BASE_URL` on the sync service. `YOUTUBE_API_KEY` is required only
