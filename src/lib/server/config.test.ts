@@ -322,3 +322,62 @@ describe('development and test configuration', () => {
     expect(() => loadConfig('sync', { NODE_ENV: 'development' })).toThrow(/YOUTUBE_API_KEY/);
   });
 });
+
+describe('YouTube API boundary configuration', () => {
+  const productionSyncEnvironment: Record<string, string | undefined> = {
+    NODE_ENV: 'production',
+    DATABASE_URL: productionDatabaseUrl,
+    DATABASE_SSL: 'require',
+    YOUTUBE_API_KEY: 'youtube-production-key',
+  };
+
+  it('defaults the YouTube API base URL to the official endpoint', () => {
+    const config = loadConfig('sync', {
+      NODE_ENV: 'development',
+      YOUTUBE_API_KEY: 'youtube-key',
+    });
+
+    expect((config as { youtubeApiBaseUrl?: string }).youtubeApiBaseUrl).toBe(
+      'https://www.googleapis.com/youtube/v3',
+    );
+  });
+
+  it('accepts a local YouTube API base URL in test', () => {
+    const config = loadConfig('sync', {
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgres://freeflow:freeflow@127.0.0.1:5432/freeflow_test',
+      YOUTUBE_API_KEY: 'youtube-key',
+      YOUTUBE_API_BASE_URL: 'http://127.0.0.1:4173/youtube/v3',
+    });
+
+    expect((config as { youtubeApiBaseUrl?: string }).youtubeApiBaseUrl).toBe(
+      'http://127.0.0.1:4173/youtube/v3',
+    );
+  });
+
+  it('accepts the official YouTube API base URL in production', () => {
+    const config = loadConfig('sync', {
+      ...productionSyncEnvironment,
+      YOUTUBE_API_BASE_URL: 'https://www.googleapis.com/youtube/v3',
+    });
+
+    expect((config as { youtubeApiBaseUrl?: string }).youtubeApiBaseUrl).toBe(
+      'https://www.googleapis.com/youtube/v3',
+    );
+  });
+
+  it('rejects a non-official YouTube API base URL in production without printing the key', () => {
+    const youtubeApiKey = 'production-youtube-secret-marker';
+
+    const error = captureError(() =>
+      loadConfig('sync', {
+        ...productionSyncEnvironment,
+        YOUTUBE_API_KEY: youtubeApiKey,
+        YOUTUBE_API_BASE_URL: 'https://youtube.internal.example/v3',
+      }),
+    );
+
+    expect(error.message).toContain('YOUTUBE_API_BASE_URL');
+    expect(error.message).not.toContain(youtubeApiKey);
+  });
+});
