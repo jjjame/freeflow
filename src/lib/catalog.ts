@@ -81,13 +81,36 @@ export interface CatalogSearchHrefState {
   cursor?: string | null;
 }
 
+export function normalizeFacetValues(values: readonly string[] = []): string[] {
+  const normalized: string[] = [];
+  for (const value of values) {
+    const trimmed = value.trim();
+    if (trimmed && !normalized.includes(trimmed)) {
+      normalized.push(trimmed);
+    }
+  }
+  return normalized;
+}
+
 export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
   const params = new URLSearchParams();
   if (state.query) {
     params.set('q', state.query);
   }
-  for (const slug of state.body) {
+  for (const slug of normalizeFacetValues(state.body)) {
     params.append('body', slug);
+  }
+  for (const value of normalizeFacetValues(state.discipline)) {
+    params.append('discipline', value);
+  }
+  for (const value of normalizeFacetValues(state.level)) {
+    params.append('level', value);
+  }
+  for (const value of normalizeFacetValues(state.equipment)) {
+    params.append('equipment', value);
+  }
+  for (const value of normalizeFacetValues(state.channel)) {
+    params.append('channel', value);
   }
   if (state.cursor) {
     params.set('cursor', state.cursor);

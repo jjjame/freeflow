@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import {
+  normalizeFacetValues,
   parseSearchQuery,
   type CatalogRoutine,
   type CatalogSearchResult,
@@ -39,11 +40,11 @@ export async function loadCatalogSearchPage(
   options: CatalogSearchPageOptions = {},
 ): Promise<CatalogSearchPageData> {
   const parsed = parseSearchQuery(options.query);
-  const body = options.body ?? [];
-  const discipline = options.discipline ?? [];
-  const level = options.level ?? [];
-  const equipment = options.equipment ?? [];
-  const channel = options.channel ?? [];
+  const body = normalizeFacetValues(options.body);
+  const discipline = normalizeFacetValues(options.discipline);
+  const level = normalizeFacetValues(options.level);
+  const equipment = normalizeFacetValues(options.equipment);
+  const channel = normalizeFacetValues(options.channel);
   if (parsed.tooLong) {
     return {
       routines: [],
