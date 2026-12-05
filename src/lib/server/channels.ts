@@ -28,6 +28,18 @@ export interface UpdateChannelDefaultsInput {
   actorUserId: string;
 }
 
+export interface SetChannelEnabledInput {
+  channelId: string;
+  enabled: boolean;
+  actorUserId: string;
+}
+
+export interface ChannelEnabledState {
+  channel: ChannelWithDefaults;
+  changed: boolean;
+  unpublishedRoutines: number;
+}
+
 export type ChannelErrorCode = 'invalid' | 'duplicate' | 'not_found' | 'conflict';
 
 export class ChannelError extends Error {
@@ -317,6 +329,17 @@ export async function updateChannelDefaults(
   } finally {
     client.release();
   }
+}
+
+export async function setChannelEnabled(
+  databaseUrl: string,
+  input: SetChannelEnabledInput,
+  databaseSsl: DatabaseSslMode = 'disable',
+): Promise<ChannelEnabledState> {
+  void databaseUrl;
+  void input;
+  void databaseSsl;
+  throw new Error('not implemented');
 }
 
 export async function getChannelImportProfile(
