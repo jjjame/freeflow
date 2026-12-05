@@ -244,7 +244,9 @@ function channelItem(page: Page, displayName: string): Locator {
 }
 
 function updateFormFor(page: Page, displayName: string): Locator {
-  return channelItem(page, displayName).getByRole('form');
+  return channelItem(page, displayName)
+    .getByRole('form')
+    .filter({ has: page.getByRole('button', { name: 'Save defaults', exact: true }) });
 }
 
 function defaultGroup(form: Locator, name: string): Locator {
