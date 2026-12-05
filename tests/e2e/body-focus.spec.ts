@@ -215,7 +215,7 @@ test('an unknown body slug is ignored without crashing the page', async ({ page 
     await expect(bodyCheckbox(page, tag.name)).not.toBeChecked();
   }
   await expect(resultLinks(page)).toHaveCount(24);
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 1, 2));
 });
 
 test('pagination keeps every active body value on the next page', async ({ page }) => {

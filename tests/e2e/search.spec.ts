@@ -81,19 +81,19 @@ test('first keyset page lists 24 routines and reaches the remainder through the 
     elements.map((element) => element.getAttribute('href')),
   );
   expect(firstHrefs).toEqual(PUBLIC_ROUTINE_ORDER.slice(0, 24).map((id) => `/routines/${id}`));
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 1, 2));
   const nextPage = page.getByRole('link', { name: /next page/i });
   await Promise.all([page.waitForURL(/[?&]cursor=/), nextPage.click()]);
   expect(new URL(page.url()).searchParams.get('cursor')).not.toBeNull();
   const secondPageLinks = resultLinks(page);
-  await expect(secondPageLinks).toHaveCount(2);
+  await expect(secondPageLinks).toHaveCount(12);
   const secondHrefs = await secondPageLinks.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute('href')),
   );
   expect(secondHrefs).toEqual(PUBLIC_ROUTINE_ORDER.slice(24).map((id) => `/routines/${id}`));
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 2, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 2, 2));
   const allHrefs = [...firstHrefs, ...secondHrefs];
-  expect(new Set(allHrefs).size).toBe(26);
+  expect(new Set(allHrefs).size).toBe(36);
   expect(allHrefs).toEqual(PUBLIC_ROUTINE_ORDER.map((id) => `/routines/${id}`));
 });
 
@@ -138,7 +138,7 @@ test('search matches a channel display name case-insensitively', async ({ page }
 test('empty and whitespace-only queries return every eligible routine', async ({ page }) => {
   await page.goto(searchPath('   '));
   await expect(resultLinks(page)).toHaveCount(24);
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 1, 2));
 });
 
 test('no matches show a no-results message and a clear-search action', async ({ page }) => {
@@ -150,7 +150,7 @@ test('no matches show a no-results message and a clear-search action', async ({ 
   await expect(clearSearch).toHaveAttribute('href', '/');
   await clearSearch.click();
   await expect(resultLinks(page)).toHaveCount(24);
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 1, 2));
 });
 
 test('rejects a query over 200 characters before searching', async ({ page }) => {
@@ -267,7 +267,7 @@ test('search form and results expose accessible names, live status and landmarks
   await expect(searchButton(page)).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: /search results/i })).toBeVisible();
   await expect(statusRegion(page)).toBeVisible();
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 1, 2));
 });
 
 test('search form is operable by keyboard with visible focus', async ({ page }) => {
@@ -293,7 +293,7 @@ test('pagination is operable by keyboard with visible focus', async ({ page }) =
   await expect(nextPage).toBeFocused();
   expect(await hasVisibleFocus(nextPage)).toBe(true);
   await Promise.all([page.waitForURL(/[?&]cursor=/), page.keyboard.press('Enter')]);
-  await expect(resultLinks(page)).toHaveCount(2);
+  await expect(resultLinks(page)).toHaveCount(12);
 });
 
 test('search submit and pagination meet the 24x24 touch target on a mobile viewport', async ({
@@ -312,7 +312,7 @@ test('search submit and pagination meet the 24x24 touch target on a mobile viewp
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
   }
   await nextPage.click();
-  await expect(resultLinks(page)).toHaveCount(2);
+  await expect(resultLinks(page)).toHaveCount(12);
 });
 
 test('search results and paginated results have no axe accessibility violations', async ({
@@ -323,7 +323,7 @@ test('search results and paginated results have no axe accessibility violations'
   const firstPageResults = await new AxeBuilder({ page }).analyze();
   expect(firstPageResults.violations).toEqual([]);
   await page.getByRole('link', { name: /next page/i }).click();
-  await expect(resultLinks(page)).toHaveCount(2);
+  await expect(resultLinks(page)).toHaveCount(12);
   const secondPageResults = await new AxeBuilder({ page }).analyze();
   expect(secondPageResults.violations).toEqual([]);
 });

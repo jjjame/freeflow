@@ -42,11 +42,15 @@ export const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
 export const DRAFT_CHANNEL_ID = '22222222-2222-4222-8222-222222222222';
 export const SECOND_CHANNEL_ID = '77777777-7777-4777-8777-777777777777';
 export const UNAVAILABLE_CHANNEL_ID = '88888888-8888-4888-8888-888888888888';
+export const BOUNDARY_CHANNEL_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 export const CHANNEL_YOUTUBE_ID = 'UC-synthetic-published-channel';
 export const SECOND_CHANNEL_YOUTUBE_ID = 'UC-synthetic-mobility-channel';
 export const DRAFT_CHANNEL_YOUTUBE_ID = 'UC-synthetic-draft-channel';
 export const UNAVAILABLE_CHANNEL_YOUTUBE_ID = 'UC-synthetic-archive-channel';
+export const BOUNDARY_CHANNEL_YOUTUBE_ID = 'UC-synthetic-boundary-channel';
+
+export const BOUNDARY_ROUTINE_CHANNEL = 'Boundary Range Studio';
 
 export const PUBLISHED_YOUTUBE_ID = 'synthetic-published-video';
 export const DRAFT_YOUTUBE_ID = 'synthetic-draft-video';
@@ -115,6 +119,11 @@ export const CHANNELS: CatalogFixtureChannel[] = [
     displayName: SECOND_ROUTINE_CHANNEL,
   },
   {
+    id: BOUNDARY_CHANNEL_ID,
+    youtubeChannelId: BOUNDARY_CHANNEL_YOUTUBE_ID,
+    displayName: BOUNDARY_ROUTINE_CHANNEL,
+  },
+  {
     id: DRAFT_CHANNEL_ID,
     youtubeChannelId: DRAFT_CHANNEL_YOUTUBE_ID,
     displayName: DRAFT_ROUTINE_CHANNEL,
@@ -140,6 +149,109 @@ export const PUBLISHED_ROUTINE: CatalogFixtureRoutine = {
   classification: 'clear',
   version: 1,
 };
+
+export const DURATION_BOUNDARY_ROUTINES: CatalogFixtureRoutine[] = [
+  {
+    id: 'b1000000-0000-4000-8000-000000000599',
+    youtubeVideoId: 'synthetic-boundary-video-0599',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 0599 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 599,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000000600',
+    youtubeVideoId: 'synthetic-boundary-video-0600',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 0600 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 600,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001199',
+    youtubeVideoId: 'synthetic-boundary-video-1199',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1199 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1199,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001200',
+    youtubeVideoId: 'synthetic-boundary-video-1200',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1200 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1200,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001799',
+    youtubeVideoId: 'synthetic-boundary-video-1799',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1799 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1799,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001800',
+    youtubeVideoId: 'synthetic-boundary-video-1800',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1800 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1800,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000002699',
+    youtubeVideoId: 'synthetic-boundary-video-2699',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 2699 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 2699,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000002700',
+    youtubeVideoId: 'synthetic-boundary-video-2700',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 2700 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 2700,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000003599',
+    youtubeVideoId: 'synthetic-boundary-video-3599',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 3599 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 3599,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000003600',
+    youtubeVideoId: 'synthetic-boundary-video-3600',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 3600 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 3600,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+];
 
 export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
   {
@@ -393,6 +505,7 @@ export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
     status: 'published',
     sourceStatus: 'available',
   },
+  ...DURATION_BOUNDARY_ROUTINES,
 ];
 
 export const PUBLIC_ROUTINE_ORDER = [
@@ -422,6 +535,16 @@ export const PUBLIC_ROUTINE_ORDER = [
   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   '10000000-0000-4000-8000-000000000025',
   '10000000-0000-4000-8000-000000000026',
+  'b1000000-0000-4000-8000-000000000599',
+  'b1000000-0000-4000-8000-000000000600',
+  'b1000000-0000-4000-8000-000000001199',
+  'b1000000-0000-4000-8000-000000001200',
+  'b1000000-0000-4000-8000-000000001799',
+  'b1000000-0000-4000-8000-000000001800',
+  'b1000000-0000-4000-8000-000000002699',
+  'b1000000-0000-4000-8000-000000002700',
+  'b1000000-0000-4000-8000-000000003599',
+  'b1000000-0000-4000-8000-000000003600',
 ];
 
 export const DRAFT_ROUTINE: CatalogFixtureRoutine = {
