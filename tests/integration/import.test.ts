@@ -305,7 +305,7 @@ describe('allowlisted upload import', () => {
     const token = uniqueToken();
     const channelId = uniqueChannelId();
     const defaultTag = await createTokenTag('body_focus', 'DefaultFocus', token);
-    const ruleBodyTag = await createTokenTag('body_focus', 'RuleFocus', token);
+    await createTokenTag('body_focus', 'RuleFocus', token);
     const disciplineTag = await createTokenTag('discipline', 'Discipline', token);
     const channel = await registerFixtureChannel(channelId, [
       { kind: 'body_focus', tagId: defaultTag.id },
