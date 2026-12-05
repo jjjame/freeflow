@@ -78,7 +78,7 @@ test('reaches the routine detail with keyboard navigation', async ({ page }) => 
   expect(response?.status()).toBe(200);
   const routineLink = page.getByRole('link', { name: PUBLISHED_ROUTINE_TITLE });
   await expect(routineLink).toBeVisible();
-  await tabUntilFocused(page, routineLink);
+  await tabUntilFocused(page, routineLink, 160);
   await expect(routineLink).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/routines/${PUBLISHED_ROUTINE_ID}$`));
