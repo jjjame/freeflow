@@ -14,6 +14,9 @@ permissions:
   - {"action":"shell","resource":"*","effect":"deny"}
   - {"action":"shell","resource":"* > *","effect":"deny"}
   - {"action":"shell","resource":"* >> *","effect":"deny"}
+  - {"action":"shell","resource":"scripts/verify-sync","effect":"allow"}
+  - {"action":"shell","resource":"./scripts/verify-sync","effect":"allow"}
+  - {"action":"shell","resource":"bash scripts/verify-sync","effect":"allow"}
   - {"action":"shell","resource":"scripts/verify-cli","effect":"allow"}
   - {"action":"shell","resource":"./scripts/verify-cli","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/verify-cli","effect":"allow"}

@@ -188,12 +188,12 @@ merged_prs=$(jq -c --argjson ticket "$ticket" '
     | select((.body // "") | test("(?i)(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+#" + ($ticket | tostring) + "\\b"))
   ]' <<<"$merged_prs")
 pr_count=$(jq -r 'length' <<<"$merged_prs")
-[[ $pr_count -eq 1 ]] || failed "expected exactly one merged PR referencing Closes #$ticket, found $pr_count"
-candidate_pr=$(jq -r '.[0].number' <<<"$merged_prs")
-[[ $candidate_pr == "$pr" ]] || failed "merged PR is #$candidate_pr, not #$pr"
-candidate_base=$(jq -r '.[0].baseRefName' <<<"$merged_prs")
+[[ $pr_count -ge 1 ]] || failed "no merged PR references Closes #$ticket"
+candidate=$(jq -c --argjson pr "$pr" '[.[] | select(.number == $pr)][0] // empty' <<<"$merged_prs")
+[[ -n $candidate ]] || failed "the merged PRs referencing Closes #$ticket do not include #$pr"
+candidate_base=$(jq -r '.baseRefName' <<<"$candidate")
 [[ $candidate_base == "$feature" ]] || failed "PR #$pr targets $candidate_base, not $feature"
-candidate_merge=$(jq -r '.[0].mergeCommit.oid? // .[0].mergeCommit // empty' <<<"$merged_prs")
+candidate_merge=$(jq -r '.mergeCommit.oid? // .mergeCommit // empty' <<<"$candidate")
 [[ $candidate_merge == "$merge_sha" ]] || failed "PR #$pr merge commit is $candidate_merge, not $merge_sha"
 
 pr_json=$(gh pr view "$pr" --repo "$repo" \
@@ -219,6 +219,15 @@ if ! git cat-file -e "$merge_sha^{commit}" 2>/dev/null; then
   failed "merge commit $merge_sha is not available locally"
 fi
 git merge-base --is-ancestor "$merge_sha" "$remote_ref" || failed "merge commit $merge_sha is not on $remote_ref"
+while IFS=$'\t' read -r other_pr other_base other_merge; do
+  [[ -n $other_pr ]] || continue
+  [[ $other_base == "$feature" ]] || failed "merged PR #$other_pr targets $other_base, not $feature"
+  [[ -n $other_merge ]] || failed "merged PR #$other_pr has no merge commit"
+  git cat-file -e "$other_merge^{commit}" 2>/dev/null \
+    || failed "merged PR #$other_pr merge commit $other_merge is not available locally"
+  git merge-base --is-ancestor "$other_merge" "$merge_sha" \
+    || failed "merged PR #$other_pr merge commit $other_merge is not contained in $merge_sha"
+done < <(jq -r '.[] | [.number, .baseRefName, (.mergeCommit.oid? // .mergeCommit // "")] | @tsv' <<<"$merged_prs")
 
 reviewed_head=$(jq -r '.evidence.head // empty' "$result")
 [[ $reviewed_head =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]] || failed "result has no reviewed head SHA"
