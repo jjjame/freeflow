@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
@@ -168,6 +169,14 @@ function capturedLogger(): CapturedLogger {
       },
     }),
   };
+}
+
+function deferredSignal(): { promise: Promise<void>; resolve: () => void } {
+  let resolve: () => void = () => {};
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
 }
 
 async function syncWith(fixtures: FakeChannelFixture[]) {
@@ -760,5 +769,91 @@ describe('malicious metadata safety', () => {
     expect(logSerialised).not.toContain('<script>');
     expect(logSerialised).not.toContain('onerror');
     expect(logSerialised).not.toContain('window.__invalid');
+  });
+});
+
+describe('overlapping sync runs', () => {
+  it('serializes a second run until the first run releases its lock', async () => {
+    const channel = await registerFixtureChannel(uniqueChannelId());
+    const videoId = uniqueVideoId();
+    const upload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      'Overlap Routine',
+      '',
+      'PT5M',
+    );
+    const fixture = fixtureFor(channel.youtubeChannelId, [upload]);
+    const firstBase = createFakeClient([fixture]);
+    const secondBase = createFakeClient([fixture]);
+    const firstStarted = deferredSignal();
+    const release = deferredSignal();
+    const secondCalled = deferredSignal();
+    let firstBlocked = false;
+    let secondStarted = false;
+    const firstClient: YoutubeClient = {
+      ...firstBase,
+      async listUploads(playlistId, pageToken) {
+        if (!firstBlocked) {
+          firstBlocked = true;
+          firstStarted.resolve();
+          await release.promise;
+        }
+        return firstBase.listUploads(playlistId, pageToken);
+      },
+    };
+    const secondClient: YoutubeClient = {
+      ...secondBase,
+      async listUploads(playlistId, pageToken) {
+        if (!secondStarted) {
+          secondStarted = true;
+          secondCalled.resolve();
+        }
+        return secondBase.listUploads(playlistId, pageToken);
+      },
+    };
+    const firstLogger = capturedLogger();
+    const secondLogger = capturedLogger();
+    const firstRun = runSync({
+      databaseUrl: TEST_DATABASE_URL,
+      client: firstClient,
+      logger: firstLogger.logger,
+    });
+    await firstStarted.promise;
+    const secondRun = runSync({
+      databaseUrl: TEST_DATABASE_URL,
+      client: secondClient,
+      logger: secondLogger.logger,
+    });
+    const secondProceeded = await Promise.race([
+      secondCalled.promise.then(() => true),
+      delay(250).then(() => false),
+    ]);
+    let concurrencyError: unknown;
+    try {
+      expect(secondProceeded).toBe(false);
+      expect(secondStarted).toBe(false);
+    } catch (error) {
+      concurrencyError = error;
+    }
+    release.resolve();
+    const firstResult = await firstRun;
+    const secondResult = await secondRun;
+    createdRunIds.add(firstResult.runId);
+    createdRunIds.add(secondResult.runId);
+    if (concurrencyError !== undefined) {
+      throw concurrencyError;
+    }
+    expect(firstResult.status).toBe('completed');
+    expect(secondResult.status).toBe('completed');
+    const routineRows = await query('SELECT id FROM routines WHERE youtube_video_id = $1', [
+      videoId,
+    ]);
+    expect(routineRows).toHaveLength(1);
+    const requestFailedIssues = await query(
+      "SELECT reason_code FROM import_issues WHERE run_id = $1 AND reason_code = 'request_failed'",
+      [firstResult.runId],
+    );
+    expect(requestFailedIssues).toEqual([]);
   });
 });
