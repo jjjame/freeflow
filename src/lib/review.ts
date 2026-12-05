@@ -61,6 +61,18 @@ export class ReviewError extends Error {
 }
 
 export function findPublicationIssues(candidate: PublicationCandidate): PublicationIssue[] {
-  void candidate;
-  throw new Error('Not implemented');
+  const issues: PublicationIssue[] = [];
+  if (!candidate.youtubeVideoId.trim()) {
+    issues.push('missing_source_identity');
+  }
+  if (!candidate.title.trim()) {
+    issues.push('missing_title');
+  }
+  if (!candidate.channelName.trim() || !candidate.channelYoutubeId.trim()) {
+    issues.push('missing_channel');
+  }
+  if (!(candidate.durationSeconds > 0)) {
+    issues.push('non_positive_duration');
+  }
+  return issues;
 }

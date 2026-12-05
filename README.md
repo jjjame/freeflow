@@ -124,6 +124,19 @@ only to future imports; changing them never rewrites existing routine titles,
 tags or publication state. Registering a channel and changing its defaults are
 both recorded in the audit log.
 
+The routines review list shows every draft, published and unpublished routine.
+Opening a routine shows the official source preview, its publication
+requirements, the current status, version and last audit action. Administrators
+can correct the editorial title and tags, then save, publish or unpublish.
+Publication is blocked while the source identity, editorial title, channel or
+positive duration is missing, and a blocked routine stays out of public search
+and detail pages. Saves and publication use optimistic concurrency: a stale
+version returns a conflict and asks for a reload instead of overwriting the
+first editor. Every save, publish and unpublish writes its audit event in the
+same transactional database operation as the routine change. Source refreshes
+keep the editorial title, tags, publication state and version while updating
+source-owned metadata.
+
 Operator recovery uses the interactive commands, which read passwords from
 stdin without echoing:
 
