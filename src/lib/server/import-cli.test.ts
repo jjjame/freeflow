@@ -41,9 +41,7 @@ describe('sync command wiring', () => {
     const configUrl = new URL(`../../../${configMatch?.[1] ?? ''}`, import.meta.url);
     expect(existsSync(configUrl)).toBe(true);
     const buildConfig = readFileSync(configUrl, 'utf8');
-    expect(buildConfig).toMatch(
-      /\bsync\s*:\s*['"]\.?\/?src\/lib\/server\/import-cli\.ts['"]/,
-    );
+    expect(buildConfig).toMatch(/\bsync\s*:\s*['"]\.?\/?src\/lib\/server\/import-cli\.ts['"]/);
 
     const workflow = readFileSync(
       new URL('../../../.github/workflows/ci.yml', import.meta.url),
