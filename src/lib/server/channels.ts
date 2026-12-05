@@ -58,6 +58,7 @@ interface ChannelRow {
   id: string;
   youtube_channel_id: string;
   display_name: string;
+  enabled: boolean;
   created_at: Date | string;
   updated_at: Date | string;
 }
@@ -93,6 +94,7 @@ function toChannel(row: ChannelRow): ChannelRecord {
     id: row.id,
     youtubeChannelId: row.youtube_channel_id,
     displayName: row.display_name,
+    enabled: row.enabled,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -173,7 +175,7 @@ export async function listChannels(
 ): Promise<ChannelWithDefaults[]> {
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<ChannelListRow>(
-    `SELECT c.id, c.youtube_channel_id, c.display_name, c.created_at, c.updated_at,
+    `SELECT c.id, c.youtube_channel_id, c.display_name, c.enabled, c.created_at, c.updated_at,
             d.tag_id, d.kind, t.name AS tag_name,
             a.action AS last_audit_action, a.created_at AS last_audit_at
        FROM channels c
@@ -231,7 +233,7 @@ export async function registerChannel(
     }
     const inserted = await client.query<ChannelRow>(
       `INSERT INTO channels (youtube_channel_id, display_name) VALUES ($1, $2)
-       RETURNING id, youtube_channel_id, display_name, created_at, updated_at`,
+       RETURNING id, youtube_channel_id, display_name, enabled, created_at, updated_at`,
       [youtubeChannelId, displayName],
     );
     const row = inserted.rows[0];
@@ -278,7 +280,7 @@ export async function updateChannelDefaults(
   try {
     await client.query('BEGIN');
     const existing = await client.query<ChannelRowWithToken>(
-      `SELECT id, youtube_channel_id, display_name, created_at, updated_at,
+      `SELECT id, youtube_channel_id, display_name, enabled, created_at, updated_at,
               updated_at::text AS updated_at_token
          FROM channels WHERE id = $1`,
       [channelId],
@@ -296,7 +298,7 @@ export async function updateChannelDefaults(
       `UPDATE channels
           SET updated_at = GREATEST(now(), updated_at + interval '1 millisecond')
         WHERE id = $1 AND updated_at = $2
-        RETURNING id, youtube_channel_id, display_name, created_at, updated_at`,
+        RETURNING id, youtube_channel_id, display_name, enabled, created_at, updated_at`,
       [row.id, row.updated_at_token],
     );
     const updatedRow = advanced.rows[0];
@@ -336,10 +338,89 @@ export async function setChannelEnabled(
   input: SetChannelEnabledInput,
   databaseSsl: DatabaseSslMode = 'disable',
 ): Promise<ChannelEnabledState> {
-  void databaseUrl;
-  void input;
-  void databaseSsl;
-  throw new Error('not implemented');
+  const channelId = input.channelId.trim();
+  if (!uuidPattern.test(channelId)) {
+    throw new ChannelError('not_found');
+  }
+  const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const actor = await client.query(
+      `SELECT u.id
+         FROM users u
+         JOIN admin_profiles p ON p.user_id = u.id
+        WHERE u.id = $1 AND p.disabled = false`,
+      [input.actorUserId],
+    );
+    if (!actor.rowCount) {
+      throw new ChannelError('invalid');
+    }
+    const existing = await client.query<ChannelRow>(
+      `SELECT id, youtube_channel_id, display_name, enabled, created_at, updated_at
+         FROM channels WHERE id = $1 FOR UPDATE`,
+      [channelId],
+    );
+    const row = existing.rows[0];
+    if (!row) {
+      throw new ChannelError('not_found');
+    }
+    if (row.enabled === input.enabled) {
+      const unchangedDefaults = await loadDefaults(client, row.id);
+      await client.query('COMMIT');
+      return {
+        channel: { ...toChannel(row), defaults: unchangedDefaults },
+        changed: false,
+        unpublishedRoutines: 0,
+      };
+    }
+    let unpublishedRoutines = 0;
+    if (!input.enabled) {
+      const unpublished = await client.query(
+        `UPDATE routines
+            SET status = 'unpublished', version = version + 1, updated_at = now()
+          WHERE channel_id = $1 AND status = 'published'`,
+        [row.id],
+      );
+      unpublishedRoutines = unpublished.rowCount ?? 0;
+    }
+    const advanced = await client.query<ChannelRow>(
+      `UPDATE channels
+          SET enabled = $2,
+              updated_at = GREATEST(now(), updated_at + interval '1 millisecond')
+        WHERE id = $1
+        RETURNING id, youtube_channel_id, display_name, enabled, created_at, updated_at`,
+      [row.id, input.enabled],
+    );
+    const updatedRow = advanced.rows[0];
+    if (!updatedRow) {
+      throw new ChannelError('not_found');
+    }
+    await writeAuditEvent(client, {
+      action: input.enabled ? 'channel.enabled' : 'channel.disabled',
+      actorUserId: input.actorUserId,
+      entity: 'channel',
+      metadata: {
+        channelId: row.id,
+        youtubeChannelId: row.youtube_channel_id,
+        enabled: input.enabled,
+        previousEnabled: row.enabled,
+        unpublishedRoutines,
+      },
+    });
+    const defaults = await loadDefaults(client, row.id);
+    await client.query('COMMIT');
+    return {
+      channel: { ...toChannel(updatedRow), defaults },
+      changed: true,
+      unpublishedRoutines,
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw translateError(error, 'invalid');
+  } finally {
+    client.release();
+  }
 }
 
 export async function getChannelImportProfile(
@@ -353,7 +434,7 @@ export async function getChannelImportProfile(
   }
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<ChannelRow>(
-    `SELECT id, youtube_channel_id, display_name, created_at, updated_at
+    `SELECT id, youtube_channel_id, display_name, enabled, created_at, updated_at
        FROM channels WHERE youtube_channel_id = $1`,
     [normalized],
   );
