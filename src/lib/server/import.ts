@@ -50,6 +50,7 @@ interface TagRow {
 }
 
 const videoBatchSize = 50;
+const syncLockKey = 734021;
 
 function chunk<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -274,43 +275,53 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     databaseUrl: options.databaseUrl,
     databaseSsl: options.databaseSsl ?? 'disable',
   });
-  const inserted = await pool.query<{ id: string }>(
-    `INSERT INTO import_runs (status) VALUES ('running') RETURNING id`,
-  );
-  const runId = inserted.rows[0]?.id;
-  if (!runId) {
-    throw new Error('Failed to create import run');
-  }
-
+  const lockClient = await pool.connect();
   try {
-    const channels = await pool.query<ChannelRow>(
-      'SELECT id, youtube_channel_id FROM channels ORDER BY id',
+    await lockClient.query('SELECT pg_advisory_lock($1)', [syncLockKey]);
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO import_runs (status) VALUES ('running') RETURNING id`,
     );
-    for (const channel of channels.rows) {
-      try {
-        await syncChannel(pool, runId, channel, options.client, options.logger);
-      } catch {
-        await recordIssue(pool, runId, channel.youtube_channel_id, 'request_failed');
-        options.logger?.warn('import.channel.failed', {
-          runId,
-          channelId: channel.youtube_channel_id,
-          reason: 'request_failed',
-        });
-      }
+    const runId = inserted.rows[0]?.id;
+    if (!runId) {
+      throw new Error('Failed to create import run');
     }
-    await pool.query(
-      `UPDATE import_runs SET status = 'completed', finished_at = now() WHERE id = $1`,
-      [runId],
-    );
-    options.logger?.info('import.run.completed', { runId, status: 'completed' });
-    return { runId, status: 'completed' };
-  } catch (error) {
+
     try {
-      await markRunFailed(pool, runId);
-    } catch {
-      options.logger?.warn('import.run.failure_not_recorded', { runId });
+      const channels = await pool.query<ChannelRow>(
+        'SELECT id, youtube_channel_id FROM channels ORDER BY id',
+      );
+      for (const channel of channels.rows) {
+        try {
+          await syncChannel(pool, runId, channel, options.client, options.logger);
+        } catch {
+          await recordIssue(pool, runId, channel.youtube_channel_id, 'request_failed');
+          options.logger?.warn('import.channel.failed', {
+            runId,
+            channelId: channel.youtube_channel_id,
+            reason: 'request_failed',
+          });
+        }
+      }
+      await pool.query(
+        `UPDATE import_runs SET status = 'completed', finished_at = now() WHERE id = $1`,
+        [runId],
+      );
+      options.logger?.info('import.run.completed', { runId, status: 'completed' });
+      return { runId, status: 'completed' };
+    } catch (error) {
+      try {
+        await markRunFailed(pool, runId);
+      } catch {
+        options.logger?.warn('import.run.failure_not_recorded', { runId });
+      }
+      options.logger?.error('import.run.failed', error, { runId, status: 'failed' });
+      return { runId, status: 'failed' };
     }
-    options.logger?.error('import.run.failed', error, { runId, status: 'failed' });
-    return { runId, status: 'failed' };
+  } finally {
+    try {
+      await lockClient.query('SELECT pg_advisory_unlock($1)', [syncLockKey]);
+    } finally {
+      lockClient.release();
+    }
   }
 }
