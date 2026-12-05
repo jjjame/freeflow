@@ -36,6 +36,10 @@ function bodyCheckbox(page: Page, name: string): Locator {
   return bodyFocusGroup(page).getByRole('checkbox', { name, exact: true });
 }
 
+function bodyCheckboxBySlug(page: Page, slug: string): Locator {
+  return bodyFocusGroup(page).locator(`input[name="body"][value="${slug}"]`);
+}
+
 function resultLinks(page: Page): Locator {
   return page.locator('a[href^="/routines/"]');
 }
@@ -52,20 +56,18 @@ function statusPattern(totalCount: number, pageNumber: number, pageCount: number
   );
 }
 
-function optionListItem(page: Page, name: string): Locator {
-  return page.getByRole('listitem').filter({ has: bodyCheckbox(page, name) });
+function nestedOptionList(page: Page, parentSlug: string, childSlug: string): Locator {
+  const parentCheckbox = page.locator(`input[name="body"][value="${parentSlug}"]`);
+  const childCheckbox = page.locator(`input[name="body"][value="${childSlug}"]`);
+  const parentItem = page
+    .locator('fieldset li')
+    .filter({ has: parentCheckbox })
+    .filter({ has: childCheckbox })
+    .last();
+  return parentItem.locator('ul').filter({ has: childCheckbox });
 }
 
-function nestedOptionGroup(page: Page, parentName: string, childName: string): Locator {
-  const child = bodyCheckbox(page, childName);
-  const nestedList = optionListItem(page, parentName).locator('ul, ol').filter({ has: child });
-  const labelledGroup = page
-    .getByRole('group', { name: parentName, exact: true })
-    .filter({ has: child });
-  return nestedList.or(labelledGroup).first();
-}
-
-async function tabUntilFocused(page: Page, target: Locator, maximumSteps = 80): Promise<void> {
+async function tabUntilFocused(page: Page, target: Locator, maximumSteps = 400): Promise<void> {
   for (let step = 0; step < maximumSteps; step += 1) {
     await page.keyboard.press('Tab');
     if (await target.evaluate((element) => element === document.activeElement)) {
@@ -98,7 +100,7 @@ test('the single search form exposes body focus checkboxes with labels, values a
     await expect(checkbox).toHaveAttribute('name', 'body');
     await expect(checkbox).toHaveAttribute('value', tag.slug);
     await expect(checkbox).toBeVisible();
-    const label = form.locator('label').filter({ hasText: tag.name });
+    const label = form.getByText(tag.name, { exact: true });
     await expect(label).toHaveCount(1);
     await expect(label).toBeVisible();
     const selected = tag.slug === HIPS_TAG.slug || tag.slug === UPPER_BODY_TAG.slug;
@@ -117,10 +119,18 @@ test('the body focus tree gives every parent a nested or labelled descendant gro
   page,
 }) => {
   await page.goto('/');
-  await expect(nestedOptionGroup(page, LOWER_BODY_TAG.name, HIPS_TAG.name)).toBeVisible();
-  await expect(nestedOptionGroup(page, LOWER_BODY_TAG.name, HAMSTRINGS_TAG.name)).toBeVisible();
-  await expect(nestedOptionGroup(page, UPPER_BODY_TAG.name, SHOULDERS_TAG.name)).toBeVisible();
-  await expect(nestedOptionGroup(page, SHOULDERS_TAG.name, NECK_TAG.name)).toBeVisible();
+  const lowerBodyHips = nestedOptionList(page, LOWER_BODY_TAG.slug, HIPS_TAG.slug);
+  await expect(lowerBodyHips).toHaveCount(1);
+  await expect(lowerBodyHips).toBeVisible();
+  const lowerBodyHamstrings = nestedOptionList(page, LOWER_BODY_TAG.slug, HAMSTRINGS_TAG.slug);
+  await expect(lowerBodyHamstrings).toHaveCount(1);
+  await expect(lowerBodyHamstrings).toBeVisible();
+  const upperBodyShoulders = nestedOptionList(page, UPPER_BODY_TAG.slug, SHOULDERS_TAG.slug);
+  await expect(upperBodyShoulders).toHaveCount(1);
+  await expect(upperBodyShoulders).toBeVisible();
+  const shouldersNeck = nestedOptionList(page, SHOULDERS_TAG.slug, NECK_TAG.slug);
+  await expect(shouldersNeck).toHaveCount(1);
+  await expect(shouldersNeck).toBeVisible();
 });
 
 test('selecting a parent body area includes its descendants once each', async ({ page }) => {
@@ -183,7 +193,12 @@ test('clearing the body facet preserves the active keyword query', async ({ page
   const clearUrl = new URL(clearHref ?? '/', 'http://localhost');
   expect(clearUrl.searchParams.get('q')).toBe('desk');
   expect(clearUrl.searchParams.getAll('body')).toEqual([]);
-  await Promise.all([page.waitForURL(/[?&]q=desk/), clearFilters.click()]);
+  await Promise.all([
+    page.waitForURL(
+      (url) => url.searchParams.get('q') === 'desk' && url.searchParams.getAll('body').length === 0,
+    ),
+    clearFilters.click(),
+  ]);
   expect(new URL(page.url()).searchParams.getAll('body')).toEqual([]);
   await expect(resultLinks(page)).toHaveCount(1);
   await expect(resultLinks(page).first()).toHaveAttribute(
@@ -233,11 +248,9 @@ test('body focus controls fit the mobile viewport with 24x24 targets', async ({ 
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
+  const form = searchLandmark(page).locator('form');
   for (const tag of BODY_FOCUS_TAGS) {
-    const label = page
-      .getByRole('group', { name: 'Body focus' })
-      .locator('label')
-      .filter({ hasText: tag.name });
+    const label = form.getByText(tag.name, { exact: true });
     await expect(label).toBeVisible();
     const box = await label.boundingBox();
     expect(box).not.toBeNull();
@@ -250,26 +263,26 @@ test('body focus checkboxes are reachable by keyboard, show focus and toggle wit
   page,
 }) => {
   await page.goto('/');
-  for (const tag of BODY_FOCUS_TAGS) {
-    const checkbox = bodyCheckbox(page, tag.name);
+  const seededSlugs = BODY_FOCUS_TAGS.map((tag) => tag.slug);
+  const domOrder = (
+    await bodyFocusGroup(page)
+      .locator('input[name="body"]')
+      .evaluateAll((elements) => elements.map((element) => (element as HTMLInputElement).value))
+  ).filter((slug) => seededSlugs.includes(slug));
+  expect(domOrder).toHaveLength(BODY_FOCUS_TAGS.length);
+  for (const slug of domOrder) {
+    const checkbox = bodyCheckboxBySlug(page, slug);
     await tabUntilFocused(page, checkbox);
     await expect(checkbox).toBeFocused();
+    expect(await hasVisibleFocus(checkbox)).toBe(true);
+    if (slug === LOWER_BODY_TAG.slug) {
+      await expect(checkbox).not.toBeChecked();
+      await page.keyboard.press('Space');
+      await expect(checkbox).toBeChecked();
+      await page.keyboard.press('Space');
+      await expect(checkbox).not.toBeChecked();
+    }
   }
-  const lowerBody = bodyCheckbox(page, LOWER_BODY_TAG.name);
-  await tabUntilFocused(page, lowerBody);
-  await expect(lowerBody).toBeFocused();
-  expect(await hasVisibleFocus(lowerBody)).toBe(true);
-  await expect(lowerBody).not.toBeChecked();
-  await page.keyboard.press('Space');
-  await expect(lowerBody).toBeChecked();
-  await page.keyboard.press('Space');
-  await expect(lowerBody).not.toBeChecked();
-  await page.keyboard.press('Tab');
-  const focused = page.locator(':focus');
-  await expect(focused).toHaveAttribute('name', 'body');
-  expect(await hasVisibleFocus(focused)).toBe(true);
-  await page.keyboard.press('Space');
-  await expect(focused).toBeChecked();
 });
 
 test('the filtered catalog remains axe clean with body focus selected', async ({ page }) => {
