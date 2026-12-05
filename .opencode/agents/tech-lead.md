@@ -26,6 +26,9 @@ permissions:
   - {"action":"shell","resource":"ocr --version","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs search *","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs retrieve *","effect":"allow"}
+  - {"action":"shell","resource":"scripts/verify-sync","effect":"allow"}
+  - {"action":"shell","resource":"./scripts/verify-sync","effect":"allow"}
+  - {"action":"shell","resource":"bash scripts/verify-sync","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/verify-red","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/verify-full","effect":"allow"}
   - {"action":"shell","resource":"bash scripts/runtime-setup","effect":"allow"}
