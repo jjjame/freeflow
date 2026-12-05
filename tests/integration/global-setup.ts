@@ -17,15 +17,9 @@ export async function setup(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('SELECT pg_advisory_lock($1)', [migrationLockKey]);
-    const tables = await client.query<{ tablename: string }>(
-      "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
-    );
-    if (tables.rows.length > 0) {
-      const names = tables.rows
-        .map(({ tablename }) => `"${tablename.replaceAll('"', '""')}"`)
-        .join(', ');
-      await client.query(`TRUNCATE TABLE ${names} RESTART IDENTITY CASCADE`);
-    }
+    await client.query('DROP SCHEMA IF EXISTS public CASCADE');
+    await client.query('DROP SCHEMA IF EXISTS drizzle CASCADE');
+    await client.query('CREATE SCHEMA public');
     await runMigrations(TEST_DATABASE_URL);
     await seedCatalog(TEST_DATABASE_URL);
   } finally {

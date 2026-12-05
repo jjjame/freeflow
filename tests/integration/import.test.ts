@@ -205,6 +205,9 @@ function flakyListUploadsClient(fixture: FakeChannelFixture, failures: number) {
   const client: YoutubeClient = {
     ...base,
     async listUploads(playlistId, pageToken) {
+      if (playlistId !== fixture.playlistId) {
+        return base.listUploads(playlistId, pageToken);
+      }
       attempts += 1;
       if (attempts <= failures) {
         throw new YoutubeRequestError();
