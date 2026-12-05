@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { buildCatalogSearchHref, formatDuration } from '$lib/catalog';
+  import { buildCatalogSearchHref, formatDuration, type CatalogChannelOption } from '$lib/catalog';
   import type { Tag } from '$lib/taxonomy';
   import type { PageData } from './$types';
 
@@ -32,10 +32,25 @@
   const bodyTags = $derived(buildBodyTagTree(data.bodyFocusTags));
   const nextPage = $derived(
     data.nextCursor
-      ? buildCatalogSearchHref({ query: data.query, body: data.body, cursor: data.nextCursor })
+      ? buildCatalogSearchHref({
+          query: data.query,
+          body: data.body,
+          discipline: data.discipline,
+          level: data.level,
+          equipment: data.equipment,
+          channel: data.channel,
+          cursor: data.nextCursor,
+        })
       : null,
   );
   const clearFiltersHref = $derived(buildCatalogSearchHref({ query: data.query, body: [] }));
+  const filtersActive = $derived(
+    data.body.length > 0 ||
+      data.discipline.length > 0 ||
+      data.level.length > 0 ||
+      data.equipment.length > 0 ||
+      data.channel.length > 0,
+  );
   const statusText = $derived(
     `${data.totalCount} ${data.totalCount === 1 ? 'routine' : 'routines'}, ` +
       `page ${data.pageNumber} of ${data.pageCount}`,
@@ -60,6 +75,46 @@
       </ul>
     {/if}
   </li>
+{/snippet}
+
+{#snippet tagFacet(legend: string, param: string, tags: Tag[], selected: string[])}
+  <fieldset>
+    <legend>{legend}</legend>
+    <ul role="list">
+      {#each tags as tag (tag.id)}
+        <li role="listitem">
+          <input
+            id={`${param}-${tag.id}`}
+            type="checkbox"
+            name={param}
+            value={tag.slug}
+            checked={selected.includes(tag.slug)}
+          />
+          <label for={`${param}-${tag.id}`}>{tag.name}</label>
+        </li>
+      {/each}
+    </ul>
+  </fieldset>
+{/snippet}
+
+{#snippet channelFacet(options: CatalogChannelOption[], selected: string[])}
+  <fieldset>
+    <legend>Channel</legend>
+    <ul role="list">
+      {#each options as option (option.id)}
+        <li role="listitem">
+          <input
+            id={`channel-${option.id}`}
+            type="checkbox"
+            name="channel"
+            value={option.id}
+            checked={selected.includes(option.id)}
+          />
+          <label for={`channel-${option.id}`}>{option.displayName}</label>
+        </li>
+      {/each}
+    </ul>
+  </fieldset>
 {/snippet}
 
 <svelte:head>
@@ -90,10 +145,14 @@
         {/each}
       </ul>
     </fieldset>
+    {@render tagFacet('Discipline', 'discipline', data.disciplineTags, data.discipline)}
+    {@render tagFacet('Experience level', 'level', data.experienceLevelTags, data.level)}
+    {@render tagFacet('Equipment', 'equipment', data.equipmentTags, data.equipment)}
+    {@render channelFacet(data.channelOptions, data.channel)}
   </form>
 </search>
 
-{#if data.body.length > 0}
+{#if filtersActive}
   <p><a href={clearFiltersHref}>Clear filters</a></p>
 {/if}
 

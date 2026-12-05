@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import {
+  normalizeFacetValues,
   parseSearchQuery,
   type CatalogRoutine,
   type CatalogSearchResult,
@@ -18,12 +19,20 @@ export interface CatalogSearchPageOptions {
   query?: string | null;
   cursor?: string | null;
   body?: string[];
+  discipline?: string[];
+  level?: string[];
+  equipment?: string[];
+  channel?: string[];
 }
 
 export interface CatalogSearchPageData extends CatalogSearchResult {
   query: string;
   queryError: 'too_long' | null;
   body: string[];
+  discipline: string[];
+  level: string[];
+  equipment: string[];
+  channel: string[];
 }
 
 export async function loadCatalogSearchPage(
@@ -31,7 +40,11 @@ export async function loadCatalogSearchPage(
   options: CatalogSearchPageOptions = {},
 ): Promise<CatalogSearchPageData> {
   const parsed = parseSearchQuery(options.query);
-  const body = options.body ?? [];
+  const body = normalizeFacetValues(options.body);
+  const discipline = normalizeFacetValues(options.discipline);
+  const level = normalizeFacetValues(options.level);
+  const equipment = normalizeFacetValues(options.equipment);
+  const channel = normalizeFacetValues(options.channel);
   if (parsed.tooLong) {
     return {
       routines: [],
@@ -42,11 +55,30 @@ export async function loadCatalogSearchPage(
       query: parsed.text,
       queryError: 'too_long',
       body,
+      discipline,
+      level,
+      equipment,
+      channel,
     };
   }
   try {
-    const result = await service.searchPublishedRoutines(parsed.text, options.cursor, body);
-    return { ...result, query: parsed.text, queryError: null, body };
+    const result = await service.searchPublishedRoutines(parsed.text, options.cursor, {
+      body,
+      discipline,
+      level,
+      equipment,
+      channel,
+    });
+    return {
+      ...result,
+      query: parsed.text,
+      queryError: null,
+      body,
+      discipline,
+      level,
+      equipment,
+      channel,
+    };
   } catch {
     throw error(503, 'Catalog unavailable');
   }

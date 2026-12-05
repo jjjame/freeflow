@@ -1,25 +1,45 @@
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
 import {
+  BLOCKS_TAG,
+  CHANNEL_ID,
+  COMBINATION_TAG,
+  DISCIPLINE_ROUTINE_IDS,
+  DRAFT_CHANNEL_ID,
   DRAFT_ROUTINE_CHANNEL,
   DRAFT_ROUTINE_DURATION_SECONDS,
   DRAFT_ROUTINE_ID,
   DRAFT_ROUTINE_TITLE,
+  EQUIPMENT_ROUTINE_IDS,
+  EXPERIENCE_LEVEL_ROUTINE_IDS,
+  FULL_BODY_TAG,
+  HIPS_TAG,
+  INTERMEDIATE_TAG,
   NON_PUBLIC_ROUTINES,
   PUBLIC_ROUTINE_ORDER,
   PUBLISHED_ROUTINE_CHANNEL,
   PUBLISHED_ROUTINE_ID,
   PUBLISHED_ROUTINE_TITLE,
   PUBLISHED_ROUTINES,
+  REVIEW_BEGINNER_TAG,
+  REVIEW_MAT_TAG,
+  REVIEW_MOBILITY_TAG,
+  SECOND_CHANNEL_ID,
   SECOND_ROUTINE_CHANNEL,
+  STRETCHING_TAG,
+  UNAVAILABLE_CHANNEL_ID,
   UNAVAILABLE_ROUTINE_ID,
   UNAVAILABLE_ROUTINE_TITLE,
   UNPUBLISHED_ROUTINE_TITLE,
+  UNSPECIFIED_FACET_ROUTINE_ID,
+  YOGA_TAG,
   type CatalogFixtureRoutine,
 } from '../../src/lib/catalog-fixture';
 import {
   SEARCH_QUERY_MAX_LENGTH,
   type CatalogRoutine,
+  type CatalogSearchFilters,
   type CatalogSearchResult,
 } from '../../src/lib/catalog';
 import {
@@ -64,6 +84,11 @@ function expectedRoutines(ids: string[]): CatalogRoutine[] {
   return ids.map((id) => catalogRoutine(publishedById.get(id) as CatalogFixtureRoutine));
 }
 
+function publicOrder(ids: string[]): string[] {
+  const selected = new Set(ids);
+  return PUBLIC_ROUTINE_ORDER.filter((id) => selected.has(id));
+}
+
 const unavailableRoutine = catalogRoutine(
   NON_PUBLIC_ROUTINES.find(
     (routine) => routine.id === UNAVAILABLE_ROUTINE_ID,
@@ -93,6 +118,9 @@ const unavailableService: CatalogService = {
     throw new CatalogUnavailableError();
   },
   async searchPublishedRoutines() {
+    throw new CatalogUnavailableError();
+  },
+  async listChannelOptions() {
     throw new CatalogUnavailableError();
   },
   async getPublishedRoutine() {
@@ -274,7 +302,7 @@ describe('catalog service with real PostgreSQL', () => {
 describe('body-focus filtering with real PostgreSQL', () => {
   it('includes the parent tag and every descendant when a parent body area is selected', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, ['upper-body']);
+    const result = await service.searchPublishedRoutines('', null, { body: ['upper-body'] });
     const expectedIds = [
       '10000000-0000-4000-8000-000000000001',
       '10000000-0000-4000-8000-000000000004',
@@ -293,7 +321,7 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('includes a grandchild, a child and the parent tag without duplicating a routine', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, ['shoulders']);
+    const result = await service.searchPublishedRoutines('', null, { body: ['shoulders'] });
     const expectedIds = [
       '10000000-0000-4000-8000-000000000001',
       '10000000-0000-4000-8000-000000000004',
@@ -310,7 +338,7 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('treats full body as an ordinary tag rather than a universal body match', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, ['full-body']);
+    const result = await service.searchPublishedRoutines('', null, { body: ['full-body'] });
     expect(result.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000017']));
     expect(result.totalCount).toBe(1);
     expect(result.routines.map((routine) => routine.id)).not.toContain(
@@ -323,7 +351,9 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('broadens the body facet with multiple selected values', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, ['hips', 'upper-body']);
+    const result = await service.searchPublishedRoutines('', null, {
+      body: ['hips', 'upper-body'],
+    });
     const expectedIds = [
       '10000000-0000-4000-8000-000000000001',
       '10000000-0000-4000-8000-000000000002',
@@ -348,24 +378,24 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('combines the body facet with the keyword search', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('morning', null, ['hips']);
+    const result = await service.searchPublishedRoutines('morning', null, { body: ['hips'] });
     expect(result.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000009']));
     expect(result.totalCount).toBe(1);
   });
 
   it('excludes a routine without body focus while body filtering is active', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const active = await service.searchPublishedRoutines('desk', null, ['hips']);
+    const active = await service.searchPublishedRoutines('desk', null, { body: ['hips'] });
     expect(active.routines).toEqual([]);
     expect(active.totalCount).toBe(0);
-    const cleared = await service.searchPublishedRoutines('desk', null, []);
+    const cleared = await service.searchPublishedRoutines('desk', null, { body: [] });
     expect(cleared.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000006']));
     expect(cleared.totalCount).toBe(1);
   });
 
   it('keeps the body facet subject to published and available visibility', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, ['hips']);
+    const result = await service.searchPublishedRoutines('', null, { body: ['hips'] });
     const expectedIds = [
       '10000000-0000-4000-8000-000000000002',
       '10000000-0000-4000-8000-000000000005',
@@ -384,7 +414,9 @@ describe('body-focus filtering with real PostgreSQL', () => {
 
   it('ignores an unknown body slug while applying the known selection', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
-    const result = await service.searchPublishedRoutines('', null, ['not-a-body-tag', 'hips']);
+    const result = await service.searchPublishedRoutines('', null, {
+      body: ['not-a-body-tag', 'hips'],
+    });
     const expectedIds = [
       '10000000-0000-4000-8000-000000000002',
       '10000000-0000-4000-8000-000000000005',
@@ -401,12 +433,14 @@ describe('body-focus filtering with real PostgreSQL', () => {
   it('preserves the body filter through keyset pagination', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const bodyValues = ['full-body', 'upper-body', 'lower-body'];
-    const first = await service.searchPublishedRoutines('', null, bodyValues);
+    const first = await service.searchPublishedRoutines('', null, { body: bodyValues });
     expect(first.routines).toHaveLength(24);
     expect(first.totalCount).toBe(25);
     expect(first.pageCount).toBe(2);
     expect(first.nextCursor).not.toBeNull();
-    const second = await service.searchPublishedRoutines('', first.nextCursor, bodyValues);
+    const second = await service.searchPublishedRoutines('', first.nextCursor, {
+      body: bodyValues,
+    });
     expect(second.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000026']));
     expect(second.totalCount).toBe(25);
     expect(second.pageNumber).toBe(2);
@@ -421,6 +455,337 @@ describe('body-focus filtering with real PostgreSQL', () => {
     expect(data.totalCount).toBe(1);
     expect(data.query).toBe('');
     expect(data.queryError).toBeNull();
+  });
+});
+
+describe('catalog facet filters with real PostgreSQL', () => {
+  it.each<[string, string[]]>([
+    [REVIEW_MOBILITY_TAG.slug, DISCIPLINE_ROUTINE_IDS.mobility],
+    [YOGA_TAG.slug, DISCIPLINE_ROUTINE_IDS.yoga],
+    [STRETCHING_TAG.slug, DISCIPLINE_ROUTINE_IDS.stretching],
+    [COMBINATION_TAG.slug, DISCIPLINE_ROUTINE_IDS.combination],
+  ])('returns only routines carrying the discipline %s', async (slug, expectedIds) => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, { discipline: [slug] });
+    expect(result.routines).toEqual(expectedRoutines(publicOrder(expectedIds)));
+    expect(result.totalCount).toBe(expectedIds.length);
+  });
+
+  it.each<[string, string[]]>([
+    [REVIEW_BEGINNER_TAG.slug, EXPERIENCE_LEVEL_ROUTINE_IDS.beginner],
+    [INTERMEDIATE_TAG.slug, EXPERIENCE_LEVEL_ROUTINE_IDS.intermediate],
+    ['advanced', EXPERIENCE_LEVEL_ROUTINE_IDS.advanced],
+  ])('returns only routines carrying the experience level %s', async (slug, expectedIds) => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, { level: [slug] });
+    expect(result.routines).toEqual(expectedRoutines(publicOrder(expectedIds)));
+    expect(result.totalCount).toBe(expectedIds.length);
+  });
+
+  it.each<[string, string[]]>([
+    [REVIEW_MAT_TAG.slug, EQUIPMENT_ROUTINE_IDS.mat],
+    [BLOCKS_TAG.slug, EQUIPMENT_ROUTINE_IDS.blocks],
+    ['strap', EQUIPMENT_ROUTINE_IDS.strap],
+  ])('returns only routines carrying the equipment %s', async (slug, expectedIds) => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, { equipment: [slug] });
+    expect(result.routines).toEqual(expectedRoutines(publicOrder(expectedIds)));
+    expect(result.totalCount).toBe(expectedIds.length);
+  });
+
+  it.each<[string, number]>([
+    [CHANNEL_ID, 14],
+    [SECOND_CHANNEL_ID, 12],
+  ])(
+    'returns only published available routines from channel %s',
+    async (channelId, expectedCount) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const expectedIds = PUBLIC_ROUTINE_ORDER.filter(
+        (id) => publishedById.get(id)?.channelId === channelId,
+      );
+      expect(expectedIds).toHaveLength(expectedCount);
+      const result = await service.searchPublishedRoutines('', null, { channel: [channelId] });
+      expect(result.routines).toEqual(expectedRoutines(expectedIds));
+      expect(result.totalCount).toBe(expectedCount);
+    },
+  );
+
+  it('broadens the discipline facet with multiple selected values', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      discipline: [YOGA_TAG.slug, COMBINATION_TAG.slug],
+    });
+    const expectedIds = publicOrder([
+      ...DISCIPLINE_ROUTINE_IDS.yoga,
+      ...DISCIPLINE_ROUTINE_IDS.combination,
+    ]);
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(11);
+  });
+
+  it('broadens the experience level facet with multiple selected values', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      level: [REVIEW_BEGINNER_TAG.slug, 'advanced'],
+    });
+    const expectedIds = publicOrder([
+      ...EXPERIENCE_LEVEL_ROUTINE_IDS.beginner,
+      ...EXPERIENCE_LEVEL_ROUTINE_IDS.advanced,
+    ]);
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(17);
+  });
+
+  it('broadens the equipment facet with multiple selected values', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      equipment: [REVIEW_MAT_TAG.slug, 'strap'],
+    });
+    const expectedIds = publicOrder([...EQUIPMENT_ROUTINE_IDS.mat, ...EQUIPMENT_ROUTINE_IDS.strap]);
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(16);
+  });
+
+  it('combines discipline, experience level and equipment conjunctively', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      discipline: [YOGA_TAG.slug],
+      level: [INTERMEDIATE_TAG.slug],
+      equipment: [BLOCKS_TAG.slug],
+    });
+    const expectedIds = [
+      '10000000-0000-4000-8000-000000000010',
+      '10000000-0000-4000-8000-000000000011',
+      '10000000-0000-4000-8000-000000000012',
+      '10000000-0000-4000-8000-000000000013',
+    ];
+    expect(result.routines).toEqual(expectedRoutines(expectedIds));
+    expect(result.totalCount).toBe(4);
+  });
+
+  it('combines facet filters with the keyword search', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('stretch', null, {
+      discipline: [YOGA_TAG.slug],
+      level: [INTERMEDIATE_TAG.slug],
+      equipment: [BLOCKS_TAG.slug],
+    });
+    expect(result.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000013']));
+    expect(result.totalCount).toBe(1);
+  });
+
+  it('combines body focus with a discipline filter', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      body: ['hips'],
+      discipline: [YOGA_TAG.slug],
+    });
+    expect(result.routines).toEqual(
+      expectedRoutines([
+        '10000000-0000-4000-8000-000000000010',
+        '10000000-0000-4000-8000-000000000011',
+      ]),
+    );
+    expect(result.totalCount).toBe(2);
+  });
+
+  it('combines a channel with a discipline filter', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const result = await service.searchPublishedRoutines('', null, {
+      channel: [SECOND_CHANNEL_ID],
+      discipline: [YOGA_TAG.slug],
+    });
+    expect(result.routines).toEqual(expectedRoutines(['10000000-0000-4000-8000-000000000015']));
+    expect(result.totalCount).toBe(1);
+  });
+
+  it.each<[string, CatalogSearchFilters, string[]]>([
+    ['discipline', { discipline: [REVIEW_MOBILITY_TAG.slug] }, DISCIPLINE_ROUTINE_IDS.mobility],
+    [
+      'experience level',
+      { level: [REVIEW_BEGINNER_TAG.slug] },
+      EXPERIENCE_LEVEL_ROUTINE_IDS.beginner,
+    ],
+    ['equipment', { equipment: [REVIEW_MAT_TAG.slug] }, EQUIPMENT_ROUTINE_IDS.mat],
+  ])(
+    'keeps the %s facet subject to published and available visibility',
+    async (_, filters, expectedIds) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const result = await service.searchPublishedRoutines('', null, filters);
+      expect(result.routines).toEqual(expectedRoutines(publicOrder(expectedIds)));
+      expect(result.totalCount).toBe(expectedIds.length);
+      const serialized = JSON.stringify(result);
+      for (const routine of NON_PUBLIC_ROUTINES) {
+        expect(serialized).not.toContain(routine.id);
+        expect(serialized).not.toContain(routine.title);
+      }
+    },
+  );
+
+  it('keeps the channel facet subject to published and available visibility', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const draft = await service.searchPublishedRoutines('', null, { channel: [DRAFT_CHANNEL_ID] });
+    expect(draft.routines).toEqual([]);
+    expect(draft.totalCount).toBe(0);
+    const unavailable = await service.searchPublishedRoutines('', null, {
+      channel: [UNAVAILABLE_CHANNEL_ID],
+    });
+    expect(unavailable.routines).toEqual([]);
+    expect(unavailable.totalCount).toBe(0);
+    const published = await service.searchPublishedRoutines('', null, { channel: [CHANNEL_ID] });
+    expect(published.totalCount).toBe(14);
+    const serialized = JSON.stringify(published);
+    for (const routine of NON_PUBLIC_ROUTINES) {
+      expect(serialized).not.toContain(routine.id);
+      expect(serialized).not.toContain(routine.title);
+    }
+  });
+
+  const unknownFacetCases: Array<{
+    label: string;
+    mixed: CatalogSearchFilters;
+    unknownOnly: CatalogSearchFilters;
+    expectedIds: string[];
+  }> = [
+    {
+      label: 'discipline',
+      mixed: { discipline: [HIPS_TAG.slug, 'not-a-discipline', REVIEW_MOBILITY_TAG.slug] },
+      unknownOnly: { discipline: [HIPS_TAG.slug, 'not-a-discipline'] },
+      expectedIds: DISCIPLINE_ROUTINE_IDS.mobility,
+    },
+    {
+      label: 'experience level',
+      mixed: { level: [FULL_BODY_TAG.slug, 'not-a-level', REVIEW_BEGINNER_TAG.slug] },
+      unknownOnly: { level: [FULL_BODY_TAG.slug, 'not-a-level'] },
+      expectedIds: EXPERIENCE_LEVEL_ROUTINE_IDS.beginner,
+    },
+    {
+      label: 'equipment',
+      mixed: { equipment: [YOGA_TAG.slug, 'not-an-equipment', REVIEW_MAT_TAG.slug] },
+      unknownOnly: { equipment: [YOGA_TAG.slug, 'not-an-equipment'] },
+      expectedIds: EQUIPMENT_ROUTINE_IDS.mat,
+    },
+  ];
+
+  it.each(unknownFacetCases)(
+    'ignores a non-$label slug while applying a known selection',
+    async ({ mixed, unknownOnly, expectedIds }) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const known = await service.searchPublishedRoutines('', null, mixed);
+      expect(known.routines).toEqual(expectedRoutines(publicOrder(expectedIds)));
+      expect(known.totalCount).toBe(expectedIds.length);
+      const ignored = await service.searchPublishedRoutines('', null, unknownOnly);
+      expect(ignored.routines).toEqual(firstPage);
+      expect(ignored.totalCount).toBe(26);
+    },
+  );
+
+  it('ignores invalid and unknown channel ids', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const unknownOnly = await service.searchPublishedRoutines('', null, {
+      channel: ['not-a-channel', randomUUID()],
+    });
+    expect(unknownOnly.routines).toEqual(firstPage);
+    expect(unknownOnly.totalCount).toBe(26);
+    const mixed = await service.searchPublishedRoutines('', null, {
+      channel: [randomUUID(), CHANNEL_ID],
+    });
+    const expectedIds = PUBLIC_ROUTINE_ORDER.filter(
+      (id) => publishedById.get(id)?.channelId === CHANNEL_ID,
+    );
+    expect(mixed.routines).toEqual(expectedRoutines(expectedIds));
+    expect(mixed.totalCount).toBe(14);
+  });
+
+  it.each<[string, CatalogSearchFilters]>([
+    ['discipline', { discipline: [REVIEW_MOBILITY_TAG.slug] }],
+    ['experience level', { level: [REVIEW_BEGINNER_TAG.slug] }],
+    ['equipment', { equipment: [REVIEW_MAT_TAG.slug] }],
+  ])(
+    'excludes a routine without %s while active and returns it when cleared',
+    async (_, filters) => {
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const active = await service.searchPublishedRoutines('Wind-Down Stretch', null, filters);
+      expect(active.routines).toEqual([]);
+      expect(active.totalCount).toBe(0);
+      const cleared = await service.searchPublishedRoutines('Wind-Down Stretch', null, {});
+      expect(cleared.routines.map((routine) => routine.id)).toEqual([UNSPECIFIED_FACET_ROUTINE_ID]);
+      expect(cleared.totalCount).toBe(1);
+    },
+  );
+
+  it('lists only channels with a published available routine in name order', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const options = await service.listChannelOptions();
+    expect(options).toEqual([
+      { id: CHANNEL_ID, displayName: PUBLISHED_ROUTINE_CHANNEL },
+      { id: SECOND_CHANNEL_ID, displayName: SECOND_ROUTINE_CHANNEL },
+    ]);
+  });
+
+  it('orders channel options case-insensitively and breaks ties by id', async () => {
+    const suffix = randomUUID();
+    const displayName = `aaa Lowercase Tie ${suffix}`;
+    const channelIds = [randomUUID(), randomUUID()].sort();
+    const routineIds = channelIds.map(() => randomUUID());
+    const pool = new Pool({ connectionString: TEST_DATABASE_URL });
+    try {
+      for (let index = 0; index < channelIds.length; index += 1) {
+        await pool.query(
+          'INSERT INTO channels (id, youtube_channel_id, display_name) VALUES ($1, $2, $3)',
+          [channelIds[index], `UC-${randomUUID()}`, displayName],
+        );
+        await pool.query(
+          `INSERT INTO routines
+             (id, youtube_video_id, channel_id, title, duration_seconds, status, source_status)
+           VALUES ($1, $2, $3, $4, $5, 'published', 'available')`,
+          [
+            routineIds[index],
+            `video-${randomUUID()}`,
+            channelIds[index],
+            `Tie Break Routine ${suffix} ${index}`,
+            600,
+          ],
+        );
+      }
+      const service = getCatalogService(TEST_DATABASE_URL);
+      const options = await service.listChannelOptions();
+      const matching = options.filter((option) => option.displayName === displayName);
+      expect(matching).toEqual(channelIds.map((id) => ({ id, displayName })));
+      expect(options[0]).toEqual({ id: channelIds[0], displayName });
+      const lowerNames = options.map((option) => option.displayName.toLowerCase());
+      expect(lowerNames).toEqual([...lowerNames].sort());
+    } finally {
+      await pool.query('DELETE FROM routines WHERE id = ANY($1::uuid[])', [routineIds]);
+      await pool.query('DELETE FROM channels WHERE id = ANY($1::uuid[])', [channelIds]);
+      await pool.end();
+    }
+  });
+
+  it('returns the normalised facet selections from the page seam', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const data = await loadCatalogSearchPage(service, {
+      query: '   ',
+      body: [' hips ', '', 'hips'],
+      discipline: [' yoga ', '   ', 'yoga'],
+      level: [' intermediate ', 'intermediate'],
+      equipment: [' blocks ', ''],
+      channel: [` ${CHANNEL_ID} `, CHANNEL_ID],
+    });
+    expect(data.query).toBe('');
+    expect(data.queryError).toBeNull();
+    expect(data.body).toEqual(['hips']);
+    expect(data.discipline).toEqual(['yoga']);
+    expect(data.level).toEqual(['intermediate']);
+    expect(data.equipment).toEqual(['blocks']);
+    expect(data.channel).toEqual([CHANNEL_ID]);
+    expect(data.routines).toEqual(
+      expectedRoutines([
+        '10000000-0000-4000-8000-000000000010',
+        '10000000-0000-4000-8000-000000000011',
+      ]),
+    );
+    expect(data.totalCount).toBe(2);
   });
 });
 
@@ -470,6 +835,9 @@ describe('public page data with real PostgreSQL', () => {
       async searchPublishedRoutines() {
         searchCalls += 1;
         return emptySearchResult;
+      },
+      async listChannelOptions() {
+        return [];
       },
       async getPublishedRoutine() {
         return null;
