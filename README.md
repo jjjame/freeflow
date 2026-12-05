@@ -165,6 +165,7 @@ npm run admin:disable -- admin@example.com
 | `make typecheck` | Run svelte-check |
 | `make db-start` / `make db-stop` | Start or stop the local PostgreSQL container |
 | `make db-migrate` / `make db-seed` | Apply migrations or seed the database |
+| `make sync` | Run the YouTube sync import once through `npm run jobs:sync` |
 | `make help` | List supported targets |
 
 The npm scripts remain canonical and every Make target delegates to them:
@@ -201,6 +202,29 @@ that stage, so dev-only Vite tooling never enters the image. The runtime copies
 only `build/`, production `node_modules` and `package.json`, runs as the non-root
 `node` user with `NODE_ENV=production`, and starts with `npm run start`. `PORT`
 and secrets come from Railway platform variables.
+
+## Scheduled sync
+
+Railway runs the YouTube sync in a separate sync service built from the same
+repository and image. Configure its cron schedule to run every six hours, for
+example `0 */6 * * *`, with the command `npm run jobs:sync`. That command is the
+same import entrypoint as the manual `make sync` target. Set `DATABASE_URL`,
+`DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and `YOUTUBE_API_BASE_URL` on the
+sync service. `YOUTUBE_API_KEY` is required only on the sync service and stays
+server-only; the web service starts and serves without it.
+
+An overlapping sync skips instead of waiting: the advisory lock makes the second
+run finish as `skipped` with reason `already_running` and it makes no YouTube
+requests. A channel request that still fails after three bounded attempts marks
+the run `failed` and records one source-item issue. Failed runs leave existing
+routines, editorial fields, tags and publication state untouched, so they do not
+mass-unpublish or duplicate routines, and a later successful run reconciles the
+same routine identity. Administrators inspect recent runs and source-item issues
+at `/admin/imports`.
+
+The repository documents this operator configuration but cannot prove the
+deployed Railway schedule. Confirm the cron setting and sync service variables
+in Railway after deployment.
 
 Build and run the image:
 

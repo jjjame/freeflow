@@ -128,6 +128,31 @@ printing its value. `ORIGIN` drives Better Auth's base URL and trusted origins
 and the secure-cookie policy, so staging and production must use their absolute
 `https://` origin.
 
+## Scheduled sync service
+
+Deploy the YouTube sync as a separate Railway sync service using the same
+repository and image as the web service. Configure a six-hour cron schedule, for
+example `0 */6 * * *`, with `npm run jobs:sync` as the command. The npm script
+invokes the same import entrypoint as the manual `make sync` target.
+
+Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and
+`YOUTUBE_API_BASE_URL` on the sync service. `YOUTUBE_API_KEY` is required only
+there and remains server-only; web startup does not need it. The web service
+continues to run migrations, health checks and the application process.
+
+The sync uses a PostgreSQL advisory lock. An overlapping run skips immediately
+instead of waiting, records a `skipped` run with reason `already_running`, and
+makes no YouTube requests. A channel request is retried at most three times.
+When all attempts fail, the run is marked `failed` with one source-item
+`request_failed` issue. The failed refresh leaves existing routines, editorial
+fields, tags and publication state untouched, so it does not mass-unpublish or
+duplicate routines; a later successful run reconciles the same routine identity.
+Administrators inspect recent runs and source-item issues at `/admin/imports`.
+
+The repository records the required operator configuration but cannot prove the
+deployed Railway schedule. After deployment, confirm the cron setting, command
+and sync service variables in Railway.
+
 ## Administrator sessions and recovery
 
 Administrators sign in at `/admin/login` with email and password. Public
