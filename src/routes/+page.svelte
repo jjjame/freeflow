@@ -179,10 +179,17 @@
 <h2>Search results</h2>
 <p role="status">{statusText}</p>
 
+{#if data.ignoredFilters.length > 0}
+  <p role="status">
+    Some URL filters were ignored because they are invalid or no longer available:
+    {data.ignoredFilters.join(', ')}.
+  </p>
+{/if}
+
 {#if data.queryError === 'too_long'}
   <p role="alert">Search is limited to 200 characters. Shorten your search and try again.</p>
 {:else if data.routines.length === 0}
-  <p>No routines found.</p>
+  <p>No routines found for the selected search and filters.</p>
   <a href="/">Clear search</a>
 {:else}
   <ul>
