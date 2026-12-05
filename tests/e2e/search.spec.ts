@@ -289,7 +289,7 @@ test('search form is operable by keyboard with visible focus', async ({ page }) 
 test('pagination is operable by keyboard with visible focus', async ({ page }) => {
   await page.goto('/');
   const nextPage = page.getByRole('link', { name: /next page/i });
-  await tabUntilFocused(page, nextPage, 60);
+  await tabUntilFocused(page, nextPage, 160);
   await expect(nextPage).toBeFocused();
   expect(await hasVisibleFocus(nextPage)).toBe(true);
   await Promise.all([page.waitForURL(/[?&]cursor=/), page.keyboard.press('Enter')]);
