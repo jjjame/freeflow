@@ -127,10 +127,10 @@
 </section>
 
 <section aria-labelledby="export-heading">
-  <h2 id="export-heading">Verified administrator export</h2>
+  <h2 id="export-heading">Administrator export request</h2>
   <form method="post" action="?/export" aria-labelledby="export-heading">
     <fieldset>
-      <legend>Verified administrator export</legend>
+      <legend>Administrator export request</legend>
       <div class="field">
         <label for="export-email">Target admin email</label>
         <input
@@ -178,10 +178,10 @@
 </section>
 
 <section aria-labelledby="delete-heading">
-  <h2 id="delete-heading">Verified administrator deletion</h2>
+  <h2 id="delete-heading">Delete administrator data</h2>
   <form method="post" action="?/delete" aria-labelledby="delete-heading">
     <fieldset>
-      <legend>Verified administrator deletion</legend>
+      <legend>Delete administrator data</legend>
       <div class="field">
         <label for="delete-email">Target admin email</label>
         <input
