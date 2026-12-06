@@ -165,6 +165,39 @@ npm run admin:password -- admin@example.com
 npm run admin:disable -- admin@example.com
 ```
 
+## Channel removal operations
+
+The channel allowlist at `/admin/channels` controls which YouTube channels the
+sync imports. Migration `0007_channels_enabled` adds a required `enabled` flag
+that defaults existing channels to enabled.
+
+To remove a channel, an administrator opens its allowlist entry and selects
+**Disable channel**. Disabling is effective immediately:
+
+- every published routine belonging to the channel becomes unpublished and its
+  version increments; drafts and already-unpublished routines keep their state;
+- public listing, search and routine URLs stop serving those routines, and a
+  former public URL returns not-found;
+- the next sync skips the disabled channel entirely, so no new upload is
+  imported from it;
+- one `channel.disabled` audit event records the acting administrator, the
+  channel, the previous and new state, and how many routines were unpublished.
+
+Submitting the same disable or enable action again is idempotent. It leaves the
+state and routine versions unchanged and writes no second audit event; the page
+reports that the channel already has that status.
+
+To restore the channel, an administrator selects **Enable channel**. Enabling
+resumes imports, so a later sync may create new drafts from the channel. Every
+former routine stays unpublished until an administrator reviews and publishes
+it explicitly; enabling never republishes old content. One `channel.enabled`
+audit event records the acting administrator and the transition.
+
+If an import or publication problem is traced to a channel, disable it rather
+than deleting the channel row. Identities, editorial overrides, tags, review
+history and audit events are retained. Re-enable only when new imports are
+wanted, and review former routines before republishing them.
+
 ## Deploy staging
 
 1. Merge the change into `feature/freeflow-v1` and confirm the required CI
