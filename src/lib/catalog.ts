@@ -1,4 +1,5 @@
 import { normalizeDurationRangeIds } from './duration-ranges';
+import type { TagKind } from './taxonomy';
 
 export type RoutineStatus = 'draft' | 'published' | 'unpublished';
 export type SourceStatus = 'available' | 'unavailable';
@@ -14,6 +15,18 @@ export interface CatalogRoutine {
   channel: string;
   durationSeconds: number;
   sourceStatus: SourceStatus;
+}
+
+export interface RoutineTag {
+  id: string;
+  kind: TagKind;
+  name: string;
+  slug: string;
+}
+
+export interface CatalogRoutineDetail extends CatalogRoutine {
+  youtubeVideoId: string;
+  tags: RoutineTag[];
 }
 
 export const SEARCH_QUERY_MAX_LENGTH = 200;
@@ -54,7 +67,7 @@ export interface CatalogService {
     filters?: CatalogSearchFilters,
   ): Promise<CatalogSearchResult>;
   listChannelOptions(): Promise<CatalogChannelOption[]>;
-  getPublishedRoutine(id: string): Promise<CatalogRoutine | null>;
+  getPublishedRoutine(id: string): Promise<CatalogRoutineDetail | null>;
 }
 
 export function parseSearchQuery(raw: string | null | undefined): SearchQuery {
