@@ -67,10 +67,7 @@ async function seededAdminId(): Promise<string> {
 
 async function createFreshActor(): Promise<{ id: string; email: string }> {
   const email = `source-check-actor-${randomUUID()}@freeflow.test`;
-  const account = await createAdminAccount(TEST_DATABASE_URL, {
-    email,
-    password: actorPassword,
-  });
+  const account = await createAdminAccount(TEST_DATABASE_URL, { email, password: actorPassword });
   createdUserIds.add(account.id);
   return { id: account.id, email };
 }
@@ -113,10 +110,7 @@ async function insertRoutine(input: {
       input.sourceStatus,
     ],
   );
-  await query('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [
-    id,
-    HIPS_TAG.id,
-  ]);
+  await query('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [id, HIPS_TAG.id]);
   createdRoutineIds.add(id);
   return { id, videoId, title, token };
 }
@@ -127,7 +121,7 @@ async function readRoutine(routineId: string): Promise<RoutineRow | undefined> {
        FROM routines WHERE id = $1`,
     [routineId],
   );
-  return rows[0] as RoutineRow | undefined;
+  return rows[0] as unknown as RoutineRow | undefined;
 }
 
 async function routineTagIds(routineId: string): Promise<string[]> {
@@ -462,13 +456,14 @@ describe('source status counts', () => {
     const channel = await createChannel();
     const before = await countSourceStatuses(TEST_DATABASE_URL);
     await insertRoutine({ channelId: channel.id, status: 'draft', sourceStatus: 'available' });
-    await insertRoutine({ channelId: channel.id, status: 'unpublished', sourceStatus: 'unavailable' });
+    await insertRoutine({
+      channelId: channel.id,
+      status: 'unpublished',
+      sourceStatus: 'unavailable',
+    });
 
     const after = await countSourceStatuses(TEST_DATABASE_URL);
 
-    expect(after).toEqual({
-      available: before.available + 1,
-      unavailable: before.unavailable + 1,
-    });
+    expect(after).toEqual({ available: before.available + 1, unavailable: before.unavailable + 1 });
   });
 });

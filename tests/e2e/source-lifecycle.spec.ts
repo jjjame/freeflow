@@ -143,10 +143,7 @@ async function submissionFor(page: Page, form: Locator, button: Locator): Promis
 }
 
 test.beforeEach(async ({ browserName }) => {
-  test.skip(
-    browserName !== 'chromium',
-    'fixture source checks share one database across projects',
-  );
+  test.skip(browserName !== 'chromium', 'fixture source checks share one database across projects');
 });
 
 test.afterEach(async () => {
@@ -259,11 +256,7 @@ test('redirects an unauthenticated source check to login without mutation', asyn
   await signIn(page);
   await page.goto(`/admin/routines/${routine.id}`);
   await expect(sourceCheckForm(page)).toBeVisible();
-  const submission = await submissionFor(
-    page,
-    sourceCheckForm(page),
-    sourceCheckButton(page),
-  );
+  const submission = await submissionFor(page, sourceCheckForm(page), sourceCheckButton(page));
 
   const response = await request.post(submission.url, {
     form: submission.fields,
@@ -292,11 +285,7 @@ test('redirects a disabled admin source check to login without mutation', async 
   await signInAs(page, email, e2eAdminPassword);
   await page.goto(`/admin/routines/${routine.id}`);
   await expect(sourceCheckForm(page)).toBeVisible();
-  const submission = await submissionFor(
-    page,
-    sourceCheckForm(page),
-    sourceCheckButton(page),
-  );
+  const submission = await submissionFor(page, sourceCheckForm(page), sourceCheckButton(page));
   await setAdminDisabled(TEST_DATABASE_URL, email, true);
 
   const response = await page.request.post(submission.url, {
@@ -322,6 +311,6 @@ test('shows source availability counts on the imports page', async ({ page }) =>
   const region = page.getByRole('region', { name: /source availability/i });
   await expect(region).toBeVisible();
   const text = await region.innerText();
-  expect(text).toMatch(/available\s*[:\-]?\s*\d+/i);
-  expect(text).toMatch(/unavailable\s*[:\-]?\s*\d+/i);
+  expect(text).toMatch(/available\s*[:-]?\s*\d+/i);
+  expect(text).toMatch(/unavailable\s*[:-]?\s*\d+/i);
 });

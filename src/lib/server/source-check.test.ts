@@ -4,11 +4,7 @@ import {
   resolveSourceCheckClient,
   type SourceCheckClientOptions,
 } from './source-check';
-import {
-  YoutubeRequestError,
-  type YoutubeClient,
-  type YoutubeVideo,
-} from './youtube';
+import { YoutubeRequestError, type YoutubeClient, type YoutubeVideo } from './youtube';
 
 function video(overrides: Partial<YoutubeVideo> = {}): YoutubeVideo {
   return {
@@ -128,12 +124,9 @@ describe('source check client resolution', () => {
   };
 
   it('returns the caller-supplied client unchanged', () => {
-    expect(
-      resolveSourceCheckClient({
-        env: { NODE_ENV: 'test' },
-        client: unaffectedClient,
-      }),
-    ).toBe(unaffectedClient);
+    expect(resolveSourceCheckClient({ env: { NODE_ENV: 'test' }, client: unaffectedClient })).toBe(
+      unaffectedClient,
+    );
   });
 
   it('ignores the fixture mapping in production', () => {
@@ -141,9 +134,7 @@ describe('source check client resolution', () => {
       resolveSourceCheckClient({
         env: {
           NODE_ENV: 'production',
-          YOUTUBE_SOURCE_CHECK_FIXTURES: JSON.stringify({
-            sourceVid01: ['unavailable'],
-          }),
+          YOUTUBE_SOURCE_CHECK_FIXTURES: JSON.stringify({ sourceVid01: ['unavailable'] }),
         },
       }),
     ).toBeNull();
@@ -160,8 +151,6 @@ describe('source check client resolution', () => {
     const second = await client.getVideos(['sourceVid01']);
     expect(classifySourceAvailability('sourceVid01', second)).toBe('available');
 
-    await expect(client.getVideos(['sourceVid01'])).rejects.toBeInstanceOf(
-      YoutubeRequestError,
-    );
+    await expect(client.getVideos(['sourceVid01'])).rejects.toBeInstanceOf(YoutubeRequestError);
   });
 });

@@ -205,10 +205,7 @@ describe('YouTube HTTP client', () => {
       baseUrl: `${server.baseUrl}/youtube/v3`,
     });
 
-    const videos = await client.getVideos([
-      FIXTURE_VIDEO_IDS.clear,
-      FIXTURE_VIDEO_IDS.uncertain,
-    ]);
+    const videos = await client.getVideos([FIXTURE_VIDEO_IDS.clear, FIXTURE_VIDEO_IDS.uncertain]);
 
     expect(videos.map((video) => video.videoId)).toEqual([FIXTURE_VIDEO_IDS.clear]);
   });

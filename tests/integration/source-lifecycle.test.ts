@@ -97,10 +97,7 @@ async function insertRoutine(input: {
       input.sourceStatus,
     ],
   );
-  await query('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [
-    id,
-    HIPS_TAG.id,
-  ]);
+  await query('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [id, HIPS_TAG.id]);
   createdRoutineIds.add(id);
   return { id, videoId, title, token };
 }
@@ -112,7 +109,7 @@ async function readRoutine(routineId: string): Promise<RoutineRow | undefined> {
        FROM routines WHERE id = $1`,
     [routineId],
   );
-  return rows[0] as RoutineRow | undefined;
+  return rows[0] as unknown as RoutineRow | undefined;
 }
 
 async function routineTagIds(routineId: string): Promise<string[]> {
@@ -125,7 +122,7 @@ async function routineTagIds(routineId: string): Promise<string[]> {
 
 async function routineAuditActions(routineId: string): Promise<string[]> {
   const rows = await query(
-    'SELECT action FROM audit_events WHERE metadata->>\'routineId\' = $1 ORDER BY created_at ASC, ctid ASC',
+    "SELECT action FROM audit_events WHERE metadata->>'routineId' = $1 ORDER BY created_at ASC, ctid ASC",
     [routineId],
   );
   return rows.map((row) => String(row.action));
@@ -257,7 +254,9 @@ describe('sync source lifecycle', () => {
       duration: 'PT11M',
     });
 
-    const result = await syncWith(sourceClient(channel.youtubeChannelId, routine.videoId, refreshed));
+    const result = await syncWith(
+      sourceClient(channel.youtubeChannelId, routine.videoId, refreshed),
+    );
 
     expect(result.status).toBe('completed');
     expect(await readRoutine(routine.id)).toMatchObject({
@@ -358,7 +357,11 @@ describe('sync source lifecycle', () => {
       sourceStatus: 'available',
     });
     const before = await readRoutine(routine.id);
-    const base = sourceClient(channel.youtubeChannelId, routine.videoId, sourceVideo(routine.videoId));
+    const base = sourceClient(
+      channel.youtubeChannelId,
+      routine.videoId,
+      sourceVideo(routine.videoId),
+    );
     const client: YoutubeClient = {
       ...base,
       async listUploads(playlistId, pageToken) {
@@ -401,7 +404,9 @@ describe('sync source lifecycle', () => {
     });
     const before = await readRoutine(routine.id);
     const candidate =
-      video === null ? null : { ...video, videoId: routine.videoId, channelId: channel.youtubeChannelId };
+      video === null
+        ? null
+        : { ...video, videoId: routine.videoId, channelId: channel.youtubeChannelId };
 
     const result = await syncWith(
       sourceClient(channel.youtubeChannelId, routine.videoId, candidate),
