@@ -44,6 +44,7 @@ interface ChannelRow {
 interface RoutineRow {
   id: string;
   channel_id: string;
+  youtube_video_id: string;
   source_status: SourceStatus;
 }
 
@@ -151,15 +152,12 @@ async function processItem(
       try {
         await client.query('BEGIN');
         const existing = await client.query<RoutineRow>(
-          'SELECT id, channel_id, source_status FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
+          'SELECT id, channel_id, youtube_video_id, source_status FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
           [videoId],
         );
         const routine = existing.rows[0];
         if (routine && routine.channel_id === channel.id) {
-          const outcome = classifySourceAvailability(
-            videoId,
-            video === undefined ? undefined : [video],
-          );
+          const outcome = classifySourceAvailability(videoId, video === undefined ? [] : [video]);
           if (outcome === 'unavailable' && routine.source_status === 'available') {
             await client.query(
               `UPDATE routines
@@ -220,7 +218,7 @@ async function processItem(
   try {
     await client.query('BEGIN');
     const existing = await client.query<RoutineRow>(
-      'SELECT id, channel_id, source_status FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
+      'SELECT id, channel_id, youtube_video_id, source_status FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
       [source.videoId],
     );
     const routine = existing.rows[0];
@@ -327,12 +325,26 @@ async function syncChannel(
     pageToken = page.nextPageToken ?? undefined;
   } while (pageToken);
 
+  const storedRoutines =
+    items.length > 0
+      ? await pool.query<RoutineRow>(
+          'SELECT id, channel_id, youtube_video_id, source_status FROM routines WHERE channel_id = $1',
+          [channel.id],
+        )
+      : null;
+
+  const uploadVideoIds = new Set<string>();
   const videoIds: string[] = [];
-  const collectedVideoIds = new Set<string>();
   for (const item of items) {
     const videoId = item.videoId;
-    if (videoId && !collectedVideoIds.has(videoId)) {
-      collectedVideoIds.add(videoId);
+    if (videoId && !uploadVideoIds.has(videoId)) {
+      uploadVideoIds.add(videoId);
+      videoIds.push(videoId);
+    }
+  }
+  for (const routine of storedRoutines?.rows ?? []) {
+    const videoId = routine.youtube_video_id;
+    if (videoId && !uploadVideoIds.has(videoId) && !videoIds.includes(videoId)) {
       videoIds.push(videoId);
     }
   }
@@ -349,6 +361,42 @@ async function syncChannel(
   for (const item of items) {
     const video = item.videoId ? videosById.get(item.videoId) : undefined;
     await processItem(pool, runId, channel, candidateFor(item, video), video, logger);
+  }
+
+  for (const routine of storedRoutines?.rows ?? []) {
+    const videoId = routine.youtube_video_id;
+    if (!videoId || uploadVideoIds.has(videoId)) {
+      continue;
+    }
+    const video = videosById.get(videoId);
+    if (video?.channelId !== undefined && video.channelId !== channel.youtube_channel_id) {
+      logger?.warn('import.item.rejected', {
+        runId,
+        channelId: channel.youtube_channel_id,
+        videoId,
+        reason: 'identity_conflict',
+      });
+      continue;
+    }
+    const outcome = classifySourceAvailability(videoId, video === undefined ? [] : [video]);
+    if (outcome === 'unknown') {
+      continue;
+    }
+    await pool.query(
+      `UPDATE routines
+          SET source_status = $2, updated_at = now()
+        WHERE id = $1`,
+      [routine.id, outcome],
+    );
+    if (outcome !== routine.source_status) {
+      logger?.info('import.item.source_status_changed', {
+        runId,
+        channelId: channel.youtube_channel_id,
+        videoId,
+        previousSourceStatus: routine.source_status,
+        sourceStatus: outcome,
+      });
+    }
   }
 }
 
