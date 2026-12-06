@@ -28,6 +28,13 @@
     }
     document.getElementById('channels-error')?.focus();
   });
+
+  $effect(() => {
+    if (!data.notice) {
+      return;
+    }
+    document.getElementById('channels-notice')?.focus();
+  });
 </script>
 
 <svelte:head>
@@ -38,6 +45,10 @@
 
 {#if form?.message}
   <p id="channels-error" role="alert" tabindex="-1">{form.message}</p>
+{/if}
+
+{#if data.notice}
+  <p id="channels-notice" role="status" tabindex="-1">{data.notice}</p>
 {/if}
 
 <form method="post" action="?/register" aria-labelledby="allowlist-channel-heading">
@@ -88,6 +99,7 @@
     <li>
       <h2>{channel.displayName}</h2>
       <p class="channel-id">YouTube channel ID: {channel.youtubeChannelId}</p>
+      <p>Status: {channel.enabled ? 'Enabled' : 'Disabled'}</p>
       {#if channel.lastAuditAction}
         <p class="audit">
           Last audited: {channel.lastAuditAction} at
@@ -121,6 +133,15 @@
           </fieldset>
         {/each}
         <button type="submit">Save defaults</button>
+      </form>
+      <form
+        method="post"
+        action="?/setEnabled"
+        aria-label={`Channel status for ${channel.displayName} (${channel.youtubeChannelId})`}
+      >
+        <input type="hidden" name="channelId" value={channel.id} />
+        <input type="hidden" name="enabled" value={channel.enabled ? 'false' : 'true'} />
+        <button type="submit">{channel.enabled ? 'Disable channel' : 'Enable channel'}</button>
       </form>
     </li>
   {/each}
@@ -183,5 +204,16 @@
     border: 1px solid currentColor;
     max-width: 40rem;
     padding: 0.5rem;
+  }
+
+  #channels-notice {
+    border: 1px solid currentColor;
+    max-width: 40rem;
+    padding: 0.5rem;
+  }
+
+  #channels-notice:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
   }
 </style>

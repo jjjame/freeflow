@@ -10,6 +10,8 @@ import { TEST_DATABASE_URL } from '../fixtures/database';
 
 const { Pool } = pg;
 
+test.describe.configure({ mode: 'serial' });
+
 const seededAdmin = { email: 'admin@freeflow.test', password: 'freeflow-test-admin-password' };
 const e2eAdminPassword = 'freeflow-channels-e2e-password';
 const appOrigin = 'http://127.0.0.1:4173';
@@ -18,6 +20,11 @@ const invalidChannelIdMessage = 'Enter a valid YouTube channel ID.';
 const missingDisplayNameMessage = 'Enter a display name.';
 const invalidDefaultMessage = 'Choose valid default tags for each kind.';
 const unknownChannelMessage = 'The channel could not be found.';
+const disableChangedMessage = 'Channel disabled. Its published routines were unpublished.';
+const disableUnchangedMessage = 'Channel is already disabled.';
+const enableChangedMessage = 'Channel enabled. Existing routines stay unpublished until review.';
+const invalidStatusMessage = 'The channel status could not be changed.';
+const createdE2eChannelIds = new Set<string>();
 
 let seededAdminIdPromise: Promise<string> | undefined;
 
@@ -93,6 +100,120 @@ async function auditCountForYoutube(youtubeChannelId: string, action: string): P
   return Number(rows[0]?.count);
 }
 
+interface E2eChannelFixture {
+  id: string;
+  youtubeChannelId: string;
+  displayName: string;
+}
+
+async function insertChannelFixture(): Promise<E2eChannelFixture> {
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const displayName = `Status Channel ${uniqueSuffix()}`;
+  const rows = await queryRows(
+    'INSERT INTO channels (youtube_channel_id, display_name) VALUES ($1, $2) RETURNING id',
+    [youtubeChannelId, displayName],
+  );
+  const id = String(rows[0]?.id);
+  createdE2eChannelIds.add(id);
+  return { id, youtubeChannelId, displayName };
+}
+
+async function insertRoutineFixture(
+  channelId: string,
+  title: string,
+  status: 'draft' | 'published' | 'unpublished' = 'published',
+): Promise<string> {
+  const videoId = `v${randomUUID().replaceAll('-', '').slice(0, 10)}`;
+  await queryRows(
+    `INSERT INTO routines (
+       youtube_video_id, channel_id, title, source_title, source_description,
+       duration_seconds, status, source_status, classification, version
+     ) VALUES ($1, $2, $3, $3, '', 600, $4, 'unavailable', 'clear', 1)`,
+    [videoId, channelId, title, status],
+  );
+  return videoId;
+}
+
+function channelStatusFormFor(page: Page, channel: E2eChannelFixture): Locator {
+  return page.getByRole('form', {
+    name: `Channel status for ${channel.displayName} (${channel.youtubeChannelId})`,
+    exact: true,
+  });
+}
+
+async function submitInjectedChannelStatusForm(
+  page: Page,
+  channelId: string,
+  enabled: string,
+): Promise<number> {
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/admin/channels',
+  );
+  await page.evaluate(
+    ({ channelId: targetChannelId, enabled: targetEnabled }) => {
+      const form = document.createElement('form');
+      form.method = 'post';
+      form.action = '?/setEnabled';
+      const channelInput = document.createElement('input');
+      channelInput.type = 'hidden';
+      channelInput.name = 'channelId';
+      channelInput.value = targetChannelId;
+      const enabledInput = document.createElement('input');
+      enabledInput.type = 'hidden';
+      enabledInput.name = 'enabled';
+      enabledInput.value = targetEnabled;
+      form.append(channelInput, enabledInput);
+      document.body.append(form);
+      form.submit();
+    },
+    { channelId, enabled },
+  );
+  const response = await responsePromise;
+  await page.waitForLoadState('domcontentloaded');
+  return response.status();
+}
+
+async function channelEnabledState(channelId: string): Promise<boolean | undefined> {
+  const rows = await queryRows('SELECT enabled FROM channels WHERE id = $1', [channelId]);
+  return rows[0]?.enabled as boolean | undefined;
+}
+
+async function routineStatusesFor(
+  channelId: string,
+): Promise<Array<{ status: string; version: number }>> {
+  const rows = await queryRows(
+    'SELECT status, version FROM routines WHERE channel_id = $1 ORDER BY youtube_video_id',
+    [channelId],
+  );
+  return rows.map((row) => ({
+    status: String(row.status),
+    version: Number(row.version),
+  }));
+}
+
+test.afterEach(async () => {
+  const channelIds = [...createdE2eChannelIds];
+  createdE2eChannelIds.clear();
+  if (channelIds.length === 0) {
+    return;
+  }
+  await queryRows(
+    `DELETE FROM routine_tags
+      WHERE routine_id IN (SELECT id FROM routines WHERE channel_id = ANY($1::uuid[]))`,
+    [channelIds],
+  );
+  await queryRows('DELETE FROM routines WHERE channel_id = ANY($1::uuid[])', [channelIds]);
+  await queryRows('DELETE FROM channel_default_tags WHERE channel_id = ANY($1::uuid[])', [
+    channelIds,
+  ]);
+  await queryRows("DELETE FROM audit_events WHERE metadata->>'channelId' = ANY($1::text[])", [
+    channelIds,
+  ]);
+  await queryRows('DELETE FROM channels WHERE id = ANY($1::uuid[])', [channelIds]);
+});
+
 async function signInAs(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/admin/login');
   await page.getByLabel(/^email/i).fill(email);
@@ -125,7 +246,9 @@ function channelItem(page: Page, displayName: string): Locator {
 }
 
 function updateFormFor(page: Page, displayName: string): Locator {
-  return channelItem(page, displayName).getByRole('form');
+  return channelItem(page, displayName)
+    .getByRole('form')
+    .filter({ has: page.getByRole('button', { name: 'Save defaults', exact: true }) });
 }
 
 function defaultGroup(form: Locator, name: string): Locator {
@@ -611,4 +734,261 @@ test('channel allowlist forms remain usable on a narrow viewport', async ({ page
   await expect(form.getByLabel('Display name', { exact: true })).toBeVisible();
   await expect(defaultGroup(form, 'Body focus defaults')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Allowlist channel', exact: true })).toBeVisible();
+});
+
+test('shows enabled status and disables a channel through its status form with a focused confirmation', async ({
+  page,
+}) => {
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Disable Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const item = channelItem(page, channel.displayName);
+  await expect(item.getByText('Status: Enabled', { exact: true })).toBeVisible();
+  const form = channelStatusFormFor(page, channel);
+  await expect(form).toBeVisible();
+  const button = form.getByRole('button', { name: 'Disable channel', exact: true });
+  await expect(button).toBeVisible();
+
+  const status = await submitAndWait(page, button);
+  expect(status).toBeLessThan(400);
+
+  const notice = page.locator('#channels-notice');
+  await expect(notice).toHaveAttribute('role', 'status');
+  await expect(notice).toHaveAttribute('tabindex', '-1');
+  await expect(notice).toHaveText(disableChangedMessage);
+  await expect(notice).toBeFocused();
+
+  const refreshedItem = channelItem(page, channel.displayName);
+  await expect(refreshedItem.getByText('Status: Disabled', { exact: true })).toBeVisible();
+  await expect(
+    refreshedItem.getByRole('button', { name: 'Enable channel', exact: true }),
+  ).toBeVisible();
+  await expect(refreshedItem.getByText(/Last audited: channel\.disabled/)).toBeVisible();
+  expect(await channelEnabledState(channel.id)).toBe(false);
+  expect(await routineStatusesFor(channel.id)).toEqual([{ status: 'unpublished', version: 2 }]);
+});
+
+test('re-enables a disabled channel without republishing its former routines', async ({ page }) => {
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Re-enable Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const disableButton = channelStatusFormFor(page, channel).getByRole('button', {
+    name: 'Disable channel',
+    exact: true,
+  });
+  const disableStatus = await submitAndWait(page, disableButton);
+  expect(disableStatus).toBeLessThan(400);
+  await expect(page.locator('#channels-notice')).toHaveText(disableChangedMessage);
+
+  const enableButton = channelStatusFormFor(page, channel).getByRole('button', {
+    name: 'Enable channel',
+    exact: true,
+  });
+  const enableStatus = await submitAndWait(page, enableButton);
+  expect(enableStatus).toBeLessThan(400);
+
+  const notice = page.locator('#channels-notice');
+  await expect(notice).toHaveText(enableChangedMessage);
+  await expect(notice).toBeFocused();
+  const refreshedItem = channelItem(page, channel.displayName);
+  await expect(refreshedItem.getByText('Status: Enabled', { exact: true })).toBeVisible();
+  await expect(refreshedItem.getByText(/Last audited: channel\.enabled/)).toBeVisible();
+  expect(await channelEnabledState(channel.id)).toBe(true);
+  expect(await routineStatusesFor(channel.id)).toEqual([{ status: 'unpublished', version: 2 }]);
+});
+
+test('repeats a disable submission idempotently without a second audit event', async ({ page }) => {
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Repeat Disable Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const disableButton = channelStatusFormFor(page, channel).getByRole('button', {
+    name: 'Disable channel',
+    exact: true,
+  });
+  const firstStatus = await submitAndWait(page, disableButton);
+  expect(firstStatus).toBeLessThan(400);
+  await expect(page.locator('#channels-notice')).toHaveText(disableChangedMessage);
+
+  const repeated = await page.request.post('/admin/channels?/setEnabled', {
+    form: { channelId: channel.id, enabled: 'false' },
+    headers: { accept: 'text/html', origin: appOrigin },
+  });
+
+  expect(repeated.status()).toBeLessThan(400);
+  expect(await repeated.text()).toContain(disableUnchangedMessage);
+  expect(await auditCountForYoutube(channel.youtubeChannelId, 'channel.disabled')).toBe(1);
+  expect(await channelEnabledState(channel.id)).toBe(false);
+  expect(await routineStatusesFor(channel.id)).toEqual([{ status: 'unpublished', version: 2 }]);
+});
+
+test('focuses the error alert for an unknown channel status change', async ({ page }) => {
+  const channel = await insertChannelFixture();
+  await openChannels(page);
+
+  const status = await submitInjectedChannelStatusForm(page, randomUUID(), 'false');
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+
+  const alert = page.locator('#channels-error');
+  await expect(alert).toHaveAttribute('role', 'alert');
+  await expect(alert).toHaveAttribute('tabindex', '-1');
+  await expect(alert).toHaveText(unknownChannelMessage);
+  await expect(alert).toBeFocused();
+  expect(await auditCountForYoutube(channel.youtubeChannelId, 'channel.disabled')).toBe(0);
+  expect(await channelEnabledState(channel.id)).toBe(true);
+});
+
+test('focuses the error alert for invalid channel status input', async ({ page }) => {
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Invalid Status Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const status = await submitInjectedChannelStatusForm(page, channel.id, 'sideways');
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+
+  const alert = page.locator('#channels-error');
+  await expect(alert).toHaveAttribute('role', 'alert');
+  await expect(alert).toHaveAttribute('tabindex', '-1');
+  await expect(alert).toHaveText(invalidStatusMessage);
+  await expect(alert).toBeFocused();
+  expect(await channelEnabledState(channel.id)).toBe(true);
+  expect(await routineStatusesFor(channel.id)).toEqual([{ status: 'published', version: 1 }]);
+});
+
+test('operates the channel status toggle with the keyboard and shows a visible focus indicator', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Keyboard Status Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const button = channelStatusFormFor(page, channel).getByRole('button', {
+    name: 'Disable channel',
+    exact: true,
+  });
+  await expect(button).toBeVisible();
+  const saveButton = updateFormFor(page, channel.displayName).getByRole('button', {
+    name: 'Save defaults',
+    exact: true,
+  });
+  await saveButton.focus();
+  await tabUntilFocused(page, button, 10);
+  await expect(button).toBeFocused();
+
+  const box = await button.boundingBox();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
+  const focusStyle = await button.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      boxShadow: style.boxShadow,
+    };
+  });
+  expect(focusStyle.outlineStyle !== 'none' || focusStyle.boxShadow !== 'none').toBe(true);
+
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/admin/channels',
+  );
+  await page.keyboard.press('Enter');
+  expect((await responsePromise).status()).toBeLessThan(400);
+  await expect(page.locator('#channels-notice')).toHaveText(disableChangedMessage);
+  await expect(page.locator('#channels-notice')).toBeFocused();
+});
+
+test('channel status controls have no axe accessibility violations', async ({ page }) => {
+  test.setTimeout(120_000);
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Axe Status Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const item = channelItem(page, channel.displayName);
+  await expect(item.getByText('Status: Enabled', { exact: true })).toBeVisible();
+  await expect(
+    channelStatusFormFor(page, channel).getByRole('button', {
+      name: 'Disable channel',
+      exact: true,
+    }),
+  ).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test('keeps channel status controls usable on a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Narrow Status Routine ${uniqueSuffix()}`, 'published');
+  await openChannels(page);
+
+  const item = channelItem(page, channel.displayName);
+  await expect(item.getByText('Status: Enabled', { exact: true })).toBeVisible();
+  const form = channelStatusFormFor(page, channel);
+  await expect(form).toBeVisible();
+  const button = form.getByRole('button', {
+    name: 'Disable channel',
+    exact: true,
+  });
+  await expect(button).toBeVisible();
+  const formBox = await form.boundingBox();
+  const box = await button.boundingBox();
+  expect(formBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((formBox?.x ?? 0) + (formBox?.width ?? 0)).toBeLessThanOrEqual(375 + 1);
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375 + 1);
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
+});
+
+test('redirects an unauthenticated status post to login without changing the channel', async ({
+  request,
+}) => {
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(channel.id, `Anonymous Status Routine ${uniqueSuffix()}`, 'published');
+
+  const response = await request.post('/admin/channels?/setEnabled', {
+    form: { channelId: channel.id, enabled: 'false' },
+    headers: { accept: 'text/html', origin: appOrigin },
+    maxRedirects: 0,
+  });
+
+  expect(response.status()).toBe(303);
+  expect(response.headers()['location'] ?? '').toContain('/admin/login');
+  expect(await channelEnabledState(channel.id)).toBe(true);
+  expect(await routineStatusesFor(channel.id)).toEqual([{ status: 'published', version: 1 }]);
+  expect(await auditCountForYoutube(channel.youtubeChannelId, 'channel.disabled')).toBe(0);
+});
+
+test('redirects a disabled admin status post to login without changing the channel', async ({
+  page,
+}) => {
+  const channel = await insertChannelFixture();
+  await insertRoutineFixture(
+    channel.id,
+    `Disabled Admin Status Routine ${uniqueSuffix()}`,
+    'published',
+  );
+  const email = uniqueEmail('channels-status-disabled');
+  await createAdminAccount(TEST_DATABASE_URL, { email, password: e2eAdminPassword });
+  await signInAs(page, email, e2eAdminPassword);
+  await setAdminDisabled(TEST_DATABASE_URL, email, true);
+
+  const response = await page.request.post('/admin/channels?/setEnabled', {
+    form: { channelId: channel.id, enabled: 'false' },
+    headers: { accept: 'text/html', origin: appOrigin },
+    maxRedirects: 0,
+  });
+
+  expect(response.status()).toBe(303);
+  expect(response.headers()['location'] ?? '').toContain('/admin/login');
+  expect(await channelEnabledState(channel.id)).toBe(true);
+  expect(await routineStatusesFor(channel.id)).toEqual([{ status: 'published', version: 1 }]);
+  expect(await auditCountForYoutube(channel.youtubeChannelId, 'channel.disabled')).toBe(0);
 });

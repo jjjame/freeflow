@@ -318,7 +318,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
     try {
       const channels = await pool.query<ChannelRow>(
-        'SELECT id, youtube_channel_id FROM channels ORDER BY id',
+        'SELECT id, youtube_channel_id FROM channels WHERE enabled = true ORDER BY id',
       );
       let failed = false;
       for (const channel of channels.rows) {

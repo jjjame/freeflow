@@ -2,11 +2,13 @@ import { env } from '$env/dynamic/private';
 import type { Handle } from '@sveltejs/kit';
 import { randomBytes } from 'node:crypto';
 import { loadConfig } from '$lib/server/config';
+import { loadDurationRanges } from '$lib/server/duration-config';
 import { createLogger } from '$lib/server/logger';
 import { deriveRequestContext } from '$lib/server/proxy';
 import { buildSecurityHeaders } from '$lib/server/security-headers';
 
 const config = loadConfig('web', env);
+loadDurationRanges();
 const logger = createLogger({ role: 'web', identifier: 'web' });
 
 logger.info('web.started', { origin: config.origin });

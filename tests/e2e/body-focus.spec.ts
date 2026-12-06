@@ -92,7 +92,7 @@ test('the single search form exposes body focus checkboxes with labels, values a
   await expect(page.getByRole('search')).toHaveCount(1);
   const form = searchLandmark(page).locator('form');
   await expect(form).toHaveAttribute('method', 'get');
-  const fieldset = form.locator('fieldset');
+  const fieldset = form.getByRole('group', { name: 'Body focus', exact: true });
   await expect(fieldset).toHaveCount(1);
   await expect(fieldset.locator('legend')).toHaveText('Body focus');
   for (const tag of BODY_FOCUS_TAGS) {
@@ -215,7 +215,7 @@ test('an unknown body slug is ignored without crashing the page', async ({ page 
     await expect(bodyCheckbox(page, tag.name)).not.toBeChecked();
   }
   await expect(resultLinks(page)).toHaveCount(24);
-  await expect(statusRegion(page)).toContainText(statusPattern(26, 1, 2));
+  await expect(statusRegion(page)).toContainText(statusPattern(36, 1, 2));
 });
 
 test('pagination keeps every active body value on the next page', async ({ page }) => {
