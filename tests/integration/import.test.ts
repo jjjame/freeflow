@@ -844,7 +844,7 @@ describe('metadata refresh', () => {
       channel_id: channel.id,
       title: correctedTitle,
       status: 'published',
-      source_status: 'unavailable',
+      source_status: 'available',
       source_title: `Updated Routine Discipline${token}`,
       source_description: 'Refreshed source',
       duration_seconds: 540,

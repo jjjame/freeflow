@@ -116,12 +116,14 @@ export async function seedCatalog(
         id: channel.id,
         youtubeChannelId: channel.youtubeChannelId,
         displayName: channel.displayName,
+        enabled: channel.enabled ?? true,
       })
       .onConflictDoUpdate({
         target: channels.id,
         set: {
           youtubeChannelId: channel.youtubeChannelId,
           displayName: channel.displayName,
+          enabled: channel.enabled ?? true,
         },
       });
   }
