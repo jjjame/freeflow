@@ -42,6 +42,14 @@ the ticket open.
 3. Read the required checks on the merge commit, including the image-based
    `production-smoke` run. Capture its presence/absence output as the
    image-content evidence.
+   When the wrapper reports no builder, digest or deployment metadata, or a
+   criterion needs deployed service configuration (service, command, cron
+   schedule, variable names, run history), inspect it with the read-only Railway
+   MCP tools: `railway_list-services`, `railway_describe-service`,
+   `railway_get-service-config`, `railway_list-deployments`,
+   `railway_get-logs` and `railway_list-automation-runs`.
+   `railway_get-service-config` lists variable names without values; use that and
+   never request or echo a value. Never call a mutating Railway tool.
 4. If any deferred criterion is user-visible, write
    `.git/tech-lead/qa-staging-manifest.json` and run acceptance QA against
    `staging_url`. Gate exit 0 is required.
