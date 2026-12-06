@@ -173,7 +173,9 @@ function sourceClient(
       return { items: [], nextPageToken: null };
     },
     async getVideos(videoIds) {
-      return video !== null && videoIds.includes(videoId) ? [video] : [];
+      return video !== null && videoIds.includes(videoId)
+        ? [{ ...video, channelId: channelYoutubeId }]
+        : [];
     },
   };
 }
