@@ -378,13 +378,6 @@ test('play, share and source controls are keyboard reachable with visible focus'
   page,
 }) => {
   await openRoutine(page);
-  const play = playControl(page);
-  await expect(play).toBeVisible();
-  await tabUntilFocused(page, play);
-  await expect(play).toBeFocused();
-  await expectVisibleFocus(play);
-  await page.keyboard.press('Enter');
-  await expect(playerFrame(page)).toHaveCount(1);
   const share = shareControl(page);
   await tabUntilFocused(page, share);
   await expect(share).toBeFocused();
@@ -393,6 +386,13 @@ test('play, share and source controls are keyboard reachable with visible focus'
   await tabUntilFocused(page, source);
   await expect(source).toBeFocused();
   await expectVisibleFocus(source);
+  const play = playControl(page);
+  await expect(play).toBeVisible();
+  await tabUntilFocused(page, play);
+  await expect(play).toBeFocused();
+  await expectVisibleFocus(play);
+  await page.keyboard.press('Enter');
+  await expect(playerFrame(page)).toHaveCount(1);
 });
 
 test('avoids horizontal overflow and keeps controls at touch size on a narrow viewport', async ({
