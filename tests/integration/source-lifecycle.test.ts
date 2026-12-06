@@ -428,18 +428,8 @@ describe('sync source lifecycle', () => {
     });
     const before = await readRoutine(routine.id);
     const tagsBefore = await routineTagIds(routine.id);
-    const base = sourceClient(channel.youtubeChannelId, routine.videoId, null);
-    const client: YoutubeClient = {
-      ...base,
-      async listUploads(playlistId, pageToken) {
-        if (playlistId === `UU-${channel.youtubeChannelId}`) {
-          return { items: [], nextPageToken: null };
-        }
-        return base.listUploads(playlistId, pageToken);
-      },
-    };
-
-    const result = await syncWith(client);
+    const unrelatedVideoId = uniqueVideoId();
+    const result = await syncWith(sourceClient(channel.youtubeChannelId, unrelatedVideoId, null));
 
     expect(result.status).toBe('completed');
     expect(await readRoutine(routine.id)).toMatchObject({
