@@ -33,6 +33,16 @@
 
 <p><a href="/admin">Back to admin</a></p>
 
+<section aria-labelledby="source-availability-heading">
+  <h2 id="source-availability-heading">Source availability</h2>
+  <dl>
+    <dt>Available</dt>
+    <dd>{data.sourceCounts.available}</dd>
+    <dt>Unavailable</dt>
+    <dd>{data.sourceCounts.unavailable}</dd>
+  </dl>
+</section>
+
 <div class="table-wrapper" {...tableRegionAttributes}>
   <table>
     <caption id="import-runs-caption">Recent import runs and source-item issues</caption>

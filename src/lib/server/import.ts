@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Pool, PoolClient } from 'pg';
+import type { SourceStatus } from '../catalog';
 import type { TagKind } from '../taxonomy';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
@@ -12,6 +13,7 @@ import {
   type TagCandidate,
 } from './import-rules';
 import type { Logger } from './logger';
+import { classifySourceAvailability } from './source-check';
 import {
   YoutubeRequestError,
   type UploadPlaylistItem,
@@ -42,6 +44,7 @@ interface ChannelRow {
 interface RoutineRow {
   id: string;
   channel_id: string;
+  source_status: SourceStatus;
 }
 
 interface DefaultTagRow {
@@ -134,10 +137,70 @@ async function processItem(
   runId: string,
   channel: ChannelRow,
   candidate: SourceCandidate,
+  video: YoutubeVideo | undefined,
   logger: Logger | undefined,
 ): Promise<void> {
   const validation = validateSourceCandidate(candidate, channel.youtube_channel_id);
   if (!validation.valid) {
+    const videoId = candidate.videoId;
+    let handled = false;
+    if (videoId) {
+      let withdrawn = false;
+      let previousSourceStatus: SourceStatus | undefined;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const existing = await client.query<RoutineRow>(
+          'SELECT id, channel_id, source_status FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
+          [videoId],
+        );
+        const routine = existing.rows[0];
+        if (routine && routine.channel_id === channel.id) {
+          const outcome = classifySourceAvailability(
+            videoId,
+            video === undefined ? undefined : [video],
+          );
+          if (outcome === 'unavailable' && routine.source_status === 'available') {
+            await client.query(
+              `UPDATE routines
+                  SET source_status = 'unavailable', updated_at = now()
+                WHERE id = $1`,
+              [routine.id],
+            );
+            withdrawn = true;
+            previousSourceStatus = routine.source_status;
+          }
+          await recordIssue(client, runId, validation.sourceItemId, validation.reason);
+          await client.query('COMMIT');
+          handled = true;
+        } else {
+          await client.query('ROLLBACK');
+        }
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+      if (withdrawn) {
+        logger?.info('import.item.source_withdrawn', {
+          runId,
+          channelId: channel.youtube_channel_id,
+          videoId,
+          previousSourceStatus,
+          sourceStatus: 'unavailable',
+        });
+      }
+    }
+    if (handled) {
+      logger?.info('import.item.rejected', {
+        runId,
+        channelId: channel.youtube_channel_id,
+        videoId: validation.sourceItemId,
+        reason: validation.reason,
+      });
+      return;
+    }
     await recordIssue(pool, runId, validation.sourceItemId, validation.reason);
     logger?.info('import.item.rejected', {
       runId,
@@ -157,7 +220,7 @@ async function processItem(
   try {
     await client.query('BEGIN');
     const existing = await client.query<RoutineRow>(
-      'SELECT id, channel_id FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
+      'SELECT id, channel_id, source_status FROM routines WHERE youtube_video_id = $1 FOR UPDATE',
       [source.videoId],
     );
     const routine = existing.rows[0];
@@ -177,17 +240,28 @@ async function processItem(
         });
         return;
       }
+      const previousSourceStatus = routine.source_status;
       await client.query(
         `UPDATE routines
             SET source_title = $2,
                 source_description = $3,
                 duration_seconds = $4,
                 classification = $5,
+                source_status = 'available',
                 updated_at = now()
           WHERE id = $1`,
         [routine.id, source.title, source.description, source.durationSeconds, classification],
       );
       await client.query('COMMIT');
+      if (previousSourceStatus !== 'available') {
+        logger?.info('import.item.source_restored', {
+          runId,
+          channelId: channel.youtube_channel_id,
+          videoId: source.videoId,
+          previousSourceStatus,
+          sourceStatus: 'available',
+        });
+      }
       logger?.info('import.item.refreshed', {
         runId,
         channelId: channel.youtube_channel_id,
@@ -274,7 +348,7 @@ async function syncChannel(
 
   for (const item of items) {
     const video = item.videoId ? videosById.get(item.videoId) : undefined;
-    await processItem(pool, runId, channel, candidateFor(item, video), logger);
+    await processItem(pool, runId, channel, candidateFor(item, video), video, logger);
   }
 }
 

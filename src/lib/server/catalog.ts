@@ -24,6 +24,7 @@ const publishedRoutineFields = {
   title: routines.title,
   channel: channels.displayName,
   durationSeconds: routines.durationSeconds,
+  sourceStatus: routines.sourceStatus,
 };
 
 const publishedRoutineFilter = and(

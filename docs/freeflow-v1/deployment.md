@@ -163,6 +163,26 @@ run, an unchanged public catalog and reconciliation of the same source identity.
 Both build the application, migrate a disposable database and never call the
 live YouTube API.
 
+## Source availability operations
+
+A routine whose YouTube source becomes private, deleted, non-embeddable or
+otherwise unavailable is withdrawn from public discovery: it is hidden from the
+catalog and search, while its existing stable public URL keeps returning a
+source-unavailable detail page that explains why the routine is unavailable.
+Recovery is automatic once a later sync or manual source check confirms the
+source again: the routine becomes eligible again without a new publication
+review, and its editorial title, tags, publication state and version are kept.
+Recovery requires no new publication review.
+
+A failed check leaves the stored source availability unchanged and does not
+mass-withdraw the catalog. A slow or down YouTube API, quota exhaustion, a
+timeout or a malformed response is recorded as a request failure, not as
+unavailability. Administrators inspect routines and import runs at
+`/admin/routines` and `/admin/imports`, see the current source availability
+counts, and can run a manual source check on a routine. Each successful manual
+check writes a `routine.source.checked` audit event with the previous and new
+source status.
+
 ## Administrator sessions and recovery
 
 Administrators sign in at `/admin/login` with email and password. Public
