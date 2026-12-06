@@ -67,6 +67,11 @@ const seededAdmins = [
     password: 'freeflow-test-admin-password',
     disabled: true,
   },
+  {
+    email: 'request-admin@freeflow.test',
+    password: 'freeflow-test-admin-password',
+    disabled: false,
+  },
 ];
 
 async function seedAdmin(

@@ -107,7 +107,7 @@ jobs:
         run: |
           docker run --rm --entrypoint sh "$IMAGE" -c '
             set -eu
-            for path in build/index.js build/client build/migrate.js build/revision.js build/sync.js build/drizzle/meta/_journal.json package.json node_modules/pg; do
+            for path in build/index.js build/client build/migrate.js build/revision.js build/sync.js build/retention.js build/drizzle/meta/_journal.json package.json node_modules/pg; do
               test -e "/app/$path"
             done
             for path in src tests docs .opencode .git AGENTS.md README.md Makefile .github .svelte-kit compose.yaml docker/ .env.example .env package-lock.json drizzle; do

@@ -97,6 +97,7 @@ The development and test seed creates these synthetic accounts:
 |---|---|---|
 | `admin@freeflow.test` | `freeflow-test-admin-password` | Enabled |
 | `disabled@freeflow.test` | `freeflow-test-admin-password` | Disabled |
+| `request-admin@freeflow.test` | `freeflow-test-admin-password` | Enabled |
 
 Sessions are database-backed for a 12-hour absolute lifetime with no sliding
 refresh and no cookie cache. Each sign-in creates a new session identifier.
@@ -154,6 +155,41 @@ npm run admin:create -- admin@example.com
 npm run admin:password -- admin@example.com
 npm run admin:disable -- admin@example.com
 ```
+
+## Retention and data requests
+
+Audit events are kept for a 90-day window. Retention uses an exact boundary:
+events older than the cutoff are deleted, events exactly at the boundary are
+retained, and newer events stay unchanged. Catalog rows stay untouched.
+Disabled administrators whose profile was last updated before the cutoff are
+anonymised and remain disabled without restoring access; active administrators
+stay intact.
+
+Retention is ticket #23, reviewed on 2026-12-06. Railway cron runs a daily
+retention job at `15 3 * * *` with `npm run jobs:retention`. That command runs
+the compiled `build/retention.js` artifact included in the image. Authorised
+operators can also run the manual admin trigger at `/admin/retention`.
+Authenticated administrators reach the page with their GitHub and Railway
+operator accounts, and the same CLI or cron path runs the scheduled purge.
+
+Export and deletion requests require a request reference. No credentials,
+passwords, tokens or secrets are written to audit metadata or exports. The
+page re-checks the authenticated session before every action, and unauthorised
+actions return 401 or 403 without changing data.
+
+Railway Hobby platform-log retention is 7 days. That is the operator answer
+recorded for #23 and can be re-checked in the Railway dashboard. Error
+reporting is inert in this release: `SENTRY_DSN` is not set and Sentry
+retention is not active. Ticket #24 recommends enabling Sentry later with
+Developer plan 30-day retention or Team plan 90-day retention, using a secret
+environment setting only. Never add a DSN or Sentry secret to the repository;
+use `scripts/secrets` for the redaction check. Passwords, tokens, cookies, DSNs
+and connection strings are redacted from logs, audit metadata and exports.
+
+Privacy and data requests live at `/privacy/data-request`. The server stores no
+public-user favourites, preferences or recommendation history; these live only
+in the browser. Visitors use the Clear my data control or browser clear site
+data controls.
 
 ## Commands
 
@@ -253,13 +289,13 @@ missing. The full deployment and rollback runbook is in
 [`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
 
 The image contains `build/index.js`, `build/client`, `build/migrate.js`,
-`build/revision.js`, `build/sync.js`, `build/drizzle`, `package.json` and
-production `node_modules`. It does not contain source, tests, docs, the lockfile
-or development tooling. The health gate uses `/health/live` for liveness and
-`/health/ready` for readiness. Readiness requires a reachable database whose
-applied revision is at least the build's expected revision: it returns `200`
-when healthy and `503` when the database is unreachable or behind.
-`/health/version` reports the non-secret build identity.
+`build/revision.js`, `build/sync.js`, `build/retention.js`, `build/drizzle`,
+`package.json` and production `node_modules`. It does not contain source,
+tests, docs, the lockfile or development tooling. The health gate uses
+`/health/live` for liveness and `/health/ready` for readiness. Readiness
+requires a reachable database whose applied revision is at least the build's
+expected revision: it returns `200` when healthy and `503` when the database is
+unreachable or behind. `/health/version` reports the non-secret build identity.
 
 Dependency updates keep the committed lockfile, install reproducibly with
 `npm ci`, and record a security review before deployment.

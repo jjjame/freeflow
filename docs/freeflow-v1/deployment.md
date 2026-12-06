@@ -25,9 +25,10 @@ the repository root from the same contract. Every stage uses Node 24
   Peer auto-install is disabled in that stage, so dev-only Vite tooling never
   enters the image.
 - `runtime` copies only `build/` (`build/index.js`, `build/client`,
-  `build/migrate.js`, `build/revision.js`, `build/sync.js` and `build/drizzle`),
-  production `node_modules` and `package.json`. It runs as the non-root `node`
-  user with `NODE_ENV=production` and starts with `npm run start`.
+  `build/migrate.js`, `build/revision.js`, `build/sync.js`,
+  `build/retention.js` and `build/drizzle`), production `node_modules` and
+  `package.json`. It runs as the non-root `node` user with `NODE_ENV=production`
+  and starts with `npm run start`.
 
 `PORT` and every secret come from the platform. The image never bakes `PORT`,
 `DATABASE_URL`, `DATABASE_SSL`, `ORIGIN`, `BETTER_AUTH_SECRET`,
@@ -54,11 +55,12 @@ curl --fail http://127.0.0.1:3000/health/live
 
 The `production-smoke` image-content checks assert that `build/index.js`,
 `build/client`, `build/migrate.js`, `build/revision.js`, `build/sync.js`,
-`build/drizzle/meta/_journal.json`, `package.json` and `node_modules/pg` are
-present. They also assert that `src`, `tests`, `docs`, `.opencode`, `.git`,
-`AGENTS.md`, `README.md`, `Makefile`, `.github`, `.svelte-kit`, `compose.yaml`,
-`docker/`, `.env.example`, `package-lock.json`, top-level `drizzle` and the
-Vite, TypeScript, Drizzle Kit and `tsx` markers are absent.
+`build/retention.js`, `build/drizzle/meta/_journal.json`, `package.json` and
+`node_modules/pg` are present. They also assert that `src`, `tests`, `docs`,
+`.opencode`, `.git`, `AGENTS.md`, `README.md`, `Makefile`, `.github`,
+`.svelte-kit`, `compose.yaml`, `docker/`, `.env.example`, `package-lock.json`,
+top-level `drizzle` and the Vite, TypeScript, Drizzle Kit and `tsx` markers are
+absent.
 
 ## Health routes
 
@@ -197,6 +199,38 @@ npm run admin:create -- admin@example.com
 npm run admin:password -- admin@example.com
 npm run admin:disable -- admin@example.com
 ```
+
+## Retention and data-request operations
+
+Audit events are kept for 90 days. The purge uses an exact boundary: events
+strictly older than the cutoff are deleted, events exactly at the cutoff are
+retained, and newer events stay unchanged. Catalog tables stay untouched.
+Disabled administrators whose profile was last updated before the cutoff are
+anonymised and remain disabled without restoring access. Active administrators
+stay intact.
+
+Retention is ticket #23, reviewed on 2026-12-06. Railway cron runs a daily job
+at `15 3 * * *` with `npm run jobs:retention`. The script executes the compiled
+`build/retention.js` artifact in the image. Authorised operators can also use
+the manual admin trigger at `/admin/retention`. Authenticated administrators
+reach it with their GitHub and Railway operator accounts, while the CLI or cron
+runs the scheduled path. Export and deletion requests require a request
+reference. No credentials, passwords, tokens or secrets are written to audit
+metadata or exports, and unauthorised actions return 401 or 403 without a
+mutation.
+
+Railway Hobby platform-log retention is 7 days, as supplied by the operator
+answer for #23; it must be re-checked in the Railway dashboard before release.
+`SENTRY_DSN` is not set and Sentry retention is not active. Ticket #24
+recommends later Sentry enablement with Developer plan 30-day retention or Team
+plan 90-day retention through a secret environment setting. Never add a DSN or Sentry secret to the
+repository; `scripts/secrets` checks redaction. Passwords, tokens, cookies,
+DSNs and connection strings are redacted from logs, audit metadata and exports.
+
+The visitor data request is at `/privacy/data-request`. The server stores no
+public-user favourites, preferences or recommendation history; those live only
+in the browser. Visitors use the Clear my data control or browser clear site
+data controls.
 
 ## Channel removal operations
 
