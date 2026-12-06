@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REVIEW_SEED_CHANNELS, SEEDED_CHANNELS } from '../../src/lib/catalog-fixture';
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { getCatalogService } from '../../src/lib/server/catalog';
 import { registerChannel } from '../../src/lib/server/channels';
@@ -34,6 +35,7 @@ const pool = new Pool({ connectionString: TEST_DATABASE_URL });
 const createdChannelIds = new Set<string>();
 const createdTagIds = new Set<string>();
 const createdRunIds = new Set<string>();
+const seededChannels = [...SEEDED_CHANNELS, ...REVIEW_SEED_CHANNELS];
 
 interface FakeChannelFixture {
   channelId: string;
@@ -346,6 +348,12 @@ const rejectionCases: RejectionCase[] = [
   },
 ];
 
+beforeAll(async () => {
+  await query('UPDATE channels SET enabled = false WHERE id = ANY($1::uuid[])', [
+    seededChannels.map((channel) => channel.id),
+  ]);
+});
+
 afterAll(async () => {
   const channelIds = [...createdChannelIds];
   const tagIds = [...createdTagIds];
@@ -361,6 +369,12 @@ afterAll(async () => {
   await query('DELETE FROM tags WHERE id = ANY($1::uuid[])', [tagIds]);
   await query('DELETE FROM import_issues WHERE run_id = ANY($1::uuid[])', [runIds]);
   await query('DELETE FROM import_runs WHERE id = ANY($1::uuid[])', [runIds]);
+  for (const channel of seededChannels) {
+    await query('UPDATE channels SET enabled = $2 WHERE id = $1', [
+      channel.id,
+      channel.enabled ?? true,
+    ]);
+  }
   await pool.end();
 });
 

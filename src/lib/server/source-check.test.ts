@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifySourceAvailability,
+  isSourceCheckConfigured,
   resolveSourceCheckClient,
   type SourceCheckClientOptions,
 } from './source-check';
@@ -138,6 +139,39 @@ describe('source check client resolution', () => {
         },
       }),
     ).toBeNull();
+  });
+
+  it('uses the official YouTube API host in production despite an untrusted base URL', async () => {
+    const requested: string[] = [];
+    const captureFetch = (async (input: RequestInfo | URL) => {
+      requested.push(String(input));
+      return new Response(JSON.stringify({ items: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    const resolved = resolveSourceCheckClient({
+      env: {
+        NODE_ENV: 'production',
+        YOUTUBE_API_KEY: 'source-check-production-key',
+        YOUTUBE_API_BASE_URL: 'https://attacker.example/youtube/v3',
+      },
+      fetch: captureFetch,
+    });
+    expect(resolved).not.toBeNull();
+    const client = resolved as YoutubeClient;
+
+    await client.getVideos(['sourceVid01']);
+
+    expect(requested).toHaveLength(1);
+    const request = new URL(requested[0]);
+    expect(request.hostname).toBe('www.googleapis.com');
+    expect(request.pathname).toBe('/youtube/v3/videos');
+  });
+
+  it('reports whether a source-check client is configured', () => {
+    expect(isSourceCheckConfigured({})).toBe(false);
+    expect(isSourceCheckConfigured({ YOUTUBE_API_KEY: 'source-check-key' })).toBe(true);
   });
 
   it('consumes fixture outcomes one entry per check', async () => {

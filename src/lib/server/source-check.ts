@@ -52,6 +52,7 @@ export interface SourceStatusCounts {
 export interface SourceCheckClientOptions {
   env?: Record<string, string | undefined>;
   client?: YoutubeClient;
+  fetch?: typeof fetch;
   logger?: Logger;
 }
 
@@ -127,13 +128,16 @@ function availableFixtureVideo(videoId: string): YoutubeVideo {
   return { videoId, privacyStatus: 'public', embeddable: true };
 }
 
-function realClientFor(env: Record<string, string | undefined>): YoutubeClient | null {
+function realClientFor(
+  env: Record<string, string | undefined>,
+  fetchImpl?: typeof fetch,
+): YoutubeClient | null {
   const apiKey = env.YOUTUBE_API_KEY?.trim();
   if (!apiKey) {
     return null;
   }
   const baseUrl = env.YOUTUBE_API_BASE_URL?.trim() || defaultYoutubeApiBaseUrl;
-  return createYoutubeClient({ apiKey, baseUrl });
+  return createYoutubeClient({ apiKey, baseUrl, fetch: fetchImpl });
 }
 
 function fixtureClient(fixtures: Map<string, string[]>, real: YoutubeClient | null): YoutubeClient {
@@ -338,7 +342,7 @@ export function resolveSourceCheckClient(
     return options.client;
   }
   const env = options.env ?? process.env;
-  const real = realClientFor(env);
+  const real = realClientFor(env, options.fetch);
   if (env.NODE_ENV === 'production') {
     return real;
   }
@@ -347,4 +351,10 @@ export function resolveSourceCheckClient(
     return real;
   }
   return fixtureClient(fixtures, real);
+}
+
+export function isSourceCheckConfigured(
+  env: Record<string, string | undefined> = {},
+): boolean {
+  throw new Error('Not implemented');
 }

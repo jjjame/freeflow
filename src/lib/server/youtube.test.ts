@@ -211,6 +211,24 @@ describe('YouTube HTTP client', () => {
   });
 
   it.each([
+    { name: 'a missing items array', body: {} },
+    { name: 'a null items field', body: { items: null } },
+    { name: 'a non-array items field', body: { items: {} } },
+  ])('maps a playlistItems response with $name to request_failed', async ({ body }) => {
+    const server = await startFixtureServer((_url, response) => {
+      sendJson(response, body);
+    });
+    const client = createYoutubeClient({
+      apiKey,
+      baseUrl: `${server.baseUrl}/youtube/v3`,
+    });
+
+    const error = await client.listUploads('UU-playlist').catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: 'request_failed' });
+  });
+
+  it.each([
     { name: 'malformed JSON', status: 200, body: 'not-json' },
     {
       name: 'a server error',

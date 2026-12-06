@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
-import { HIPS_TAG } from '../../src/lib/catalog-fixture';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { HIPS_TAG, REVIEW_SEED_CHANNELS, SEEDED_CHANNELS } from '../../src/lib/catalog-fixture';
 import { getCatalogService } from '../../src/lib/server/catalog';
 import { loadRoutinePage } from '../../src/lib/server/catalog-page';
 import { registerChannel } from '../../src/lib/server/channels';
@@ -19,6 +19,7 @@ const pool = new Pool({ connectionString: TEST_DATABASE_URL });
 const createdRoutineIds = new Set<string>();
 const createdChannelIds = new Set<string>();
 const createdRunIds = new Set<string>();
+const seededChannels = [...SEEDED_CHANNELS, ...REVIEW_SEED_CHANNELS];
 
 interface InsertedRoutine {
   id: string;
@@ -190,6 +191,12 @@ async function syncWith(client: YoutubeClient) {
   return result;
 }
 
+beforeAll(async () => {
+  await query('UPDATE channels SET enabled = false WHERE id = ANY($1::uuid[])', [
+    seededChannels.map((channel) => channel.id),
+  ]);
+});
+
 afterAll(async () => {
   const routineIds = [...createdRoutineIds];
   const channelIds = [...createdChannelIds];
@@ -203,6 +210,12 @@ afterAll(async () => {
   await query('DELETE FROM channels WHERE id = ANY($1::uuid[])', [channelIds]);
   await query('DELETE FROM import_issues WHERE run_id = ANY($1::uuid[])', [runIds]);
   await query('DELETE FROM import_runs WHERE id = ANY($1::uuid[])', [runIds]);
+  for (const channel of seededChannels) {
+    await query('UPDATE channels SET enabled = $2 WHERE id = $1', [
+      channel.id,
+      channel.enabled ?? true,
+    ]);
+  }
   await pool.end();
 });
 
@@ -430,6 +443,50 @@ describe('sync source lifecycle', () => {
     const tagsBefore = await routineTagIds(routine.id);
     const unrelatedVideoId = uniqueVideoId();
     const result = await syncWith(sourceClient(channel.youtubeChannelId, unrelatedVideoId, null));
+
+    expect(result.status).toBe('completed');
+    expect(await readRoutine(routine.id)).toMatchObject({
+      title: before?.title,
+      source_title: before?.source_title,
+      duration_seconds: before?.duration_seconds,
+      status: 'published',
+      source_status: 'unavailable',
+      version: before?.version,
+    });
+    expect(await routineTagIds(routine.id)).toEqual(tagsBefore);
+    const catalog = getCatalogService(TEST_DATABASE_URL);
+    expect((await catalog.searchPublishedRoutines(routine.token)).totalCount).toBe(0);
+    expect((await catalog.listPublishedRoutines()).map(({ id }) => id)).not.toContain(routine.id);
+    expect((await catalog.getPublishedRoutine(routine.id))?.sourceStatus).toBe('unavailable');
+    expect((await loadRoutinePage(catalog, routine.id)).routine.sourceStatus).toBe('unavailable');
+    const issues = await query(
+      'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
+      [result.runId],
+    );
+    expect(issues.filter(({ reason_code }) => reason_code === 'request_failed')).toEqual([]);
+  });
+
+  it('withdraws a stored routine when a successful uploads listing is empty', async () => {
+    const channel = await createChannel();
+    const routine = await insertRoutine({
+      channelId: channel.id,
+      status: 'published',
+      sourceStatus: 'available',
+    });
+    const before = await readRoutine(routine.id);
+    const tagsBefore = await routineTagIds(routine.id);
+    const base = sourceClient(channel.youtubeChannelId, routine.videoId, null);
+    const client: YoutubeClient = {
+      ...base,
+      async listUploads(playlistId, pageToken) {
+        if (playlistId === `UU-${channel.youtubeChannelId}`) {
+          return { items: [], nextPageToken: null };
+        }
+        return base.listUploads(playlistId, pageToken);
+      },
+    };
+
+    const result = await syncWith(client);
 
     expect(result.status).toBe('completed');
     expect(await readRoutine(routine.id)).toMatchObject({
