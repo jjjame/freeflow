@@ -390,14 +390,7 @@ describe('sync source lifecycle', () => {
     });
   });
 
-  it.each([
-    { name: 'an absent video', video: null, reason: 'invalid_metadata' },
-    {
-      name: 'a video without status fields',
-      video: sourceVideo('placeholder', { privacyStatus: undefined }),
-      reason: 'source_not_public',
-    },
-  ])('leaves source status unchanged for $name', async ({ video, reason }) => {
+  it('withdraws a routine when its upload video is omitted from the video response', async () => {
     const channel = await createChannel();
     const routine = await insertRoutine({
       channelId: channel.id,
@@ -405,10 +398,84 @@ describe('sync source lifecycle', () => {
       sourceStatus: 'available',
     });
     const before = await readRoutine(routine.id);
-    const candidate =
-      video === null
-        ? null
-        : { ...video, videoId: routine.videoId, channelId: channel.youtubeChannelId };
+    const tagsBefore = await routineTagIds(routine.id);
+
+    const result = await syncWith(sourceClient(channel.youtubeChannelId, routine.videoId, null));
+
+    expect(result.status).toBe('completed');
+    expect(await readRoutine(routine.id)).toMatchObject({
+      title: before?.title,
+      source_title: before?.source_title,
+      duration_seconds: before?.duration_seconds,
+      status: 'published',
+      source_status: 'unavailable',
+      version: before?.version,
+    });
+    expect(await routineTagIds(routine.id)).toEqual(tagsBefore);
+    const catalog = getCatalogService(TEST_DATABASE_URL);
+    expect((await catalog.searchPublishedRoutines(routine.token)).totalCount).toBe(0);
+    expect((await catalog.listPublishedRoutines()).map(({ id }) => id)).not.toContain(routine.id);
+    expect((await catalog.getPublishedRoutine(routine.id))?.sourceStatus).toBe('unavailable');
+    expect((await loadRoutinePage(catalog, routine.id)).routine.sourceStatus).toBe('unavailable');
+  });
+
+  it('withdraws a stored routine whose video is missing from the uploads listing', async () => {
+    const channel = await createChannel();
+    const routine = await insertRoutine({
+      channelId: channel.id,
+      status: 'published',
+      sourceStatus: 'available',
+    });
+    const before = await readRoutine(routine.id);
+    const tagsBefore = await routineTagIds(routine.id);
+    const base = sourceClient(channel.youtubeChannelId, routine.videoId, null);
+    const client: YoutubeClient = {
+      ...base,
+      async listUploads(playlistId, pageToken) {
+        if (playlistId === `UU-${channel.youtubeChannelId}`) {
+          return { items: [], nextPageToken: null };
+        }
+        return base.listUploads(playlistId, pageToken);
+      },
+    };
+
+    const result = await syncWith(client);
+
+    expect(result.status).toBe('completed');
+    expect(await readRoutine(routine.id)).toMatchObject({
+      title: before?.title,
+      source_title: before?.source_title,
+      duration_seconds: before?.duration_seconds,
+      status: 'published',
+      source_status: 'unavailable',
+      version: before?.version,
+    });
+    expect(await routineTagIds(routine.id)).toEqual(tagsBefore);
+    const catalog = getCatalogService(TEST_DATABASE_URL);
+    expect((await catalog.searchPublishedRoutines(routine.token)).totalCount).toBe(0);
+    expect((await catalog.listPublishedRoutines()).map(({ id }) => id)).not.toContain(routine.id);
+    expect((await catalog.getPublishedRoutine(routine.id))?.sourceStatus).toBe('unavailable');
+    expect((await loadRoutinePage(catalog, routine.id)).routine.sourceStatus).toBe('unavailable');
+    const issues = await query(
+      'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
+      [result.runId],
+    );
+    expect(issues.filter(({ reason_code }) => reason_code === 'request_failed')).toEqual([]);
+  });
+
+  it('leaves source status unchanged when a video has missing status fields', async () => {
+    const channel = await createChannel();
+    const routine = await insertRoutine({
+      channelId: channel.id,
+      status: 'published',
+      sourceStatus: 'available',
+    });
+    const before = await readRoutine(routine.id);
+    const candidate = {
+      ...sourceVideo('placeholder', { privacyStatus: undefined }),
+      videoId: routine.videoId,
+      channelId: channel.youtubeChannelId,
+    };
 
     const result = await syncWith(
       sourceClient(channel.youtubeChannelId, routine.videoId, candidate),
@@ -422,6 +489,9 @@ describe('sync source lifecycle', () => {
       'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
       [result.runId],
     );
-    expect(issues).toContainEqual({ source_item_id: routine.videoId, reason_code: reason });
+    expect(issues).toContainEqual({
+      source_item_id: routine.videoId,
+      reason_code: 'source_not_public',
+    });
   });
 });
