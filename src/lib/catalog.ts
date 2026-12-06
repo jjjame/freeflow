@@ -13,6 +13,7 @@ export interface CatalogRoutine {
   title: string;
   channel: string;
   durationSeconds: number;
+  sourceStatus: SourceStatus;
 }
 
 export const SEARCH_QUERY_MAX_LENGTH = 200;

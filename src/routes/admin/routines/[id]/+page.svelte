@@ -81,6 +81,8 @@
     <dd>{formatDuration(data.routine.durationSeconds)} ({data.routine.durationSeconds} seconds)</dd>
     <dt>Classification</dt>
     <dd>{data.routine.classification}</dd>
+    <dt>Source availability</dt>
+    <dd>{data.routine.sourceStatus}</dd>
   </dl>
   {#if data.routine.youtubeVideoId.trim()}
     <p>
@@ -157,6 +159,13 @@
   <input type="hidden" name="version" value={data.routine.version} />
   <button type="submit">Unpublish</button>
 </form>
+
+{#if data.sourceCheckAvailable}
+  <form method="post" action="?/sourceCheck" aria-labelledby="source-check-heading">
+    <h2 id="source-check-heading">Source check</h2>
+    <button type="submit">Run source check</button>
+  </form>
+{/if}
 
 <style>
   form {

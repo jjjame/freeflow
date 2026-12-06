@@ -56,6 +56,11 @@ export default defineConfig({
       BETTER_AUTH_SECRET: 'freeflow-e2e-better-auth-secret',
       ORIGIN: 'http://127.0.0.1:4173',
       PORT: '4173',
+      YOUTUBE_SOURCE_CHECK_FIXTURES: JSON.stringify({
+        'e2e-source-check-withdraw': ['unavailable', 'unavailable', 'unavailable'],
+        'e2e-source-check-restore': ['available', 'available', 'available'],
+        'e2e-source-check-fail': ['error', 'error', 'error'],
+      }),
     },
   },
 });

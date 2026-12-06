@@ -8,6 +8,7 @@ export interface CatalogFixtureChannel {
   id: string;
   youtubeChannelId: string;
   displayName: string;
+  enabled?: boolean;
 }
 
 export interface CatalogFixtureTag {
@@ -42,24 +43,29 @@ export const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
 export const DRAFT_CHANNEL_ID = '22222222-2222-4222-8222-222222222222';
 export const SECOND_CHANNEL_ID = '77777777-7777-4777-8777-777777777777';
 export const UNAVAILABLE_CHANNEL_ID = '88888888-8888-4888-8888-888888888888';
+export const DISABLED_CHANNEL_ID = 'a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1';
 export const BOUNDARY_CHANNEL_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 export const CHANNEL_YOUTUBE_ID = 'UC-synthetic-published-channel';
 export const SECOND_CHANNEL_YOUTUBE_ID = 'UC-synthetic-mobility-channel';
 export const DRAFT_CHANNEL_YOUTUBE_ID = 'UC-synthetic-draft-channel';
 export const UNAVAILABLE_CHANNEL_YOUTUBE_ID = 'UC-synthetic-archive-channel';
+export const DISABLED_CHANNEL_YOUTUBE_ID = 'UC-synthetic-disabled-channel';
 export const BOUNDARY_CHANNEL_YOUTUBE_ID = 'UC-synthetic-boundary-channel';
 
 export const BOUNDARY_ROUTINE_CHANNEL = 'Boundary Range Studio';
+export const DISABLED_ROUTINE_CHANNEL = 'Free Flow Disabled Source';
 
 export const PUBLISHED_YOUTUBE_ID = 'synthetic-published-video';
 export const DRAFT_YOUTUBE_ID = 'synthetic-draft-video';
 export const UNAVAILABLE_YOUTUBE_ID = 'synthetic-unavailable-video';
+export const DISABLED_YOUTUBE_ID = 'synthetic-disabled-video';
 
 export const PUBLISHED_ROUTINE_ID = '33333333-3333-4333-8333-333333333333';
 export const DRAFT_ROUTINE_ID = '44444444-4444-4444-8444-444444444444';
 export const UNPUBLISHED_ROUTINE_ID = '55555555-5555-4555-8555-555555555555';
 export const UNAVAILABLE_ROUTINE_ID = '66666666-6666-4666-8666-666666666666';
+export const DISABLED_ROUTINE_ID = 'a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2';
 
 export const PUBLISHED_ROUTINE_TITLE = 'Morning Mobility Reset';
 export const PUBLISHED_ROUTINE_CHANNEL = 'Free Flow Studio';
@@ -77,6 +83,9 @@ export const UNPUBLISHED_ROUTINE_DURATION_SECONDS = 620;
 export const UNAVAILABLE_ROUTINE_TITLE = 'Archived Morning Mobility';
 export const UNAVAILABLE_ROUTINE_DURATION_SECONDS = 611;
 export const UNAVAILABLE_ROUTINE_DURATION_LABEL = '10:11';
+export const DISABLED_ROUTINE_TITLE = 'Disabled Channel Evening Flow';
+export const DISABLED_ROUTINE_DURATION_SECONDS = 630;
+export const DISABLED_ROUTINE_DURATION_LABEL = '10:30';
 
 export const REVIEW_SEED_CHANNEL_ID = '99999999-9999-4999-8999-999999999999';
 export const REVIEW_DRAFT_ROUTINE_ID = 'd0000000-0000-4000-8000-000000000001';
@@ -132,6 +141,12 @@ export const CHANNELS: CatalogFixtureChannel[] = [
     id: UNAVAILABLE_CHANNEL_ID,
     youtubeChannelId: UNAVAILABLE_CHANNEL_YOUTUBE_ID,
     displayName: UNAVAILABLE_ROUTINE_CHANNEL,
+  },
+  {
+    id: DISABLED_CHANNEL_ID,
+    youtubeChannelId: DISABLED_CHANNEL_YOUTUBE_ID,
+    displayName: DISABLED_ROUTINE_CHANNEL,
+    enabled: false,
   },
 ];
 
@@ -580,10 +595,22 @@ export const UNAVAILABLE_ROUTINE: CatalogFixtureRoutine = {
   sourceStatus: 'unavailable',
 };
 
+export const DISABLED_ROUTINE: CatalogFixtureRoutine = {
+  id: DISABLED_ROUTINE_ID,
+  youtubeVideoId: DISABLED_YOUTUBE_ID,
+  channelId: DISABLED_CHANNEL_ID,
+  title: DISABLED_ROUTINE_TITLE,
+  channel: DISABLED_ROUTINE_CHANNEL,
+  durationSeconds: DISABLED_ROUTINE_DURATION_SECONDS,
+  status: 'unpublished',
+  sourceStatus: 'available',
+};
+
 export const NON_PUBLIC_ROUTINES: CatalogFixtureRoutine[] = [
   DRAFT_ROUTINE,
   UNPUBLISHED_ROUTINE,
   UNAVAILABLE_ROUTINE,
+  DISABLED_ROUTINE,
 ];
 
 export const FULL_BODY_TAG: CatalogFixtureTag = {

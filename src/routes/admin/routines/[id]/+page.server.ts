@@ -1,3 +1,4 @@
+import { env } from '$env/dynamic/private';
 import { error as httpError, fail, redirect, type Cookies } from '@sveltejs/kit';
 import { ReviewError } from '$lib/review';
 import { resolveAdminSession } from '$lib/server/auth';
@@ -9,6 +10,12 @@ import {
   saveReviewRoutine,
   unpublishRoutine,
 } from '$lib/server/review';
+import {
+  checkRoutineSource,
+  isSourceCheckConfigured,
+  resolveSourceCheckClient,
+  SourceCheckError,
+} from '$lib/server/source-check';
 import { listTags } from '$lib/server/taxonomy';
 import type { TagKind } from '$lib/taxonomy';
 import type { Actions, PageServerLoad } from './$types';
@@ -20,6 +27,8 @@ const missingTitleMessage = 'Enter an editorial title.';
 const blockedPublicationMessage =
   'Publication blocked. Resolve the listed requirements and try again.';
 const invalidTagMessage = 'Choose valid editorial tags.';
+const sourceCheckFailureMessage = 'The source check failed. Source availability is unchanged.';
+const sourceCheckUnavailableMessage = 'The source check could not be started.';
 
 function readString(form: FormData, name: string): string {
   const value = form.get(name);
@@ -84,6 +93,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
   return {
     routine,
     tags: await listTags(locals.databaseUrl, locals.databaseSsl),
+    sourceCheckAvailable: isSourceCheckConfigured(env),
   };
 };
 
@@ -145,6 +155,51 @@ export const actions: Actions = {
       );
     } catch (error) {
       return failure(error);
+    }
+    redirect(303, `/admin/routines/${params.id}`);
+  },
+
+  sourceCheck: async ({ cookies, locals, params }) => {
+    const session = await requireSession(cookies, locals.databaseUrl, locals.databaseSsl);
+    const client = resolveSourceCheckClient({ env });
+    if (!client) {
+      return fail(400, {
+        message: sourceCheckUnavailableMessage,
+        fieldId: null,
+        issues: [],
+      });
+    }
+    try {
+      const outcome = await checkRoutineSource({
+        databaseUrl: locals.databaseUrl,
+        databaseSsl: locals.databaseSsl,
+        routineId: params.id,
+        client,
+        actorUserId: session.userId,
+      });
+      if (outcome.outcome === 'unknown') {
+        return fail(400, {
+          message: sourceCheckFailureMessage,
+          fieldId: null,
+          issues: [],
+        });
+      }
+    } catch (error) {
+      if (error instanceof SourceCheckError) {
+        if (error.code === 'not_found') {
+          return fail(404, {
+            message: 'The routine could not be found.',
+            fieldId: null,
+            issues: [],
+          });
+        }
+        return fail(403, {
+          message: 'You are not allowed to run this source check.',
+          fieldId: null,
+          issues: [],
+        });
+      }
+      throw error;
     }
     redirect(303, `/admin/routines/${params.id}`);
   },

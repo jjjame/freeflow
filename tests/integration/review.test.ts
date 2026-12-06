@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CHANNEL_ID,
   HIPS_TAG,
@@ -15,6 +15,7 @@ import {
   REVIEW_SEED_TAGS,
   REVIEW_UNLINKED_CHANNEL_ROUTINE,
   REVIEW_WHITESPACE_TITLE_ROUTINE,
+  SEEDED_CHANNELS,
 } from '../../src/lib/catalog-fixture';
 import type { PublicationIssue, ReviewRoutine } from '../../src/lib/review';
 import { ReviewError } from '../../src/lib/review';
@@ -49,6 +50,7 @@ const createdRoutineIds = new Set<string>();
 const createdChannelIds = new Set<string>();
 const createdTagIds = new Set<string>();
 const createdRunIds = new Set<string>();
+const seededChannels = [...SEEDED_CHANNELS, ...REVIEW_SEED_CHANNELS];
 
 interface InsertRoutineInput {
   id?: string;
@@ -257,6 +259,12 @@ function refreshClient(channelYoutubeId: string, uploads: RecordedUpload[]): You
   };
 }
 
+beforeAll(async () => {
+  await query('UPDATE channels SET enabled = false WHERE id = ANY($1::uuid[])', [
+    seededChannels.map((channel) => channel.id),
+  ]);
+});
+
 afterAll(async () => {
   const routineIds = [...createdRoutineIds];
   const channelIds = [...createdChannelIds];
@@ -269,6 +277,12 @@ afterAll(async () => {
   await query('DELETE FROM tags WHERE id = ANY($1::uuid[])', [tagIds]);
   await query('DELETE FROM import_issues WHERE run_id = ANY($1::uuid[])', [runIds]);
   await query('DELETE FROM import_runs WHERE id = ANY($1::uuid[])', [runIds]);
+  for (const channel of seededChannels) {
+    await query('UPDATE channels SET enabled = $2 WHERE id = $1', [
+      channel.id,
+      channel.enabled ?? true,
+    ]);
+  }
   await pool.end();
 });
 

@@ -32,6 +32,7 @@ import {
   UNAVAILABLE_CHANNEL_ID,
   UNAVAILABLE_ROUTINE_ID,
   UNAVAILABLE_ROUTINE_TITLE,
+  UNPUBLISHED_ROUTINE_ID,
   UNPUBLISHED_ROUTINE_TITLE,
   UNSPECIFIED_FACET_ROUTINE_ID,
   YOGA_TAG,
@@ -65,6 +66,7 @@ function catalogRoutine(routine: CatalogFixtureRoutine): CatalogRoutine {
     title: routine.title,
     channel: routine.channel,
     durationSeconds: routine.durationSeconds,
+    sourceStatus: routine.sourceStatus,
   };
 }
 
@@ -303,14 +305,22 @@ describe('catalog service with real PostgreSQL', () => {
     expect(routine).toBeNull();
   });
 
+  it('returns null for the unpublished routine UUID', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const routine = await service.getPublishedRoutine(UNPUBLISHED_ROUTINE_ID);
+    expect(routine).toBeNull();
+  });
+
   it('keeps a published routine with an unavailable source at its stable UUID', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const routines = await service.listPublishedRoutines();
     expect(routines.map((routine) => routine.id)).not.toContain(UNAVAILABLE_ROUTINE_ID);
     const routine = await service.getPublishedRoutine(UNAVAILABLE_ROUTINE_ID);
     expect(routine).toEqual(unavailableRoutine);
+    expect(routine?.sourceStatus).toBe('unavailable');
     const data = await loadRoutinePage(service, UNAVAILABLE_ROUTINE_ID);
     expect(data).toEqual({ routine: unavailableRoutine });
+    expect(data.routine.sourceStatus).toBe('unavailable');
   });
 
   it('reads the detail from the current database record', async () => {

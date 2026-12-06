@@ -72,6 +72,13 @@ function arrayField(value: unknown, key: string): unknown[] {
   return Array.isArray(field) ? field : [];
 }
 
+function requiredItemsField(value: unknown): unknown[] {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
+    throw new YoutubeRequestError();
+  }
+  return value.items;
+}
+
 export function createYoutubeClient(options: YoutubeClientOptions): YoutubeClient {
   const baseUrl = options.baseUrl.replace(/\/+$/, '');
   const fetchImpl = options.fetch ?? fetch;
@@ -127,7 +134,7 @@ export function createYoutubeClient(options: YoutubeClientOptions): YoutubeClien
         pageToken,
       });
       const body = await requestJson(url);
-      const items = arrayField(body, 'items').map((item): UploadPlaylistItem => {
+      const items = requiredItemsField(body).map((item): UploadPlaylistItem => {
         const snippet = recordField(item, 'snippet') ?? {};
         const contentDetails = recordField(item, 'contentDetails') ?? {};
         const resourceId = recordField(snippet, 'resourceId') ?? {};
@@ -151,12 +158,16 @@ export function createYoutubeClient(options: YoutubeClientOptions): YoutubeClien
         id: videoIds.join(','),
       });
       const body = await requestJson(url);
-      return arrayField(body, 'items').map((item): YoutubeVideo => {
+      return requiredItemsField(body).map((item): YoutubeVideo => {
         const snippet = recordField(item, 'snippet') ?? {};
         const contentDetails = recordField(item, 'contentDetails') ?? {};
         const status = recordField(item, 'status') ?? {};
+        const videoId = stringField(isRecord(item) ? item.id : undefined);
+        if (!videoId) {
+          throw new YoutubeRequestError();
+        }
         return {
-          videoId: stringField(isRecord(item) ? item.id : undefined),
+          videoId,
           channelId: stringField(snippet.channelId),
           title: stringField(snippet.title),
           description: stringField(snippet.description),
