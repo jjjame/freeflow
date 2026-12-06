@@ -13,6 +13,7 @@
 <p><a href="/admin/channels">Channels</a></p>
 <p><a href="/admin/imports">Import runs</a></p>
 <p><a href="/admin/routines">Routines</a></p>
+<p><a href="/admin/retention">Retention</a></p>
 <section>
   <h2>Session</h2>
   <dl>

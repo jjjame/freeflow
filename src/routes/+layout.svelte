@@ -15,4 +15,5 @@
 </main>
 <footer>
   <p>Freeflow</p>
+  <p><a href="/privacy/data-request">Privacy and data requests</a></p>
 </footer>

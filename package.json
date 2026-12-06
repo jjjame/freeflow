@@ -27,6 +27,7 @@
     "db:check": "node scripts/check-drizzle-metadata.mjs",
     "db:seed": "tsx src/lib/server/db/seed-cli.ts",
     "jobs:sync": "node build/sync.js",
+    "jobs:retention": "node build/retention.js",
     "admin:create": "tsx src/lib/server/db/admin-cli.ts create",
     "admin:password": "tsx src/lib/server/db/admin-cli.ts password",
     "admin:disable": "tsx src/lib/server/db/admin-cli.ts disable"
