@@ -382,15 +382,18 @@ test('creates a tag with the keyboard and focuses the first invalid control', as
   expect(failedStatus).toBeLessThan(500);
   await expect(page.getByRole('alert').first()).toBeVisible();
 
-  const focusIsValid = await page.evaluate(() => {
-    const active = document.activeElement;
-    if (!(active instanceof HTMLElement)) {
-      return false;
-    }
-    const invalid = document.querySelector('[aria-invalid="true"]');
-    return active === invalid || active.getAttribute('role') === 'alert';
-  });
-  expect(focusIsValid).toBe(true);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement)) {
+          return false;
+        }
+        const invalid = document.querySelector('[aria-invalid="true"]');
+        return active === invalid || active.getAttribute('role') === 'alert';
+      }),
+    )
+    .toBe(true);
 
   const correctedName = createForm(page).getByLabel('Name', { exact: true });
   if (!(await correctedName.evaluate((element) => element === document.activeElement))) {

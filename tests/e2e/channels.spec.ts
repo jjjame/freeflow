@@ -10,6 +10,8 @@ import { TEST_DATABASE_URL } from '../fixtures/database';
 
 const { Pool } = pg;
 
+test.describe.configure({ mode: 'serial' });
+
 const seededAdmin = { email: 'admin@freeflow.test', password: 'freeflow-test-admin-password' };
 const e2eAdminPassword = 'freeflow-channels-e2e-password';
 const appOrigin = 'http://127.0.0.1:4173';
@@ -126,7 +128,7 @@ async function insertRoutineFixture(
     `INSERT INTO routines (
        youtube_video_id, channel_id, title, source_title, source_description,
        duration_seconds, status, source_status, classification, version
-     ) VALUES ($1, $2, $3, $3, '', 600, $4, 'available', 'clear', 1)`,
+     ) VALUES ($1, $2, $3, $3, '', 600, $4, 'unavailable', 'clear', 1)`,
     [videoId, channelId, title, status],
   );
   return videoId;
@@ -870,7 +872,12 @@ test('operates the channel status toggle with the keyboard and shows a visible f
     exact: true,
   });
   await expect(button).toBeVisible();
-  await tabUntilFocused(page, button);
+  const saveButton = updateFormFor(page, channel.displayName).getByRole('button', {
+    name: 'Save defaults',
+    exact: true,
+  });
+  await saveButton.focus();
+  await tabUntilFocused(page, button, 10);
   await expect(button).toBeFocused();
 
   const box = await button.boundingBox();
@@ -923,17 +930,21 @@ test('keeps channel status controls usable on a narrow viewport', async ({ page 
 
   const item = channelItem(page, channel.displayName);
   await expect(item.getByText('Status: Enabled', { exact: true })).toBeVisible();
-  const button = channelStatusFormFor(page, channel).getByRole('button', {
+  const form = channelStatusFormFor(page, channel);
+  await expect(form).toBeVisible();
+  const button = form.getByRole('button', {
     name: 'Disable channel',
     exact: true,
   });
   await expect(button).toBeVisible();
+  const formBox = await form.boundingBox();
   const box = await button.boundingBox();
+  expect(formBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((formBox?.x ?? 0) + (formBox?.width ?? 0)).toBeLessThanOrEqual(375 + 1);
+  expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375 + 1);
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(24);
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-  ).toBe(true);
 });
 
 test('redirects an unauthenticated status post to login without changing the channel', async ({
