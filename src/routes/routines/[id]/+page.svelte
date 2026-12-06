@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { formatDuration } from '$lib/catalog';
-  import { buildEmbedUrl, buildWatchUrl, parsePlayerEvent } from '$lib/player';
+  import { buildEmbedUrl, buildWatchUrl, hasPlaybackStarted, parsePlayerEvent } from '$lib/player';
   import { buildRoutineShareUrl, groupRoutineTags } from '$lib/routine-detail';
   import type { PageData } from './$types';
 
@@ -46,12 +46,16 @@
   }
 
   function handlePlayerMessage(event: MessageEvent) {
-    const playerEvent = parsePlayerEvent(event.origin, event.data);
-    if (!playerEvent) {
+    if (playerFrame && event.source !== playerFrame.contentWindow) {
       return;
     }
-    clearLoadTimer();
-    if (playerEvent.type === 'error') {
+    if (hasPlaybackStarted(event.origin, event.data)) {
+      clearLoadTimer();
+      return;
+    }
+    const playerEvent = parsePlayerEvent(event.origin, event.data);
+    if (playerEvent?.type === 'error') {
+      clearLoadTimer();
       playerState = 'error';
     }
   }
@@ -138,6 +142,7 @@
           bind:this={playerFrame}
           src={embedUrl}
           title={`Video player for ${data.routine.title}`}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowfullscreen
           onload={handlePlayerLoad}
         ></iframe>

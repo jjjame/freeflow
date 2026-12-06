@@ -190,7 +190,7 @@ until the visitor activates the control. Activation embeds the official player
 from `https://www.youtube-nocookie.com/embed/`, and the original source link
 stays available as an alternative.
 
-A player error or a player that does not become ready within five seconds shows
+A player error or a player that does not start playback within five seconds shows
 an alert with a Retry playback button; the routine metadata and source link stay
 visible.
 Only messages from the exact `https://www.youtube-nocookie.com` origin affect

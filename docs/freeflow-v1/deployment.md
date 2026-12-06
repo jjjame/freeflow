@@ -197,7 +197,7 @@ iframe or remote thumbnail. Activating Play video embeds the official player
 from `https://www.youtube-nocookie.com/embed/`; the original `youtube.com` watch
 link remains visible as the source action.
 
-A player error or a player that does not become ready within five seconds shows
+A player error or a player that does not start playback within five seconds shows
 an alert with a keyboard-accessible Retry playback button while metadata and the
 source link stay visible. Player messages are accepted only from the exact
 `https://www.youtube-nocookie.com` origin. No video is downloaded, proxied or
