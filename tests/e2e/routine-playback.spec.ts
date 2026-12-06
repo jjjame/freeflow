@@ -23,6 +23,10 @@ function playerErrorDocument(code: number): string {
   return `<!doctype html><script>setTimeout(() => parent.postMessage(JSON.stringify({ event: 'onError', info: ${code} }), '*'), 50)</script>`;
 }
 
+function playerReadyWithoutPlaybackDocument(): string {
+  return `<!doctype html><script>setTimeout(() => parent.postMessage(JSON.stringify({ event: 'onReady' }), '*'), 50)</script>`;
+}
+
 async function stubPlayer(page: Page, body = blankPlayerDocument): Promise<void> {
   await page.route('https://www.youtube-nocookie.com/**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body }),
@@ -269,6 +273,25 @@ test('shows a bounded playback error when the player does not load', async ({ pa
   } finally {
     release();
   }
+});
+
+test('shows a bounded error when the player reports ready but never starts playing', async ({
+  page,
+}) => {
+  await stubPlayer(page, playerReadyWithoutPlaybackDocument());
+  const response = await page.goto(routinePath);
+  expect(response?.status()).toBe(200);
+  await clickPlay(page);
+  await expect(playerFrame(page)).toHaveCount(1);
+  const alert = playerAlert(page);
+  await expect(alert).toBeVisible({ timeout: 15000 });
+  await expect(retryControl(page)).toBeVisible();
+  await expect(page.locator(`a[href="${sourceUrl}"]`)).toBeVisible();
+  const main = page.getByRole('main');
+  await expect(main).toContainText(PUBLISHED_ROUTINE_TITLE);
+  await expect(main).toContainText(PUBLISHED_ROUTINE_CHANNEL);
+  await expect(main).toContainText(PUBLISHED_ROUTINE_DURATION_LABEL);
+  await expect(main).toContainText(UPPER_BODY_TAG.name);
 });
 
 test('a slow embed does not block catalog navigation', async ({ page }) => {
