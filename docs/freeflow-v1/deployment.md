@@ -212,20 +212,24 @@ stay intact.
 Retention is ticket #23, reviewed on 2026-12-06. Railway cron runs a daily job
 at `15 3 * * *` with `npm run jobs:retention`. The script executes the compiled
 `build/retention.js` artifact in the image. Authorised operators can also use
-the manual admin trigger at `/admin/retention`. Authenticated administrators
-reach it with their GitHub and Railway operator accounts, while the CLI or cron
-runs the scheduled path. Export and deletion requests require a request
-reference. No credentials, passwords, tokens or secrets are written to audit
-metadata or exports, and unauthorised actions return 401 or 403 without a
-mutation.
+the manual admin trigger at `/admin/retention`. Admin app sign-in is
+email/password at `/admin/login`; GitHub and Railway access governs the
+repository and deployment, not app login. Authenticated administrators run the
+manual trigger, while the CLI or cron runs the scheduled path. Export and
+deletion requests require a request reference. No credentials, passwords,
+tokens or secrets are written to audit metadata or exports. The page re-checks
+the authenticated session before every action, and unauthorised actions
+redirect with 303 to `/admin/login` without a mutation.
 
 Railway Hobby platform-log retention is 7 days, as supplied by the operator
 answer for #23; it must be re-checked in the Railway dashboard before release.
 `SENTRY_DSN` is not set and Sentry retention is not active. Ticket #24
 recommends later Sentry enablement with Developer plan 30-day retention or Team
 plan 90-day retention through a secret environment setting. Never add a DSN or Sentry secret to the
-repository; `scripts/secrets` checks redaction. Passwords, tokens, cookies,
-DSNs and connection strings are redacted from logs, audit metadata and exports.
+repository. `scripts/secrets` scans the repository for committed secrets.
+Runtime logs, audit metadata and exports are redacted by the logger and
+retention tests; the audit writers omit passwords, tokens, cookies, DSNs and
+connection strings.
 
 The visitor data request is at `/privacy/data-request`. The server stores no
 public-user favourites, preferences or recommendation history; those live only

@@ -169,22 +169,25 @@ Retention is ticket #23, reviewed on 2026-12-06. Railway cron runs a daily
 retention job at `15 3 * * *` with `npm run jobs:retention`. That command runs
 the compiled `build/retention.js` artifact included in the image. Authorised
 operators can also run the manual admin trigger at `/admin/retention`.
-Authenticated administrators reach the page with their GitHub and Railway
-operator accounts, and the same CLI or cron path runs the scheduled purge.
+Admin app sign-in is email/password at `/admin/login`; GitHub and Railway
+access governs the repository and deployment, not app login. Authenticated
+administrators run the manual trigger, and the CLI or cron path runs the
+scheduled purge.
 
 Export and deletion requests require a request reference. No credentials,
 passwords, tokens or secrets are written to audit metadata or exports. The
 page re-checks the authenticated session before every action, and unauthorised
-actions return 401 or 403 without changing data.
+actions redirect with 303 to `/admin/login` without changing data.
 
 Railway Hobby platform-log retention is 7 days. That is the operator answer
 recorded for #23 and can be re-checked in the Railway dashboard. Error
 reporting is inert in this release: `SENTRY_DSN` is not set and Sentry
 retention is not active. Ticket #24 recommends enabling Sentry later with
 Developer plan 30-day retention or Team plan 90-day retention, using a secret
-environment setting only. Never add a DSN or Sentry secret to the repository;
-use `scripts/secrets` for the redaction check. Passwords, tokens, cookies, DSNs
-and connection strings are redacted from logs, audit metadata and exports.
+environment setting only. Never add a DSN or Sentry secret to the repository.
+`scripts/secrets` scans the repository for committed secrets. Runtime logs,
+audit metadata and exports are redacted by the logger and retention tests; the
+audit writers omit passwords, tokens, cookies, DSNs and connection strings.
 
 Privacy and data requests live at `/privacy/data-request`. The server stores no
 public-user favourites, preferences or recommendation history; these live only
