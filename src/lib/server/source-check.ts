@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { SourceStatus } from '../catalog';
 import { writeAuditEvent } from './audit';
 import type { DatabaseSslMode } from './config';
@@ -68,10 +69,10 @@ interface SourceStatusRow {
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const deletedUploadStatuses = new Set(['deleted', 'failed', 'rejected']);
 const defaultYoutubeApiBaseUrl = 'https://www.googleapis.com/youtube/v3';
+const fixtureFilePath = '.git/tech-lead/source-check-fixtures.json';
 const fixtureSequences = new Map<string, string[]>();
 
-function parseFixtures(env: Record<string, string | undefined>): Map<string, string[]> | null {
-  const raw = env.YOUTUBE_SOURCE_CHECK_FIXTURES;
+function parseFixtureJson(raw: string | undefined): Map<string, string[]> | null {
   if (!raw) {
     return null;
   }
@@ -97,13 +98,22 @@ function parseFixtures(env: Record<string, string | undefined>): Map<string, str
   return fixtures.size > 0 ? fixtures : null;
 }
 
-function takeFixtureOutcome(
-  videoId: string,
-  env: Record<string, string | undefined>,
-): string | undefined {
+function parseFixtures(env: Record<string, string | undefined>): Map<string, string[]> | null {
+  return parseFixtureJson(env.YOUTUBE_SOURCE_CHECK_FIXTURES);
+}
+
+function fileFixtures(): Map<string, string[]> | null {
+  try {
+    return parseFixtureJson(readFileSync(`${process.cwd()}/${fixtureFilePath}`, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function takeFixtureOutcome(videoId: string, fixtures: Map<string, string[]>): string | undefined {
   let sequence = fixtureSequences.get(videoId);
   if (!sequence) {
-    const initial = parseFixtures(env)?.get(videoId);
+    const initial = fixtures.get(videoId);
     if (!initial) {
       return undefined;
     }
@@ -126,10 +136,7 @@ function realClientFor(env: Record<string, string | undefined>): YoutubeClient |
   return createYoutubeClient({ apiKey, baseUrl });
 }
 
-function fixtureClient(
-  env: Record<string, string | undefined>,
-  real: YoutubeClient | null,
-): YoutubeClient {
+function fixtureClient(fixtures: Map<string, string[]>, real: YoutubeClient | null): YoutubeClient {
   return {
     async resolveUploadsPlaylistId(channelId) {
       if (real) {
@@ -146,7 +153,7 @@ function fixtureClient(
     async getVideos(videoIds) {
       const videos: YoutubeVideo[] = [];
       for (const videoId of videoIds) {
-        const outcome = takeFixtureOutcome(videoId, env);
+        const outcome = takeFixtureOutcome(videoId, fixtures);
         if (outcome === 'error') {
           throw new YoutubeRequestError();
         }
@@ -335,8 +342,9 @@ export function resolveSourceCheckClient(
   if (env.NODE_ENV === 'production') {
     return real;
   }
-  if (!parseFixtures(env)) {
+  const fixtures = parseFixtures(env) ?? fileFixtures();
+  if (!fixtures) {
     return real;
   }
-  return fixtureClient(env, real);
+  return fixtureClient(fixtures, real);
 }
