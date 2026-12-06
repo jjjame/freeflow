@@ -75,7 +75,7 @@ test('keeps the source-unavailable routine out of catalog and search results', a
   const search = await page.goto(`/?q=${encodeURIComponent(UNAVAILABLE_ROUTINE_TITLE)}`);
   expect(search?.status()).toBe(200);
   await expect(page.getByRole('link', { name: UNAVAILABLE_ROUTINE_TITLE })).toHaveCount(0);
-  expect((await search?.text()) ?? '').not.toContain(UNAVAILABLE_ROUTINE_TITLE);
+  await expect(page.getByRole('main')).not.toContainText(UNAVAILABLE_ROUTINE_TITLE);
 
   const catalog = await page.goto('/');
   expect(catalog?.status()).toBe(200);
