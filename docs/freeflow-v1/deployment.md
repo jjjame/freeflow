@@ -140,9 +140,9 @@ included in the image; the manual `make sync` target invokes the same npm script
 after building.
 
 Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and
-`YOUTUBE_API_BASE_URL` on the sync service. `YOUTUBE_API_KEY` is required only
-there and remains server-only; web startup does not need it. The web service
-continues to run migrations, health checks and the application process.
+`YOUTUBE_API_BASE_URL` on the sync service. `YOUTUBE_API_KEY` is required on
+the sync service. The web service starts without it; setting it there
+optionally enables the admin manual source check. The key remains server-only.
 
 The sync uses a PostgreSQL advisory lock. An overlapping run skips immediately
 instead of waiting, records a `skipped` run with reason `already_running`, and
@@ -182,6 +182,11 @@ unavailability. Administrators inspect routines and import runs at
 counts, and can run a manual source check on a routine. Each successful manual
 check writes a `routine.source.checked` audit event with the previous and new
 source status.
+
+The admin manual source check uses the optional web-service `YOUTUBE_API_KEY`.
+Production always calls the official `https://www.googleapis.com/youtube/v3`
+base and ignores any non-official override. Without the key the manual check is
+unavailable, and the scheduled sync remains the refresh path.
 
 ## Administrator sessions and recovery
 

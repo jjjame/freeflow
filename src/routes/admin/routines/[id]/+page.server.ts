@@ -12,6 +12,7 @@ import {
 } from '$lib/server/review';
 import {
   checkRoutineSource,
+  isSourceCheckConfigured,
   resolveSourceCheckClient,
   SourceCheckError,
 } from '$lib/server/source-check';
@@ -92,6 +93,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
   return {
     routine,
     tags: await listTags(locals.databaseUrl, locals.databaseSsl),
+    sourceCheckAvailable: isSourceCheckConfigured(env),
   };
 };
 

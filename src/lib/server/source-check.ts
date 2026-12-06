@@ -136,7 +136,10 @@ function realClientFor(
   if (!apiKey) {
     return null;
   }
-  const baseUrl = env.YOUTUBE_API_BASE_URL?.trim() || defaultYoutubeApiBaseUrl;
+  const baseUrl =
+    env.NODE_ENV === 'production'
+      ? defaultYoutubeApiBaseUrl
+      : env.YOUTUBE_API_BASE_URL?.trim() || defaultYoutubeApiBaseUrl;
   return createYoutubeClient({ apiKey, baseUrl, fetch: fetchImpl });
 }
 
@@ -346,6 +349,9 @@ export function resolveSourceCheckClient(
   if (env.NODE_ENV === 'production') {
     return real;
   }
+  if (env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test') {
+    return real;
+  }
   const fixtures = parseFixtures(env) ?? fileFixtures();
   if (!fixtures) {
     return real;
@@ -353,8 +359,6 @@ export function resolveSourceCheckClient(
   return fixtureClient(fixtures, real);
 }
 
-export function isSourceCheckConfigured(
-  env: Record<string, string | undefined> = {},
-): boolean {
-  throw new Error('Not implemented');
+export function isSourceCheckConfigured(env: Record<string, string | undefined> = {}): boolean {
+  return resolveSourceCheckClient({ env }) !== null;
 }

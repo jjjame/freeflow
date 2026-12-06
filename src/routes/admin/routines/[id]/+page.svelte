@@ -160,10 +160,12 @@
   <button type="submit">Unpublish</button>
 </form>
 
-<form method="post" action="?/sourceCheck" aria-labelledby="source-check-heading">
-  <h2 id="source-check-heading">Source check</h2>
-  <button type="submit">Run source check</button>
-</form>
+{#if data.sourceCheckAvailable}
+  <form method="post" action="?/sourceCheck" aria-labelledby="source-check-heading">
+    <h2 id="source-check-heading">Source check</h2>
+    <button type="submit">Run source check</button>
+  </form>
+{/if}
 
 <style>
   form {

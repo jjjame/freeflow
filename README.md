@@ -62,7 +62,7 @@ forwarded host or protocol disagrees.
 | `XFF_DEPTH` | `1` | `1` | `1` | Required in production | Server-only | `1` |
 | `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
 | `BETTER_AUTH_SECRET` | Empty; per-process development fallback | Set | Set | Required in staging and production `web` | Secret | None |
-| `YOUTUBE_API_KEY` | Empty | Sync worker only | Sync worker only | Required for `sync` | Secret | None |
+| `YOUTUBE_API_KEY` | Empty | Sync worker; optional web | Sync worker; optional web | Required for `sync`; optional for web source checks | Secret | None |
 | `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
 | Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
 | Pool connect timeout | `5000 ms` | `5000 ms` | `5000 ms` | Required (fixed) | Server-only | `5000 ms` |
@@ -176,6 +176,11 @@ counts, and can run a manual source check on a routine. Each successful manual
 check writes a `routine.source.checked` audit event with the previous and new
 source status.
 
+The admin manual source check uses the optional web-service `YOUTUBE_API_KEY`.
+Production always calls the official `https://www.googleapis.com/youtube/v3`
+base and ignores any non-official override. Without the key the manual check is
+unavailable, and the scheduled sync remains the refresh path.
+
 ## Retention and data requests
 
 Audit events are kept for a 90-day window. Retention uses an exact boundary:
@@ -280,8 +285,9 @@ the compiled `build/sync.js` artifact emitted by `npm run build` and included in
 the image; the manual `make sync` target invokes the same npm script after
 building. Set `DATABASE_URL`,
 `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and `YOUTUBE_API_BASE_URL` on the
-sync service. `YOUTUBE_API_KEY` is required only on the sync service and stays
-server-only; the web service starts and serves without it.
+sync service. `YOUTUBE_API_KEY` is required on the sync service and stays
+server-only; the web service starts and serves without it, and an optional web
+value only enables the admin manual source check.
 
 An overlapping sync skips instead of waiting: the advisory lock makes the second
 run finish as `skipped` with reason `already_running` and it makes no YouTube

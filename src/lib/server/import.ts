@@ -325,13 +325,10 @@ async function syncChannel(
     pageToken = page.nextPageToken ?? undefined;
   } while (pageToken);
 
-  const storedRoutines =
-    items.length > 0
-      ? await pool.query<RoutineRow>(
-          'SELECT id, channel_id, youtube_video_id, source_status FROM routines WHERE channel_id = $1',
-          [channel.id],
-        )
-      : null;
+  const storedRoutines = await pool.query<RoutineRow>(
+    'SELECT id, channel_id, youtube_video_id, source_status FROM routines WHERE channel_id = $1',
+    [channel.id],
+  );
 
   const uploadVideoIds = new Set<string>();
   const videoIds: string[] = [];
@@ -342,7 +339,7 @@ async function syncChannel(
       videoIds.push(videoId);
     }
   }
-  for (const routine of storedRoutines?.rows ?? []) {
+  for (const routine of storedRoutines.rows) {
     const videoId = routine.youtube_video_id;
     if (videoId && !uploadVideoIds.has(videoId) && !videoIds.includes(videoId)) {
       videoIds.push(videoId);
@@ -363,7 +360,7 @@ async function syncChannel(
     await processItem(pool, runId, channel, candidateFor(item, video), video, logger);
   }
 
-  for (const routine of storedRoutines?.rows ?? []) {
+  for (const routine of storedRoutines.rows) {
     const videoId = routine.youtube_video_id;
     if (!videoId || uploadVideoIds.has(videoId)) {
       continue;
