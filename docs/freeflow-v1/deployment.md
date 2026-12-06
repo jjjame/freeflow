@@ -155,6 +155,12 @@ The repository records the required operator configuration but cannot prove the
 deployed Railway schedule. After deployment, confirm the cron setting, command
 and sync service variables in Railway.
 
+Run `scripts/verify-sync-overlap` to prove the advisory lock skips an overlapping
+run and `scripts/verify-sync-failure` to prove bounded retries, a recorded failed
+run, an unchanged public catalog and reconciliation of the same source identity.
+Both build the application, migrate a disposable database and never call the
+live YouTube API.
+
 ## Administrator sessions and recovery
 
 Administrators sign in at `/admin/login` with email and password. Public
