@@ -13,7 +13,45 @@ import {
 import { normalizeTagName } from '../../taxonomy';
 import type { DatabaseSslMode } from '../config';
 import { getSharedPool } from './pool';
-import { channels, routineTags, routines, tags } from './schema';
+import { channels, importIssues, importRuns, routineTags, routines, tags } from './schema';
+
+const seededImportRuns = [
+  {
+    id: 'e0000000-0000-4000-8000-000000000001',
+    status: 'completed',
+    startedAt: new Date('2026-11-01T09:00:00.000Z'),
+    finishedAt: new Date('2026-11-01T09:04:00.000Z'),
+  },
+  {
+    id: 'e0000000-0000-4000-8000-000000000002',
+    status: 'failed',
+    startedAt: new Date('2026-11-02T09:00:00.000Z'),
+    finishedAt: new Date('2026-11-02T09:03:00.000Z'),
+  },
+  {
+    id: 'e0000000-0000-4000-8000-000000000003',
+    status: 'skipped',
+    startedAt: new Date('2026-11-03T09:00:00.000Z'),
+    finishedAt: new Date('2026-11-03T09:00:01.000Z'),
+  },
+];
+
+const seededImportIssues = [
+  {
+    id: 'f0000000-0000-4000-8000-000000000001',
+    runId: 'e0000000-0000-4000-8000-000000000001',
+    sourceItemId: 'synthetic-import-item-invalid-001',
+    reasonCode: 'invalid_metadata',
+    createdAt: new Date('2026-11-01T09:02:00.000Z'),
+  },
+  {
+    id: 'f0000000-0000-4000-8000-000000000002',
+    runId: 'e0000000-0000-4000-8000-000000000002',
+    sourceItemId: 'synthetic-import-item-failed-001',
+    reasonCode: 'request_failed',
+    createdAt: new Date('2026-11-02T09:02:00.000Z'),
+  },
+];
 
 export function assertSeedAllowed(): void {
   const nodeEnv = process.env.NODE_ENV;
@@ -141,6 +179,33 @@ export async function seedCatalog(
       .insert(routineTags)
       .values({ routineId: routineTag.routineId, tagId: routineTag.tagId })
       .onConflictDoNothing();
+  }
+  for (const run of seededImportRuns) {
+    await db
+      .insert(importRuns)
+      .values(run)
+      .onConflictDoUpdate({
+        target: importRuns.id,
+        set: {
+          status: run.status,
+          startedAt: run.startedAt,
+          finishedAt: run.finishedAt,
+        },
+      });
+  }
+  for (const issue of seededImportIssues) {
+    await db
+      .insert(importIssues)
+      .values(issue)
+      .onConflictDoUpdate({
+        target: importIssues.id,
+        set: {
+          runId: issue.runId,
+          sourceItemId: issue.sourceItemId,
+          reasonCode: issue.reasonCode,
+          createdAt: issue.createdAt,
+        },
+      });
   }
   for (const admin of seededAdmins) {
     await seedAdmin(databaseUrl, databaseSsl, admin);

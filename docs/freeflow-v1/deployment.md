@@ -25,9 +25,9 @@ the repository root from the same contract. Every stage uses Node 24
   Peer auto-install is disabled in that stage, so dev-only Vite tooling never
   enters the image.
 - `runtime` copies only `build/` (`build/index.js`, `build/client`,
-  `build/migrate.js`, `build/revision.js` and `build/drizzle`), production
-  `node_modules` and `package.json`. It runs as the non-root `node` user with
-  `NODE_ENV=production` and starts with `npm run start`.
+  `build/migrate.js`, `build/revision.js`, `build/sync.js` and `build/drizzle`),
+  production `node_modules` and `package.json`. It runs as the non-root `node`
+  user with `NODE_ENV=production` and starts with `npm run start`.
 
 `PORT` and every secret come from the platform. The image never bakes `PORT`,
 `DATABASE_URL`, `DATABASE_SSL`, `ORIGIN`, `BETTER_AUTH_SECRET`,
@@ -53,7 +53,7 @@ curl --fail http://127.0.0.1:3000/health/live
 ```
 
 The `production-smoke` image-content checks assert that `build/index.js`,
-`build/client`, `build/migrate.js`, `build/revision.js`,
+`build/client`, `build/migrate.js`, `build/revision.js`, `build/sync.js`,
 `build/drizzle/meta/_journal.json`, `package.json` and `node_modules/pg` are
 present. They also assert that `src`, `tests`, `docs`, `.opencode`, `.git`,
 `AGENTS.md`, `README.md`, `Makefile`, `.github`, `.svelte-kit`, `compose.yaml`,
@@ -127,6 +127,39 @@ listening when it is missing or blank, and the error names the setting without
 printing its value. `ORIGIN` drives Better Auth's base URL and trusted origins
 and the secure-cookie policy, so staging and production must use their absolute
 `https://` origin.
+
+## Scheduled sync service
+
+Deploy the YouTube sync as a separate Railway sync service using the same
+repository and image as the web service. Configure a six-hour cron schedule, for
+example `0 */6 * * *`, with `npm run jobs:sync` as the command. The npm script
+runs the compiled `build/sync.js` artifact emitted by `npm run build` and
+included in the image; the manual `make sync` target invokes the same npm script
+after building.
+
+Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and
+`YOUTUBE_API_BASE_URL` on the sync service. `YOUTUBE_API_KEY` is required only
+there and remains server-only; web startup does not need it. The web service
+continues to run migrations, health checks and the application process.
+
+The sync uses a PostgreSQL advisory lock. An overlapping run skips immediately
+instead of waiting, records a `skipped` run with reason `already_running`, and
+makes no YouTube requests. A channel request is retried at most three times.
+When all attempts fail, the run is marked `failed` with one source-item
+`request_failed` issue. The failed refresh leaves existing routines, editorial
+fields, tags and publication state untouched, so it does not mass-unpublish or
+duplicate routines; a later successful run reconciles the same routine identity.
+Administrators inspect recent runs and source-item issues at `/admin/imports`.
+
+The repository records the required operator configuration but cannot prove the
+deployed Railway schedule. After deployment, confirm the cron setting, command
+and sync service variables in Railway.
+
+Run `scripts/verify-sync-overlap` to prove the advisory lock skips an overlapping
+run and `scripts/verify-sync-failure` to prove bounded retries, a recorded failed
+run, an unchanged public catalog and reconciliation of the same source identity.
+Both build the application, migrate a disposable database and never call the
+live YouTube API.
 
 ## Administrator sessions and recovery
 

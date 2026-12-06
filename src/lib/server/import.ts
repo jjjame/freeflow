@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Pool, PoolClient } from 'pg';
 import type { TagKind } from '../taxonomy';
 import type { DatabaseSslMode } from './config';
@@ -11,15 +12,21 @@ import {
   type TagCandidate,
 } from './import-rules';
 import type { Logger } from './logger';
-import type { UploadPlaylistItem, YoutubeClient, YoutubeVideo } from './youtube';
+import {
+  YoutubeRequestError,
+  type UploadPlaylistItem,
+  type YoutubeClient,
+  type YoutubeVideo,
+} from './youtube';
 
-export type ImportRunStatus = 'completed' | 'failed';
+export type ImportRunStatus = 'completed' | 'failed' | 'skipped';
 
 export interface SyncOptions {
   databaseUrl: string;
   databaseSsl?: DatabaseSslMode;
   client: YoutubeClient;
   logger?: Logger;
+  retryDelayMs?: number;
 }
 
 export interface SyncResult {
@@ -51,6 +58,8 @@ interface TagRow {
 
 const videoBatchSize = 50;
 const syncLockKey = 734021;
+const maxChannelAttempts = 3;
+const defaultRetryDelayMs = 1000;
 
 function chunk<T>(values: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -276,8 +285,29 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     databaseSsl: options.databaseSsl ?? 'disable',
   });
   const lockClient = await pool.connect();
+  let lockAcquired = false;
   try {
-    await lockClient.query('SELECT pg_advisory_lock($1)', [syncLockKey]);
+    const lock = await lockClient.query<{ locked: boolean }>(
+      'SELECT pg_try_advisory_lock($1) AS locked',
+      [syncLockKey],
+    );
+    lockAcquired = lock.rows[0]?.locked === true;
+    if (!lockAcquired) {
+      const inserted = await pool.query<{ id: string }>(
+        `INSERT INTO import_runs (status, finished_at) VALUES ('skipped', now()) RETURNING id`,
+      );
+      const runId = inserted.rows[0]?.id;
+      if (!runId) {
+        throw new Error('Failed to create import run');
+      }
+      options.logger?.info('import.run.skipped', {
+        runId,
+        status: 'skipped',
+        reason: 'already_running',
+      });
+      return { runId, status: 'skipped' };
+    }
+
     const inserted = await pool.query<{ id: string }>(
       `INSERT INTO import_runs (status) VALUES ('running') RETURNING id`,
     );
@@ -290,17 +320,39 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       const channels = await pool.query<ChannelRow>(
         'SELECT id, youtube_channel_id FROM channels WHERE enabled = true ORDER BY id',
       );
+      let failed = false;
       for (const channel of channels.rows) {
-        try {
-          await syncChannel(pool, runId, channel, options.client, options.logger);
-        } catch {
-          await recordIssue(pool, runId, channel.youtube_channel_id, 'request_failed');
-          options.logger?.warn('import.channel.failed', {
-            runId,
-            channelId: channel.youtube_channel_id,
-            reason: 'request_failed',
-          });
+        for (let attempt = 1; attempt <= maxChannelAttempts; attempt += 1) {
+          try {
+            await syncChannel(pool, runId, channel, options.client, options.logger);
+            break;
+          } catch (error) {
+            if (!(error instanceof YoutubeRequestError)) {
+              throw error;
+            }
+            if (attempt < maxChannelAttempts) {
+              const retryDelayMs = options.retryDelayMs ?? defaultRetryDelayMs;
+              if (retryDelayMs > 0) {
+                await delay(retryDelayMs);
+              }
+              continue;
+            }
+            failed = true;
+            await recordIssue(pool, runId, channel.youtube_channel_id, 'request_failed');
+            options.logger?.warn('import.channel.failed', {
+              runId,
+              channelId: channel.youtube_channel_id,
+              reason: 'request_failed',
+              attempts: attempt,
+            });
+            break;
+          }
         }
+      }
+      if (failed) {
+        await markRunFailed(pool, runId);
+        options.logger?.warn('import.run.failed', { runId, status: 'failed' });
+        return { runId, status: 'failed' };
       }
       await pool.query(
         `UPDATE import_runs SET status = 'completed', finished_at = now() WHERE id = $1`,
@@ -318,9 +370,13 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       return { runId, status: 'failed' };
     }
   } finally {
-    try {
-      await lockClient.query('SELECT pg_advisory_unlock($1)', [syncLockKey]);
-    } finally {
+    if (lockAcquired) {
+      try {
+        await lockClient.query('SELECT pg_advisory_unlock($1)', [syncLockKey]);
+      } finally {
+        lockClient.release();
+      }
+    } else {
       lockClient.release();
     }
   }

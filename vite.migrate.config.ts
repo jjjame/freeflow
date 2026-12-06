@@ -13,6 +13,7 @@ export default defineConfig({
       input: {
         migrate: 'src/lib/server/db/migrate-cli.ts',
         revision: 'src/lib/server/db/revision-cli.ts',
+        sync: 'src/lib/server/import-cli.ts',
       },
       output: {
         entryFileNames: '[name].js',

@@ -174,6 +174,7 @@ npm run admin:disable -- admin@example.com
 | `make typecheck` | Run svelte-check |
 | `make db-start` / `make db-stop` | Start or stop the local PostgreSQL container |
 | `make db-migrate` / `make db-seed` | Apply migrations or seed the database |
+| `make sync` | Run the YouTube sync import once through `npm run jobs:sync` |
 | `make help` | List supported targets |
 
 The npm scripts remain canonical and every Make target delegates to them:
@@ -211,6 +212,31 @@ only `build/`, production `node_modules` and `package.json`, runs as the non-roo
 `node` user with `NODE_ENV=production`, and starts with `npm run start`. `PORT`
 and secrets come from Railway platform variables.
 
+## Scheduled sync
+
+Railway runs the YouTube sync in a separate sync service built from the same
+repository and image. Configure its cron schedule to run every six hours, for
+example `0 */6 * * *`, with the command `npm run jobs:sync`. That command runs
+the compiled `build/sync.js` artifact emitted by `npm run build` and included in
+the image; the manual `make sync` target invokes the same npm script after
+building. Set `DATABASE_URL`,
+`DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and `YOUTUBE_API_BASE_URL` on the
+sync service. `YOUTUBE_API_KEY` is required only on the sync service and stays
+server-only; the web service starts and serves without it.
+
+An overlapping sync skips instead of waiting: the advisory lock makes the second
+run finish as `skipped` with reason `already_running` and it makes no YouTube
+requests. A channel request that still fails after three bounded attempts marks
+the run `failed` and records one source-item issue. Failed runs leave existing
+routines, editorial fields, tags and publication state untouched, so they do not
+mass-unpublish or duplicate routines, and a later successful run reconciles the
+same routine identity. Administrators inspect recent runs and source-item issues
+at `/admin/imports`.
+
+The repository documents this operator configuration but cannot prove the
+deployed Railway schedule. Confirm the cron setting and sync service variables
+in Railway after deployment.
+
 Build and run the image:
 
 ```sh
@@ -227,9 +253,9 @@ missing. The full deployment and rollback runbook is in
 [`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
 
 The image contains `build/index.js`, `build/client`, `build/migrate.js`,
-`build/revision.js`, `build/drizzle`, `package.json` and production
-`node_modules`. It does not contain source, tests, docs, the lockfile or
-development tooling. The health gate uses `/health/live` for liveness and
+`build/revision.js`, `build/sync.js`, `build/drizzle`, `package.json` and
+production `node_modules`. It does not contain source, tests, docs, the lockfile
+or development tooling. The health gate uses `/health/live` for liveness and
 `/health/ready` for readiness. Readiness requires a reachable database whose
 applied revision is at least the build's expected revision: it returns `200`
 when healthy and `503` when the database is unreachable or behind.

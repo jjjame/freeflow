@@ -1,0 +1,306 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "$#" -ne 0 ]; then
+  echo "verify-sync-failure: accepts no arguments" >&2
+  exit 2
+fi
+
+db="freeflow_verify_sync_failure_$$"
+api_key="freeflow-verify-sync-failure-key-marker-$$"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/freeflow-verify-sync-failure.XXXXXX")"
+fixture_pid=
+app_pid=
+
+fail() {
+  echo "verify-sync-failure: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$app_pid" ] && kill -0 "$app_pid" 2>/dev/null; then
+    kill "$app_pid" 2>/dev/null || true
+    wait "$app_pid" 2>/dev/null || true
+  fi
+  if [ -n "$fixture_pid" ] && kill -0 "$fixture_pid" 2>/dev/null; then
+    kill "$fixture_pid" 2>/dev/null || true
+    wait "$fixture_pid" 2>/dev/null || true
+  fi
+  docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS \"$db\";" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+psql_db() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 -tAc "$1"
+}
+
+psql_script() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 >/dev/null
+}
+
+docker compose up -d --wait db >/dev/null
+docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS \"$db\";" \
+  -c "CREATE DATABASE \"$db\";" >/dev/null
+
+echo "== build =="
+if ! npm run build >"$tmp/build.log" 2>&1; then
+  tail -n 40 "$tmp/build.log" >&2
+  fail "build failed"
+fi
+
+echo "== migrate disposable database =="
+if ! DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+  DATABASE_SSL=disable NODE_ENV=test node build/migrate.js >"$tmp/migrate.log" 2>&1; then
+  tail -n 40 "$tmp/migrate.log" >&2
+  fail "migration failed"
+fi
+
+echo "== seed one enabled channel and one published catalog routine =="
+psql_script <<'SQL'
+INSERT INTO channels (id, youtube_channel_id, display_name, enabled) VALUES
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'UCsyncFailure01', 'Sync Failure Channel', true);
+
+INSERT INTO routines (
+  id, youtube_video_id, channel_id, title, source_title, source_description,
+  duration_seconds, status, source_status, classification, version
+) VALUES (
+  '20000000-0000-4000-8000-000000000001', 'stableVid01',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Stable Published Routine', 'Stable Published Routine',
+  'Stable source', 600, 'published', 'available', 'clear', 1
+);
+SQL
+
+printf 'fail' >"$tmp/mode"
+printf '{"title":"Recovered Routine","description":"Recovered source","duration":"PT5M"}\n' >"$tmp/video.json"
+
+cat >"$tmp/fixture-server.mjs" <<'NODE'
+import { createServer } from 'node:http';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+
+const channelId = 'UCsyncFailure01';
+const playlistId = 'UUsyncFailure01';
+const requestLog = process.argv[3];
+const modeFile = process.argv[4];
+const videoFile = process.argv[5];
+
+function mode() {
+  try {
+    return readFileSync(modeFile, 'utf8').trim();
+  } catch {
+    return 'fail';
+  }
+}
+
+function video() {
+  try {
+    return JSON.parse(readFileSync(videoFile, 'utf8'));
+  } catch {
+    return { title: 'Recovered Routine', description: 'Recovered source', duration: 'PT5M' };
+  }
+}
+
+function send(response, body) {
+  response.statusCode = 200;
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify(body));
+}
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  appendFileSync(requestLog, `${Date.now()} ${url.pathname}\n`);
+  if (mode() === 'fail') {
+    response.statusCode = 500;
+    response.end();
+    return;
+  }
+  const source = video();
+  if (url.pathname.endsWith('/channels')) {
+    send(response, {
+      items: [{ contentDetails: { relatedPlaylists: { uploads: playlistId } } }],
+    });
+    return;
+  }
+  if (url.pathname.endsWith('/playlistItems')) {
+    send(response, {
+      items: [
+        {
+          id: 'playlist-recover',
+          snippet: {
+            channelId,
+            title: source.title,
+            description: source.description,
+            liveBroadcastContent: 'none',
+            resourceId: { videoId: 'recoverV001' },
+          },
+          contentDetails: { videoId: 'recoverV001' },
+        },
+      ],
+    });
+    return;
+  }
+  if (url.pathname.endsWith('/videos')) {
+    const ids = (url.searchParams.get('id') ?? '').split(',').filter(Boolean);
+    send(response, {
+      items: ids
+        .filter((id) => id === 'recoverV001')
+        .map((id) => ({
+          id,
+          snippet: {
+            channelId,
+            title: source.title,
+            description: source.description,
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: source.duration },
+          status: {
+            uploadStatus: 'processed',
+            privacyStatus: 'public',
+            embeddable: true,
+          },
+        })),
+    });
+    return;
+  }
+  response.statusCode = 404;
+  response.end();
+});
+
+server.listen(0, '127.0.0.1', () => {
+  writeFileSync(process.argv[2], String(server.address().port));
+});
+NODE
+
+node "$tmp/fixture-server.mjs" "$tmp/fixture-port" "$tmp/requests.log" "$tmp/mode" "$tmp/video.json" \
+  >"$tmp/fixture.log" 2>&1 &
+fixture_pid=$!
+for _ in $(seq 1 50); do
+  if [ -s "$tmp/fixture-port" ]; then
+    break
+  fi
+  sleep 0.1
+done
+[ -s "$tmp/fixture-port" ] || fail "fixture server did not start"
+fixture_base="http://127.0.0.1:$(cat "$tmp/fixture-port")/youtube/v3"
+
+sync_env=(
+  "DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:5432/$db"
+  "DATABASE_SSL=disable"
+  "NODE_ENV=test"
+  "YOUTUBE_API_KEY=$api_key"
+  "YOUTUBE_API_BASE_URL=$fixture_base"
+)
+
+run_sync() {
+  local log=$1
+  rm -f "$tmp/requests.log"
+  env "${sync_env[@]}" npm run jobs:sync >"$log" 2>&1
+}
+
+routine_state() {
+  psql_db "SELECT title || '|' || status || '|' || source_status || '|' || source_title || '|' || source_description || '|' || duration_seconds || '|' || version FROM routines WHERE youtube_video_id = '$1'"
+}
+
+echo "== a failing YouTube request retries three times and marks the run failed =="
+if run_sync "$tmp/fail1.log"; then
+  tail -n 40 "$tmp/fail1.log" >&2
+  fail "the failing import exited zero"
+fi
+attempts=$(wc -l <"$tmp/requests.log" | tr -d ' ')
+[ "$attempts" = "3" ] || fail "expected three bounded attempts, got $attempts"
+failed_runs=$(psql_db "SELECT count(*) FROM import_runs WHERE status = 'failed' AND finished_at IS NOT NULL")
+[ "$failed_runs" = "1" ] || fail "expected one failed run, got $failed_runs"
+issue_state=$(psql_db "SELECT source_item_id || '|' || reason_code FROM import_issues")
+[ "$issue_state" = "UCsyncFailure01|request_failed" ] || fail "unexpected import issue: $issue_state"
+[ -z "$(psql_db "SELECT id FROM routines WHERE youtube_video_id = 'recoverV001'")" ] ||
+  fail "the failed run imported a routine"
+
+before=$(routine_state stableVid01)
+[ "$before" = "Stable Published Routine|published|available|Stable Published Routine|Stable source|600|1" ] ||
+  fail "the failed run changed the published catalog routine: $before"
+unavailable=$(psql_db "SELECT count(*) FROM routines WHERE source_status = 'unavailable'")
+[ "$unavailable" = "0" ] || fail "the failed run mass-marked routines unavailable"
+
+echo "== the public catalog keeps serving the published routine after the failure =="
+app_port="$(node -e "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")"
+DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+  DATABASE_SSL=disable NODE_ENV=test ORIGIN="http://127.0.0.1:$app_port" \
+  PORT="$app_port" BETTER_AUTH_SECRET="freeflow-verify-sync-failure-app-secret" \
+  node build >"$tmp/app.log" 2>&1 &
+app_pid=$!
+app_ready=
+for _ in $(seq 1 90); do
+  if curl -fsS "http://127.0.0.1:$app_port/health/live" >/dev/null 2>&1; then
+    app_ready=1
+    break
+  fi
+  if ! kill -0 "$app_pid" 2>/dev/null; then
+    cat "$tmp/app.log" >&2
+    fail "the app exited before becoming live"
+  fi
+  sleep 0.5
+done
+[ "$app_ready" = "1" ] || {
+  cat "$tmp/app.log" >&2
+  fail "the app did not become live"
+}
+html=$(curl -fsS "http://127.0.0.1:$app_port/routines/20000000-0000-4000-8000-000000000001")
+printf '%s' "$html" | grep -Fq 'Stable Published Routine' ||
+  fail "the public catalog did not serve the published routine after the failure"
+
+echo "== a later success reconciles the same source identity without duplication =="
+printf 'ok' >"$tmp/mode"
+if ! run_sync "$tmp/success1.log"; then
+  tail -n 40 "$tmp/success1.log" >&2
+  fail "the recovery import failed"
+fi
+recovered_count=$(psql_db "SELECT count(*) FROM routines WHERE youtube_video_id = 'recoverV001'")
+[ "$recovered_count" = "1" ] || fail "expected one recovered routine, got $recovered_count"
+recovered_id=$(psql_db "SELECT id FROM routines WHERE youtube_video_id = 'recoverV001'")
+
+echo "== a second external failure stays bounded and leaves the recovered routine untouched =="
+printf 'fail' >"$tmp/mode"
+if run_sync "$tmp/fail2.log"; then
+  tail -n 40 "$tmp/fail2.log" >&2
+  fail "the second failing import exited zero"
+fi
+attempts2=$(wc -l <"$tmp/requests.log" | tr -d ' ')
+[ "$attempts2" = "3" ] || fail "expected three bounded attempts on the repeat failure, got $attempts2"
+failed_runs2=$(psql_db "SELECT count(*) FROM import_runs WHERE status = 'failed'")
+[ "$failed_runs2" = "2" ] || fail "expected two failed runs, got $failed_runs2"
+[ "$(psql_db "SELECT id FROM routines WHERE youtube_video_id = 'recoverV001'")" = "$recovered_id" ] ||
+  fail "the second failure changed the recovered routine identity"
+
+echo "== a subsequent success updates the same source identity in place =="
+printf 'ok' >"$tmp/mode"
+printf '{"title":"Recovered Routine Updated","description":"Recovered source updated","duration":"PT6M"}\n' >"$tmp/video.json"
+if ! run_sync "$tmp/success2.log"; then
+  tail -n 40 "$tmp/success2.log" >&2
+  fail "the second recovery import failed"
+fi
+final_count=$(psql_db "SELECT count(*) FROM routines WHERE youtube_video_id = 'recoverV001'")
+[ "$final_count" = "1" ] || fail "expected one reconciled routine, got $final_count"
+[ "$(psql_db "SELECT id FROM routines WHERE youtube_video_id = 'recoverV001'")" = "$recovered_id" ] ||
+  fail "the later success created a duplicate routine identity"
+final_state=$(routine_state recoverV001)
+[ "$final_state" = "Recovered Routine|draft|available|Recovered Routine Updated|Recovered source updated|360|1" ] ||
+  fail "the later success did not reconcile the source fields: $final_state"
+[ "$(routine_state stableVid01)" = "$before" ] || fail "the recovery runs changed the catalog routine"
+failed_total=$(psql_db "SELECT count(*) FROM import_runs WHERE status = 'failed'")
+completed_total=$(psql_db "SELECT count(*) FROM import_runs WHERE status = 'completed'")
+total_runs=$(psql_db "SELECT count(*) FROM import_runs")
+[ "$total_runs" = "4" ] || fail "expected four import runs, got $total_runs"
+[ "$failed_total" = "2" ] || fail "expected two failed runs, got $failed_total"
+[ "$completed_total" = "2" ] || fail "expected two completed runs, got $completed_total"
+
+jq -n \
+  --arg recoveredRoutine "$recovered_id" \
+  --arg runStatuses "failed:2,completed:2" \
+  --arg attempts "$attempts" \
+  --arg repeatAttempts "$attempts2" \
+  '{recoveredRoutine:$recoveredRoutine,runStatuses:$runStatuses,attempts:$attempts,repeatAttempts:$repeatAttempts}'
+
+echo "verify-sync-failure: failures stay bounded, non-destructive and reconcilable"

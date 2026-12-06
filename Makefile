@@ -59,7 +59,7 @@ db-migrate: build
 db-seed:
 	$(LOCAL_ENV) npm run db:seed
 
-sync:
+sync: build
 	@DATABASE_URL="$${DATABASE_URL:-postgres://freeflow:freeflow@127.0.0.1:5432/freeflow}" \
 	DATABASE_SSL="$${DATABASE_SSL:-disable}" \
 	NODE_ENV="$${NODE_ENV:-development}" \
