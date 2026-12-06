@@ -7,10 +7,23 @@ export interface RoutineTagGroup {
   tags: RoutineTag[];
 }
 
+const tagGroupKinds: { kind: TagKind; label: string }[] = [
+  { kind: 'body_focus', label: 'Body focus' },
+  { kind: 'discipline', label: 'Discipline' },
+  { kind: 'experience_level', label: 'Experience level' },
+  { kind: 'equipment', label: 'Equipment' },
+];
+
 export function groupRoutineTags(tags: RoutineTag[]): RoutineTagGroup[] {
-  throw new Error('not implemented');
+  return tagGroupKinds
+    .map(({ kind, label }) => ({
+      kind,
+      label,
+      tags: tags.filter((tag) => tag.kind === kind),
+    }))
+    .filter((group) => group.tags.length > 0);
 }
 
 export function buildRoutineShareUrl(origin: string, routineId: string): string {
-  throw new Error('not implemented');
+  return `${origin.replace(/\/+$/, '')}/routines/${routineId}`;
 }

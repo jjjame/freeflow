@@ -5,6 +5,7 @@ import {
   SEARCH_PAGE_SIZE,
   type CatalogChannelOption,
   type CatalogRoutine,
+  type CatalogRoutineDetail,
   type CatalogSearchFilters,
   type CatalogSearchResult,
   type CatalogService,
@@ -31,6 +32,11 @@ const publishedRoutineFilter = and(
   eq(routines.status, 'published'),
   eq(routines.sourceStatus, 'available'),
 );
+
+const publishedRoutineDetailFields = {
+  ...publishedRoutineFields,
+  youtubeVideoId: routines.youtubeVideoId,
+};
 
 const publishedRoutineDetailFilter = eq(routines.status, 'published');
 
@@ -257,18 +263,28 @@ export function getCatalogService(
         return rows;
       });
     },
-    async getPublishedRoutine(id: string): Promise<CatalogRoutine | null> {
+    async getPublishedRoutine(id: string): Promise<CatalogRoutineDetail | null> {
       if (!uuidPattern.test(id)) {
         return null;
       }
       return queryCatalog(async () => {
         const rows = await db
-          .select(publishedRoutineFields)
+          .select(publishedRoutineDetailFields)
           .from(routines)
           .innerJoin(channels, eq(routines.channelId, channels.id))
           .where(and(publishedRoutineDetailFilter, eq(routines.id, id)))
           .limit(1);
-        return rows[0] ?? null;
+        const routine = rows[0];
+        if (!routine) {
+          return null;
+        }
+        const routineTagRows = await db
+          .select({ id: tags.id, kind: tags.kind, name: tags.name, slug: tags.slug })
+          .from(routineTags)
+          .innerJoin(tags, eq(routineTags.tagId, tags.id))
+          .where(eq(routineTags.routineId, id))
+          .orderBy(tags.kind, sql`lower(${tags.name})`, tags.id);
+        return { ...routine, tags: routineTagRows };
       });
     },
   };
