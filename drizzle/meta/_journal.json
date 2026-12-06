@@ -50,6 +50,13 @@
       "when": 1735689600006,
       "tag": "0006_review",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1735689600007,
+      "tag": "0007_channels_enabled",
+      "breakpoints": true
     }
   ]
 }

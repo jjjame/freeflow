@@ -4,6 +4,7 @@ export interface ChannelRecord {
   id: string;
   youtubeChannelId: string;
   displayName: string;
+  enabled: boolean;
   createdAt: string;
   updatedAt: string;
 }

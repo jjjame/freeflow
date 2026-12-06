@@ -124,6 +124,15 @@ only to future imports; changing them never rewrites existing routine titles,
 tags or publication state. Registering a channel and changing its defaults are
 both recorded in the audit log.
 
+To disable a channel, use the status form on its allowlist entry. Disabling a
+channel unpublishes every published routine that belongs to it, so public
+listing, search and routine URLs stop serving them, and future syncs skip the
+disabled channel and import nothing from it. Re-enabling a channel resumes
+imports of new drafts, but its former routines stay unpublished until an
+administrator reviews and republishes them explicitly. Each effective channel
+disable or enable is recorded in the audit log with the acting administrator,
+the previous and new state, and how many routines were unpublished.
+
 The routines review list shows every draft, published and unpublished routine.
 Opening a routine shows the official source preview, its publication
 requirements, the current status, version and last audit action. Administrators

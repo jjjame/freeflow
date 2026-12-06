@@ -7,6 +7,7 @@ import {
   ChannelError,
   listChannels,
   registerChannel,
+  setChannelEnabled,
   updateChannelDefaults,
 } from '$lib/server/channels';
 import { listTags } from '$lib/server/taxonomy';
@@ -16,6 +17,12 @@ import type { Actions, PageServerLoad } from './$types';
 const tagKinds: TagKind[] = ['body_focus', 'discipline', 'experience_level', 'equipment'];
 const youtubeChannelIdField = 'register-youtube-channel-id';
 const displayNameField = 'register-display-name';
+const notices: Record<string, string> = {
+  disabled: 'Channel disabled. Its published routines were unpublished.',
+  'already-disabled': 'Channel is already disabled.',
+  enabled: 'Channel enabled. Existing routines stay unpublished until review.',
+  'already-enabled': 'Channel is already enabled.',
+};
 
 function readString(form: FormData, name: string): string {
   const value = form.get(name);
@@ -31,9 +38,10 @@ function readDefaults(form: FormData): ChannelDefaultInput[] {
   );
 }
 
-export const load: PageServerLoad = async ({ locals }) => ({
+export const load: PageServerLoad = async ({ locals, url }) => ({
   channels: await listChannels(locals.databaseUrl, locals.databaseSsl),
   tags: await listTags(locals.databaseUrl, locals.databaseSsl),
+  notice: notices[url.searchParams.get('notice') ?? ''] ?? null,
 });
 
 export const actions: Actions = {
@@ -130,5 +138,52 @@ export const actions: Actions = {
       });
     }
     redirect(303, '/admin/channels');
+  },
+
+  setEnabled: async ({ request, cookies, locals }) => {
+    const token = cookies.get(SESSION_COOKIE_NAME) ?? '';
+    const session = await resolveAdminSession(locals.databaseUrl, token, locals.databaseSsl);
+    if (session.status !== 'authenticated') {
+      redirect(303, '/admin/login');
+    }
+
+    const form = await request.formData();
+    const channelId = readString(form, 'channelId');
+    const enabledValue = readString(form, 'enabled');
+    if (enabledValue !== 'true' && enabledValue !== 'false') {
+      return fail(400, {
+        message: 'The channel status could not be changed.',
+        fieldId: null,
+      });
+    }
+    const enabled = enabledValue === 'true';
+    let notice = '';
+    try {
+      const result = await setChannelEnabled(
+        locals.databaseUrl,
+        { channelId, enabled, actorUserId: session.userId },
+        locals.databaseSsl,
+      );
+      const noticeState = enabled ? 'enabled' : 'disabled';
+      notice = result.changed ? noticeState : `already-${noticeState}`;
+    } catch (error) {
+      if (error instanceof ChannelError && error.code === 'not_found') {
+        return fail(400, {
+          message: 'The channel could not be found.',
+          fieldId: null,
+        });
+      }
+      if (error instanceof ChannelError) {
+        return fail(400, {
+          message: 'The channel status could not be changed.',
+          fieldId: null,
+        });
+      }
+      return fail(400, {
+        message: 'The channel status could not be changed.',
+        fieldId: null,
+      });
+    }
+    redirect(303, `/admin/channels?notice=${notice}`);
   },
 };
