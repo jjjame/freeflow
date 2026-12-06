@@ -1,14 +1,19 @@
-import { and, eq, exists, inArray, sql } from 'drizzle-orm';
+import { and, eq, exists, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import {
+  normalizeFacetValues,
   SEARCH_PAGE_SIZE,
+  type CatalogChannelOption,
   type CatalogRoutine,
+  type CatalogSearchFilters,
   type CatalogSearchResult,
   type CatalogService,
 } from '../catalog';
+import { resolveDurationRanges } from '../duration-ranges';
+import type { TagKind } from '../taxonomy';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
-import { channels, routines, routineTags } from './db/schema';
+import { channels, routines, routineTags, tags } from './db/schema';
 
 export type { CatalogRoutine, CatalogService };
 
@@ -84,6 +89,27 @@ export function getCatalogService(
   databaseSsl: DatabaseSslMode = 'disable',
 ): CatalogService {
   const db = databaseFor(databaseUrl, databaseSsl);
+  const selectedTagIds = async (kind: TagKind, slugs: string[]): Promise<string[]> => {
+    if (slugs.length === 0) {
+      return [];
+    }
+    const rows = await db
+      .select({ id: tags.id })
+      .from(tags)
+      .where(and(eq(tags.kind, kind), inArray(tags.slug, slugs)));
+    return rows.map((row) => row.id);
+  };
+  const tagExistsFilter = (ids: string[]) => {
+    if (ids.length === 0) {
+      return undefined;
+    }
+    return exists(
+      db
+        .select({ match: sql`1` })
+        .from(routineTags)
+        .where(and(eq(routineTags.routineId, routines.id), inArray(routineTags.tagId, ids))),
+    );
+  };
   return {
     async listPublishedRoutines(): Promise<CatalogRoutine[]> {
       return queryCatalog(() =>
@@ -98,7 +124,7 @@ export function getCatalogService(
     async searchPublishedRoutines(
       query: string,
       cursor?: string | null,
-      bodyFocusSlugs?: string[],
+      filters?: CatalogSearchFilters,
     ): Promise<CatalogSearchResult> {
       return queryCatalog(async () => {
         const text = query.trim();
@@ -106,7 +132,7 @@ export function getCatalogService(
         const matchFilter = text
           ? sql`(${routines.title} ilike ${`%${escapeLikeText(text)}%`} escape '\\' or ${channels.displayName} ilike ${`%${escapeLikeText(text)}%`} escape '\\')`
           : undefined;
-        const bodySlugs = bodyFocusSlugs ?? [];
+        const bodySlugs = normalizeFacetValues(filters?.body);
         const bodyTagRows =
           bodySlugs.length > 0
             ? await db.execute<{ id: string }>(sql`
@@ -122,21 +148,51 @@ export function getCatalogService(
               `)
             : null;
         const bodyTagIds = bodyTagRows?.rows.map((row) => row.id) ?? [];
-        const bodyFilter =
-          bodyTagIds.length > 0
-            ? exists(
-                db
-                  .select({ match: sql`1` })
-                  .from(routineTags)
-                  .where(
-                    and(
-                      eq(routineTags.routineId, routines.id),
-                      inArray(routineTags.tagId, bodyTagIds),
-                    ),
-                  ),
+        const disciplineFilter = tagExistsFilter(
+          await selectedTagIds('discipline', normalizeFacetValues(filters?.discipline)),
+        );
+        const levelFilter = tagExistsFilter(
+          await selectedTagIds('experience_level', normalizeFacetValues(filters?.level)),
+        );
+        const equipmentFilter = tagExistsFilter(
+          await selectedTagIds('equipment', normalizeFacetValues(filters?.equipment)),
+        );
+        const requestedChannelIds = normalizeFacetValues(filters?.channel).filter((id) =>
+          uuidPattern.test(id),
+        );
+        const channelIds =
+          requestedChannelIds.length > 0
+            ? (
+                await db
+                  .select({ id: channels.id })
+                  .from(channels)
+                  .where(inArray(channels.id, requestedChannelIds))
+              ).map((row) => row.id)
+            : [];
+        const channelFilter =
+          channelIds.length > 0 ? inArray(routines.channelId, channelIds) : undefined;
+        const durationRanges = resolveDurationRanges(filters?.duration);
+        const durationFilter =
+          durationRanges.length > 0
+            ? or(
+                ...durationRanges.map((range) => {
+                  const lowerBound = gte(routines.durationSeconds, range.lowerSeconds);
+                  return range.upperSeconds === null
+                    ? lowerBound
+                    : and(lowerBound, lt(routines.durationSeconds, range.upperSeconds));
+                }),
               )
             : undefined;
-        const matchingFilter = and(publishedRoutineFilter, matchFilter, bodyFilter);
+        const matchingFilter = and(
+          publishedRoutineFilter,
+          matchFilter,
+          tagExistsFilter(bodyTagIds),
+          disciplineFilter,
+          levelFilter,
+          equipmentFilter,
+          channelFilter,
+          durationFilter,
+        );
         const [totalRow] = await db
           .select({ count: sql<number>`count(*)::int` })
           .from(routines)
@@ -181,6 +237,23 @@ export function getCatalogService(
           pageCount: Math.max(1, Math.ceil(totalCount / SEARCH_PAGE_SIZE)),
           nextCursor,
         };
+      });
+    },
+    async listChannelOptions(): Promise<CatalogChannelOption[]> {
+      return queryCatalog(async () => {
+        const rows = await db
+          .select({ id: channels.id, displayName: channels.displayName })
+          .from(channels)
+          .where(
+            exists(
+              db
+                .select({ match: sql`1` })
+                .from(routines)
+                .where(and(eq(routines.channelId, channels.id), publishedRoutineFilter)),
+            ),
+          )
+          .orderBy(sql`lower(${channels.displayName})`, channels.id);
+        return rows;
       });
     },
     async getPublishedRoutine(id: string): Promise<CatalogRoutine | null> {

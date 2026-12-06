@@ -1,3 +1,5 @@
+import { normalizeDurationRangeIds } from './duration-ranges';
+
 export type RoutineStatus = 'draft' | 'published' | 'unpublished';
 export type SourceStatus = 'available' | 'unavailable';
 
@@ -29,13 +31,28 @@ export interface CatalogSearchResult {
   nextCursor: string | null;
 }
 
+export interface CatalogSearchFilters {
+  body?: string[];
+  discipline?: string[];
+  level?: string[];
+  equipment?: string[];
+  channel?: string[];
+  duration?: string[];
+}
+
+export interface CatalogChannelOption {
+  id: string;
+  displayName: string;
+}
+
 export interface CatalogService {
   listPublishedRoutines(): Promise<CatalogRoutine[]>;
   searchPublishedRoutines(
     query: string,
     cursor?: string | null,
-    bodyFocusSlugs?: string[],
+    filters?: CatalogSearchFilters,
   ): Promise<CatalogSearchResult>;
+  listChannelOptions(): Promise<CatalogChannelOption[]>;
   getPublishedRoutine(id: string): Promise<CatalogRoutine | null>;
 }
 
@@ -60,7 +77,23 @@ export function formatDuration(seconds: number): string {
 export interface CatalogSearchHrefState {
   query: string;
   body: string[];
+  discipline?: string[];
+  level?: string[];
+  equipment?: string[];
+  channel?: string[];
+  duration?: string[];
   cursor?: string | null;
+}
+
+export function normalizeFacetValues(values: readonly string[] = []): string[] {
+  const normalized: string[] = [];
+  for (const value of values) {
+    const trimmed = value.trim();
+    if (trimmed && !normalized.includes(trimmed)) {
+      normalized.push(trimmed);
+    }
+  }
+  return normalized;
 }
 
 export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
@@ -68,8 +101,23 @@ export function buildCatalogSearchHref(state: CatalogSearchHrefState): string {
   if (state.query) {
     params.set('q', state.query);
   }
-  for (const slug of state.body) {
+  for (const slug of normalizeFacetValues(state.body)) {
     params.append('body', slug);
+  }
+  for (const value of normalizeFacetValues(state.discipline)) {
+    params.append('discipline', value);
+  }
+  for (const value of normalizeFacetValues(state.level)) {
+    params.append('level', value);
+  }
+  for (const value of normalizeFacetValues(state.equipment)) {
+    params.append('equipment', value);
+  }
+  for (const value of normalizeFacetValues(state.channel)) {
+    params.append('channel', value);
+  }
+  for (const id of normalizeDurationRangeIds(state.duration ?? [])) {
+    params.append('duration', id);
   }
   if (state.cursor) {
     params.set('cursor', state.cursor);

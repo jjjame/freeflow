@@ -42,11 +42,15 @@ export const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
 export const DRAFT_CHANNEL_ID = '22222222-2222-4222-8222-222222222222';
 export const SECOND_CHANNEL_ID = '77777777-7777-4777-8777-777777777777';
 export const UNAVAILABLE_CHANNEL_ID = '88888888-8888-4888-8888-888888888888';
+export const BOUNDARY_CHANNEL_ID = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 
 export const CHANNEL_YOUTUBE_ID = 'UC-synthetic-published-channel';
 export const SECOND_CHANNEL_YOUTUBE_ID = 'UC-synthetic-mobility-channel';
 export const DRAFT_CHANNEL_YOUTUBE_ID = 'UC-synthetic-draft-channel';
 export const UNAVAILABLE_CHANNEL_YOUTUBE_ID = 'UC-synthetic-archive-channel';
+export const BOUNDARY_CHANNEL_YOUTUBE_ID = 'UC-synthetic-boundary-channel';
+
+export const BOUNDARY_ROUTINE_CHANNEL = 'Boundary Range Studio';
 
 export const PUBLISHED_YOUTUBE_ID = 'synthetic-published-video';
 export const DRAFT_YOUTUBE_ID = 'synthetic-draft-video';
@@ -115,6 +119,11 @@ export const CHANNELS: CatalogFixtureChannel[] = [
     displayName: SECOND_ROUTINE_CHANNEL,
   },
   {
+    id: BOUNDARY_CHANNEL_ID,
+    youtubeChannelId: BOUNDARY_CHANNEL_YOUTUBE_ID,
+    displayName: BOUNDARY_ROUTINE_CHANNEL,
+  },
+  {
     id: DRAFT_CHANNEL_ID,
     youtubeChannelId: DRAFT_CHANNEL_YOUTUBE_ID,
     displayName: DRAFT_ROUTINE_CHANNEL,
@@ -140,6 +149,109 @@ export const PUBLISHED_ROUTINE: CatalogFixtureRoutine = {
   classification: 'clear',
   version: 1,
 };
+
+export const DURATION_BOUNDARY_ROUTINES: CatalogFixtureRoutine[] = [
+  {
+    id: 'b1000000-0000-4000-8000-000000000599',
+    youtubeVideoId: 'synthetic-boundary-video-0599',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 0599 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 599,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000000600',
+    youtubeVideoId: 'synthetic-boundary-video-0600',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 0600 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 600,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001199',
+    youtubeVideoId: 'synthetic-boundary-video-1199',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1199 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1199,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001200',
+    youtubeVideoId: 'synthetic-boundary-video-1200',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1200 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1200,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001799',
+    youtubeVideoId: 'synthetic-boundary-video-1799',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1799 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1799,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000001800',
+    youtubeVideoId: 'synthetic-boundary-video-1800',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 1800 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 1800,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000002699',
+    youtubeVideoId: 'synthetic-boundary-video-2699',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 2699 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 2699,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000002700',
+    youtubeVideoId: 'synthetic-boundary-video-2700',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 2700 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 2700,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000003599',
+    youtubeVideoId: 'synthetic-boundary-video-3599',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 3599 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 3599,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000003600',
+    youtubeVideoId: 'synthetic-boundary-video-3600',
+    channelId: BOUNDARY_CHANNEL_ID,
+    title: 'Zzz Duration Boundary 3600 Seconds',
+    channel: BOUNDARY_ROUTINE_CHANNEL,
+    durationSeconds: 3600,
+    status: 'published',
+    sourceStatus: 'available',
+  },
+];
 
 export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
   {
@@ -393,6 +505,7 @@ export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
     status: 'published',
     sourceStatus: 'available',
   },
+  ...DURATION_BOUNDARY_ROUTINES,
 ];
 
 export const PUBLIC_ROUTINE_ORDER = [
@@ -422,6 +535,16 @@ export const PUBLIC_ROUTINE_ORDER = [
   'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
   '10000000-0000-4000-8000-000000000025',
   '10000000-0000-4000-8000-000000000026',
+  'b1000000-0000-4000-8000-000000000599',
+  'b1000000-0000-4000-8000-000000000600',
+  'b1000000-0000-4000-8000-000000001199',
+  'b1000000-0000-4000-8000-000000001200',
+  'b1000000-0000-4000-8000-000000001799',
+  'b1000000-0000-4000-8000-000000001800',
+  'b1000000-0000-4000-8000-000000002699',
+  'b1000000-0000-4000-8000-000000002700',
+  'b1000000-0000-4000-8000-000000003599',
+  'b1000000-0000-4000-8000-000000003600',
 ];
 
 export const DRAFT_ROUTINE: CatalogFixtureRoutine = {
@@ -725,7 +848,237 @@ export const REVIEW_SEED_ROUTINE_TAGS: CatalogFixtureRoutineTag[] = [
   { routineId: REVIEW_CONCURRENCY_DRAFT_ROUTINE_ID, tagId: HIPS_TAG.id },
 ];
 
+export const YOGA_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000001',
+  kind: 'discipline',
+  name: 'Yoga',
+  slug: 'yoga',
+  parentId: null,
+};
+
+export const STRETCHING_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000002',
+  kind: 'discipline',
+  name: 'Stretching',
+  slug: 'stretching',
+  parentId: null,
+};
+
+export const COMBINATION_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000003',
+  kind: 'discipline',
+  name: 'Combination',
+  slug: 'combination',
+  parentId: null,
+};
+
+export const INTERMEDIATE_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000004',
+  kind: 'experience_level',
+  name: 'Intermediate',
+  slug: 'intermediate',
+  parentId: null,
+};
+
+export const ADVANCED_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000005',
+  kind: 'experience_level',
+  name: 'Advanced',
+  slug: 'advanced',
+  parentId: null,
+};
+
+export const BLOCKS_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000006',
+  kind: 'equipment',
+  name: 'Blocks',
+  slug: 'blocks',
+  parentId: null,
+};
+
+export const STRAP_TAG: CatalogFixtureTag = {
+  id: 'e0000000-0000-4000-8000-000000000007',
+  kind: 'equipment',
+  name: 'Strap',
+  slug: 'strap',
+  parentId: null,
+};
+
+export const DISCIPLINE_TAGS: CatalogFixtureTag[] = [
+  REVIEW_MOBILITY_TAG,
+  YOGA_TAG,
+  STRETCHING_TAG,
+  COMBINATION_TAG,
+];
+
+export const EXPERIENCE_LEVEL_TAGS: CatalogFixtureTag[] = [
+  REVIEW_BEGINNER_TAG,
+  INTERMEDIATE_TAG,
+  ADVANCED_TAG,
+];
+
+export const EQUIPMENT_TAGS: CatalogFixtureTag[] = [REVIEW_MAT_TAG, BLOCKS_TAG, STRAP_TAG];
+
+export const SEEDED_FACET_TAGS: CatalogFixtureTag[] = [
+  YOGA_TAG,
+  STRETCHING_TAG,
+  COMBINATION_TAG,
+  INTERMEDIATE_TAG,
+  ADVANCED_TAG,
+  BLOCKS_TAG,
+  STRAP_TAG,
+];
+
+export const UNSPECIFIED_FACET_ROUTINE_ID = '10000000-0000-4000-8000-000000000026';
+
+export const DISCIPLINE_ROUTINE_IDS: Record<string, string[]> = {
+  mobility: [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000007',
+    '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000009',
+  ],
+  yoga: [
+    '10000000-0000-4000-8000-000000000010',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
+    '10000000-0000-4000-8000-000000000013',
+    PUBLISHED_ROUTINE_ID,
+    '10000000-0000-4000-8000-000000000015',
+  ],
+  stretching: [
+    '10000000-0000-4000-8000-000000000016',
+    '10000000-0000-4000-8000-000000000017',
+    '10000000-0000-4000-8000-000000000018',
+    '10000000-0000-4000-8000-000000000019',
+    '10000000-0000-4000-8000-000000000020',
+  ],
+  combination: [
+    '10000000-0000-4000-8000-000000000021',
+    '10000000-0000-4000-8000-000000000022',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '10000000-0000-4000-8000-000000000025',
+  ],
+};
+
+export const EXPERIENCE_LEVEL_ROUTINE_IDS: Record<string, string[]> = {
+  beginner: [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000007',
+    '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000009',
+  ],
+  intermediate: [
+    '10000000-0000-4000-8000-000000000010',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
+    '10000000-0000-4000-8000-000000000013',
+    PUBLISHED_ROUTINE_ID,
+    '10000000-0000-4000-8000-000000000015',
+    '10000000-0000-4000-8000-000000000016',
+    '10000000-0000-4000-8000-000000000017',
+  ],
+  advanced: [
+    '10000000-0000-4000-8000-000000000018',
+    '10000000-0000-4000-8000-000000000019',
+    '10000000-0000-4000-8000-000000000020',
+    '10000000-0000-4000-8000-000000000021',
+    '10000000-0000-4000-8000-000000000022',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '10000000-0000-4000-8000-000000000025',
+  ],
+};
+
+export const EQUIPMENT_ROUTINE_IDS: Record<string, string[]> = {
+  mat: [
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000004',
+    '10000000-0000-4000-8000-000000000005',
+    '10000000-0000-4000-8000-000000000006',
+    '10000000-0000-4000-8000-000000000019',
+    '10000000-0000-4000-8000-000000000020',
+    '10000000-0000-4000-8000-000000000021',
+  ],
+  blocks: [
+    '10000000-0000-4000-8000-000000000007',
+    '10000000-0000-4000-8000-000000000008',
+    '10000000-0000-4000-8000-000000000009',
+    '10000000-0000-4000-8000-000000000010',
+    '10000000-0000-4000-8000-000000000011',
+    '10000000-0000-4000-8000-000000000012',
+    '10000000-0000-4000-8000-000000000013',
+    '10000000-0000-4000-8000-000000000022',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  ],
+  strap: [
+    PUBLISHED_ROUTINE_ID,
+    '10000000-0000-4000-8000-000000000015',
+    '10000000-0000-4000-8000-000000000016',
+    '10000000-0000-4000-8000-000000000017',
+    '10000000-0000-4000-8000-000000000018',
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    '10000000-0000-4000-8000-000000000025',
+  ],
+};
+
+const disciplineTagIdsBySlug: Record<string, string> = {
+  mobility: REVIEW_MOBILITY_TAG.id,
+  yoga: YOGA_TAG.id,
+  stretching: STRETCHING_TAG.id,
+  combination: COMBINATION_TAG.id,
+};
+
+const experienceLevelTagIdsBySlug: Record<string, string> = {
+  beginner: REVIEW_BEGINNER_TAG.id,
+  intermediate: INTERMEDIATE_TAG.id,
+  advanced: ADVANCED_TAG.id,
+};
+
+const equipmentTagIdsBySlug: Record<string, string> = {
+  mat: REVIEW_MAT_TAG.id,
+  blocks: BLOCKS_TAG.id,
+  strap: STRAP_TAG.id,
+};
+
+function facetAssignments(
+  routineIdsBySlug: Record<string, string[]>,
+  tagIdsBySlug: Record<string, string>,
+): CatalogFixtureRoutineTag[] {
+  return Object.entries(routineIdsBySlug).flatMap(([slug, routineIds]) =>
+    routineIds.map((routineId) => ({ routineId, tagId: tagIdsBySlug[slug] })),
+  );
+}
+
+export const ROUTINE_FACET_TAGS: CatalogFixtureRoutineTag[] = [
+  ...facetAssignments(DISCIPLINE_ROUTINE_IDS, disciplineTagIdsBySlug),
+  ...facetAssignments(EXPERIENCE_LEVEL_ROUTINE_IDS, experienceLevelTagIdsBySlug),
+  ...facetAssignments(EQUIPMENT_ROUTINE_IDS, equipmentTagIdsBySlug),
+  { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_MOBILITY_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_MOBILITY_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_MOBILITY_TAG.id },
+  { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_BEGINNER_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_BEGINNER_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_BEGINNER_TAG.id },
+  { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+  { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+  { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+];
+
 export const SEEDED_CHANNELS = CHANNELS;
 export const SEEDED_ROUTINES = [...PUBLISHED_ROUTINES, ...NON_PUBLIC_ROUTINES];
-export const SEEDED_TAGS = BODY_FOCUS_TAGS;
-export const SEEDED_ROUTINE_TAGS = ROUTINE_BODY_FOCUS_TAGS;
+export const SEEDED_TAGS = [...BODY_FOCUS_TAGS, ...SEEDED_FACET_TAGS];
+export const SEEDED_ROUTINE_TAGS = [...ROUTINE_BODY_FOCUS_TAGS, ...ROUTINE_FACET_TAGS];

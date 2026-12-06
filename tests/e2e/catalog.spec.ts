@@ -58,6 +58,50 @@ test('opens the published routine detail from its stable UUID', async ({ page })
   const main = page.getByRole('main');
   await expect(main).toContainText(PUBLISHED_ROUTINE_TITLE);
   await expect(main).toContainText(PUBLISHED_ROUTINE_CHANNEL);
+  await expect(main).toContainText(PUBLISHED_ROUTINE_DURATION_LABEL);
+});
+
+const detailDurationCases = [
+  {
+    id: 'b1000000-0000-4000-8000-000000000600',
+    duration: '10:00',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000003599',
+    duration: '59:59',
+  },
+  {
+    id: 'b1000000-0000-4000-8000-000000003600',
+    duration: '1:00:00',
+  },
+];
+
+for (const detailDurationCase of detailDurationCases) {
+  test(`shows the exact source duration ${detailDurationCase.duration} on the detail page`, async ({
+    page,
+  }) => {
+    const response = await page.goto(`/routines/${detailDurationCase.id}`);
+    expect(response?.status()).toBe(200);
+    const main = page.getByRole('main');
+    await expect(main).toContainText(detailDurationCase.duration);
+    await expect(main).toContainText('Boundary Range Studio');
+  });
+}
+
+test('cards keep the exact source duration while a duration range is selected', async ({
+  page,
+}) => {
+  const response = await page.goto('/?duration=20-30');
+  expect(response?.status()).toBe(200);
+  const entries = page
+    .getByRole('main')
+    .getByRole('listitem')
+    .filter({ has: page.locator('a[href^="/routines/"]') });
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText('Zzz Duration Boundary 1200 Seconds');
+  await expect(entries.first()).toContainText('20:00');
+  await expect(entries.nth(1)).toContainText('Zzz Duration Boundary 1799 Seconds');
+  await expect(entries.nth(1)).toContainText('29:59');
 });
 
 test('returns a generic not-found for the draft routine UUID', async ({ page }) => {

@@ -50,7 +50,20 @@ Future Capacitor static shell ── hosted public JSON only
 
 PostgreSQL constraints enforce required FKs, unique source IDs/normalised names, positive published duration and valid publication/review combinations. A database trigger rejects body-tag self-parenting and cycles; a recursive descendant query supports filters. `RoutineTag` queries use `EXISTS` to avoid duplicate results. Optimistic updates must match both UUID and `version`, returning a conflict on stale edits.
 
-Indexes cover unique YouTube IDs, channel FK, tag joins, parent tags, normalised email, session expiry and a partial published/available discovery index. At this scale, parameterised case-insensitive title/channel substring scans are sufficient; add trigram indexes only after measured growth. Results use keyset pagination ordered by case-insensitive title then UUID, with **24 items per page (Recommended)**. Duration ranges are versioned configuration validated at startup as ordered, non-overlapping, lower-inclusive/upper-exclusive ranges; production values still await the catalog audit.
+Indexes cover unique YouTube IDs, channel FK, tag joins, parent tags, normalised email, session expiry and a partial published/available discovery index. At this scale, parameterised case-insensitive title/channel substring scans are sufficient; add trigram indexes only after measured growth. Results use keyset pagination ordered by case-insensitive title then UUID, with **24 items per page (Recommended)**. Duration ranges are versioned configuration validated at startup as ordered, non-overlapping, lower-inclusive/upper-exclusive ranges; the V1 production values are recorded in **Duration ranges (Decided — operator approval, 2026-12-05)** below.
+
+**Duration ranges (Decided — operator approval, 2026-12-05):** the V1 production configuration is this ordered, contiguous, non-overlapping table on `[0, ∞)`, with lower-inclusive and upper-exclusive bounds:
+
+| id | lower inclusive | upper exclusive | label |
+|---|---|---|---|
+| `under-10` | 0 | 600 | `Under 10 min (0:00–9:59)` |
+| `10-20` | 600 | 1200 | `10–20 min (10:00–19:59)` |
+| `20-30` | 1200 | 1800 | `20–30 min (20:00–29:59)` |
+| `30-45` | 1800 | 2700 | `30–45 min (30:00–44:59)` |
+| `45-60` | 2700 | 3600 | `45–60 min (45:00–59:59)` |
+| `60-plus` | 3600 | none | `60+ min (60:00 and over)` |
+
+A routine exactly on a shared boundary belongs only to the range beginning at that boundary. The initial distribution report found the 26 imported published seed routines at 601–626 seconds (10:01–10:26) apart from the existing 754-second (12:34) published fixture, and all of them fall in the 10–20 min range. The added synthetic boundary fixtures are acceptance data, not part of the audited import distribution. Re-audit these ranges when the real initial catalog is imported.
 
 **Decided (D26, A19):** commit the regenerated `drizzle/meta/0000_snapshot.json` for the existing `0000_initial` journal entry so Drizzle's metadata describes the schema that is already applied. This is metadata only: it must not alter the applied SQL migration, and a real `drizzle-kit generate` diff becomes a separate approved change. CI runs a schema/metadata sync check that fails when the snapshot and schema drift.
 

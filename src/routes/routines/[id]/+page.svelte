@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDuration } from '$lib/catalog';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -12,4 +13,6 @@
 <dl>
   <dt>Channel</dt>
   <dd>{data.routine.channel}</dd>
+  <dt>Duration</dt>
+  <dd>{formatDuration(data.routine.durationSeconds)}</dd>
 </dl>
