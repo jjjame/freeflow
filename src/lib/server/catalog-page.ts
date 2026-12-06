@@ -3,6 +3,7 @@ import {
   normalizeFacetValues,
   parseSearchQuery,
   type CatalogRoutine,
+  type CatalogRoutineDetail,
   type CatalogSearchResult,
   type CatalogService,
 } from '../catalog';
@@ -13,7 +14,7 @@ export interface CatalogPageData {
 }
 
 export interface RoutinePageData {
-  routine: CatalogRoutine;
+  routine: CatalogRoutineDetail;
 }
 
 export interface CatalogSearchPageOptions {
@@ -104,7 +105,7 @@ export async function loadRoutinePage(
   service: CatalogService,
   id: string,
 ): Promise<RoutinePageData> {
-  let routine: CatalogRoutine | null;
+  let routine: CatalogRoutineDetail | null;
   try {
     routine = await service.getPublishedRoutine(id);
   } catch {

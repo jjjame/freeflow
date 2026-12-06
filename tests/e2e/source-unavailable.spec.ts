@@ -10,6 +10,10 @@ import {
   DRAFT_ROUTINE_DURATION_LABEL,
   DRAFT_ROUTINE_ID,
   DRAFT_ROUTINE_TITLE,
+  HIPS_TAG,
+  REVIEW_BEGINNER_TAG,
+  REVIEW_MAT_TAG,
+  REVIEW_MOBILITY_TAG,
   UNAVAILABLE_CHANNEL_ID,
   UNAVAILABLE_ROUTINE_CHANNEL,
   UNAVAILABLE_ROUTINE_DURATION_LABEL,
@@ -44,6 +48,25 @@ test('renders a source-unavailable page at the published routine URL', async ({ 
   await expect(main).toContainText(UNAVAILABLE_ROUTINE_CHANNEL);
   await expect(main).toContainText(UNAVAILABLE_ROUTINE_DURATION_LABEL);
   await expect(sourceUnavailableMessage(page)).toBeVisible();
+});
+
+test('replaces playback with the unavailable explanation while keeping editorial metadata', async ({
+  page,
+}) => {
+  const response = await page.goto(`/routines/${UNAVAILABLE_ROUTINE_ID}`);
+  expect(response?.status()).toBe(200);
+  const main = page.getByRole('main');
+  await expect(main).toContainText(UNAVAILABLE_ROUTINE_TITLE);
+  await expect(main).toContainText(UNAVAILABLE_ROUTINE_CHANNEL);
+  await expect(main).toContainText(UNAVAILABLE_ROUTINE_DURATION_LABEL);
+  await expect(main).toContainText(HIPS_TAG.name);
+  await expect(main).toContainText(REVIEW_MOBILITY_TAG.name);
+  await expect(main).toContainText(REVIEW_BEGINNER_TAG.name);
+  await expect(main).toContainText(REVIEW_MAT_TAG.name);
+  await expect(sourceUnavailableMessage(page)).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.locator('video')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /play/i })).toHaveCount(0);
 });
 
 test('the source-unavailable page has no axe accessibility violations', async ({ page }) => {
@@ -123,3 +146,12 @@ for (const missing of missingCases) {
     expect(body).not.toContain(missing.duration);
   });
 }
+
+test('returns a generic not-found for an unknown routine UUID', async ({ page }) => {
+  const response = await page.goto('/routines/00000000-0000-4000-8000-000000000000');
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('main')).toBeVisible();
+  const body = (await response?.text()) ?? '';
+  expect(body).not.toContain('Free Flow Studio');
+  expect(body).not.toContain('12:34');
+});

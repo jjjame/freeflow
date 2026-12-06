@@ -18,5 +18,9 @@ src/lib/delivery.test.ts
 src/lib/deployment.test.ts
 src/lib/server/retention-docs.test.ts
 tests/integration/import.test.ts
+tests/integration/catalog.test.ts
 tests/integration/retention.test.ts
 tests/e2e/retention.spec.ts
+tests/e2e/routine-playback.spec.ts
+src/lib/player.test.ts
+src/lib/routine-detail.test.ts

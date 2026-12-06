@@ -181,6 +181,29 @@ Production always calls the official `https://www.googleapis.com/youtube/v3`
 base and ignores any non-official override. Without the key the manual check is
 unavailable, and the scheduled sync remains the refresh path.
 
+## Routine playback and sharing
+
+A published available routine page shows its title, channel, exact duration,
+editorial tags, original YouTube source link and a Play video control. Playback
+is click-to-play: the page loads no YouTube script, iframe or remote thumbnail
+until the visitor activates the control. Activation embeds the official player
+from `https://www.youtube-nocookie.com/embed/`, and the original source link
+stays available as an alternative.
+
+A player error or a player that does not start playback within five seconds shows
+an alert with a Retry playback button; the routine metadata and source link stay
+visible.
+Only messages from the exact `https://www.youtube-nocookie.com` origin affect
+the player, and no video is downloaded or rehosted. Visiting the Share routine
+control uses the native share sheet when available, otherwise copies the
+absolute routine URL and announces success, or reveals a readonly link when the
+clipboard is blocked.
+
+A published source-unavailable routine keeps its stable URL and shows the
+unavailable explanation in place of playback, without a play control, iframe or
+video element. Draft, unpublished, disabled-channel and unknown routines still
+return not-found.
+
 ## Retention and data requests
 
 Audit events are kept for a 90-day window. Retention uses an exact boundary:

@@ -1,8 +1,97 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { formatDuration } from '$lib/catalog';
+  import { buildEmbedUrl, buildWatchUrl, hasPlaybackStarted, parsePlayerEvent } from '$lib/player';
+  import { buildRoutineShareUrl, groupRoutineTags } from '$lib/routine-detail';
   import type { PageData } from './$types';
 
+  type PlayerState = 'idle' | 'playing' | 'error';
+
   let { data }: { data: PageData } = $props();
+
+  let playerState = $state<PlayerState>('idle');
+  let playerAttempt = $state(0);
+  let loadTimer: ReturnType<typeof setTimeout> | undefined;
+  let playerFrame = $state<HTMLIFrameElement | undefined>(undefined);
+  let shareStatus = $state('');
+  let fallbackShareUrl = $state('');
+
+  const available = $derived(data.routine.sourceStatus === 'available');
+  const tagGroups = $derived(groupRoutineTags(data.routine.tags));
+  const watchUrl = $derived(buildWatchUrl(data.routine.youtubeVideoId));
+  const embedUrl = $derived(buildEmbedUrl(data.routine.youtubeVideoId));
+
+  function clearLoadTimer() {
+    if (loadTimer !== undefined) {
+      clearTimeout(loadTimer);
+      loadTimer = undefined;
+    }
+  }
+
+  function play() {
+    clearLoadTimer();
+    playerAttempt += 1;
+    playerState = 'playing';
+    loadTimer = setTimeout(() => {
+      loadTimer = undefined;
+      playerState = 'error';
+    }, 5000);
+  }
+
+  function handlePlayerLoad() {
+    playerFrame?.contentWindow?.postMessage(
+      JSON.stringify({ event: 'listening' }),
+      'https://www.youtube-nocookie.com',
+    );
+  }
+
+  function handlePlayerMessage(event: MessageEvent) {
+    if (playerFrame && event.source !== playerFrame.contentWindow) {
+      return;
+    }
+    if (hasPlaybackStarted(event.origin, event.data)) {
+      clearLoadTimer();
+      return;
+    }
+    const playerEvent = parsePlayerEvent(event.origin, event.data);
+    if (playerEvent?.type === 'error') {
+      clearLoadTimer();
+      playerState = 'error';
+    }
+  }
+
+  async function shareRoutine() {
+    const url = buildRoutineShareUrl(window.location.origin, data.routine.id);
+    shareStatus = '';
+    fallbackShareUrl = '';
+    let shared = false;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: data.routine.title, url });
+        shared = true;
+      } catch {
+        shared = false;
+      }
+    }
+    if (shared) {
+      shareStatus = 'Routine link shared.';
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      shareStatus = 'Link copied to clipboard.';
+    } catch {
+      fallbackShareUrl = url;
+    }
+  }
+
+  onMount(() => {
+    window.addEventListener('message', handlePlayerMessage);
+    return () => {
+      clearLoadTimer();
+      window.removeEventListener('message', handlePlayerMessage);
+    };
+  });
 </script>
 
 <svelte:head>
@@ -10,15 +99,123 @@
 </svelte:head>
 
 <h1>{data.routine.title}</h1>
-{#if data.routine.sourceStatus === 'unavailable'}
-  <p role="status">The source is currently unavailable.</p>
-{/if}
+
 <dl>
   <dt>Channel</dt>
   <dd>{data.routine.channel}</dd>
   <dt>Duration</dt>
   <dd>{formatDuration(data.routine.durationSeconds)}</dd>
 </dl>
-{#if data.routine.sourceStatus === 'unavailable'}
+
+{#each tagGroups as group (group.kind)}
+  <div class="tag-group">
+    <h2>{group.label}</h2>
+    <ul>
+      {#each group.tags as tag (tag.id)}
+        <li>{tag.name}</li>
+      {/each}
+    </ul>
+  </div>
+{/each}
+
+<div class="actions">
+  <button type="button" onclick={shareRoutine}>Share routine</button>
+  <a href={watchUrl}>View original on YouTube</a>
+</div>
+
+{#if shareStatus}
+  <p role="status">{shareStatus}</p>
+{/if}
+
+{#if fallbackShareUrl}
+  <label for="routine-share-url">Routine link</label>
+  <input id="routine-share-url" readonly value={fallbackShareUrl} />
+{/if}
+
+<div class="player">
+  {#if available}
+    {#if playerState === 'idle'}
+      <button type="button" class="play" onclick={play}>Play video</button>
+    {:else if playerState === 'playing'}
+      {#key playerAttempt}
+        <iframe
+          bind:this={playerFrame}
+          src={embedUrl}
+          title={`Video player for ${data.routine.title}`}
+          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+          allowfullscreen
+          onload={handlePlayerLoad}
+        ></iframe>
+      {/key}
+    {:else}
+      <div role="alert">
+        <p>The video player could not start.</p>
+        <button type="button" onclick={play}>Retry playback</button>
+      </div>
+    {/if}
+  {:else}
+    <p role="status">The source is currently unavailable.</p>
+  {/if}
+</div>
+
+{#if !available}
   <p><a href="/">Back to catalog</a></p>
 {/if}
+
+<style>
+  dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+  }
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .tag-group {
+    margin-block-start: 1rem;
+  }
+
+  .player {
+    margin-block: 1.5rem;
+  }
+
+  iframe {
+    aspect-ratio: 16 / 9;
+    border: 0;
+    inline-size: 100%;
+  }
+
+  button,
+  input {
+    font: inherit;
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0.5rem;
+    box-sizing: border-box;
+  }
+
+  input {
+    inline-size: 100%;
+    margin-block-start: 0.25rem;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  a:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+</style>

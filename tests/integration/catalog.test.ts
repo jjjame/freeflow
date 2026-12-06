@@ -23,26 +23,34 @@ import {
   PUBLISHED_ROUTINE_ID,
   PUBLISHED_ROUTINE_TITLE,
   PUBLISHED_ROUTINES,
+  PUBLISHED_YOUTUBE_ID,
   REVIEW_BEGINNER_TAG,
   REVIEW_MAT_TAG,
   REVIEW_MOBILITY_TAG,
+  REVIEW_SEED_TAGS,
   SECOND_CHANNEL_ID,
   SECOND_ROUTINE_CHANNEL,
+  SEEDED_ROUTINE_TAGS,
+  SEEDED_TAGS,
   STRETCHING_TAG,
   UNAVAILABLE_CHANNEL_ID,
   UNAVAILABLE_ROUTINE_ID,
   UNAVAILABLE_ROUTINE_TITLE,
+  UNAVAILABLE_YOUTUBE_ID,
   UNPUBLISHED_ROUTINE_ID,
   UNPUBLISHED_ROUTINE_TITLE,
   UNSPECIFIED_FACET_ROUTINE_ID,
   YOGA_TAG,
   type CatalogFixtureRoutine,
+  type CatalogFixtureTag,
 } from '../../src/lib/catalog-fixture';
 import {
   SEARCH_QUERY_MAX_LENGTH,
   type CatalogRoutine,
+  type CatalogRoutineDetail,
   type CatalogSearchFilters,
   type CatalogSearchResult,
+  type RoutineTag,
 } from '../../src/lib/catalog';
 import {
   CatalogUnavailableError,
@@ -68,6 +76,42 @@ function catalogRoutine(routine: CatalogFixtureRoutine): CatalogRoutine {
     durationSeconds: routine.durationSeconds,
     sourceStatus: routine.sourceStatus,
   };
+}
+
+const tagsById = new Map<string, CatalogFixtureTag>(
+  [...SEEDED_TAGS, ...REVIEW_SEED_TAGS].map(
+    (tag) => [tag.id, tag] as [string, CatalogFixtureTag],
+  ),
+);
+
+function routineTags(routineId: string): RoutineTag[] {
+  return SEEDED_ROUTINE_TAGS.filter((assignment) => assignment.routineId === routineId).map(
+    (assignment) => {
+      const tag = tagsById.get(assignment.tagId) as CatalogFixtureTag;
+      return { id: tag.id, kind: tag.kind, name: tag.name, slug: tag.slug };
+    },
+  );
+}
+
+function routineDetail(routine: CatalogFixtureRoutine): CatalogRoutineDetail {
+  return {
+    ...catalogRoutine(routine),
+    youtubeVideoId: routine.youtubeVideoId,
+    tags: routineTags(routine.id),
+  };
+}
+
+function expectRoutineDetail(actual: CatalogRoutineDetail | null, expected: CatalogRoutineDetail) {
+  expect(actual).toMatchObject({
+    id: expected.id,
+    title: expected.title,
+    channel: expected.channel,
+    durationSeconds: expected.durationSeconds,
+    sourceStatus: expected.sourceStatus,
+    youtubeVideoId: expected.youtubeVideoId,
+  });
+  expect(actual?.tags).toHaveLength(expected.tags.length);
+  expect(actual?.tags).toEqual(expect.arrayContaining(expected.tags));
 }
 
 const publishedById = new Map(PUBLISHED_ROUTINES.map((routine) => [routine.id, routine]));
@@ -98,6 +142,10 @@ const publishedRoutine = catalogRoutine(
   publishedById.get(PUBLISHED_ROUTINE_ID) as CatalogFixtureRoutine,
 );
 
+const publishedRoutineDetail = routineDetail(
+  publishedById.get(PUBLISHED_ROUTINE_ID) as CatalogFixtureRoutine,
+);
+
 function expectedRoutines(ids: string[]): CatalogRoutine[] {
   return ids.map((id) => catalogRoutine(publishedById.get(id) as CatalogFixtureRoutine));
 }
@@ -120,7 +168,7 @@ async function allIdsForDurationRange(service: CatalogService, rangeId: string):
   }
 }
 
-const unavailableRoutine = catalogRoutine(
+const unavailableRoutineDetail = routineDetail(
   NON_PUBLIC_ROUTINES.find(
     (routine) => routine.id === UNAVAILABLE_ROUTINE_ID,
   ) as CatalogFixtureRoutine,
@@ -293,10 +341,10 @@ describe('catalog service with real PostgreSQL', () => {
     expect(result.routines.length).toBeLessThanOrEqual(24);
   });
 
-  it('reads the published routine by stable UUID', async () => {
+  it('reads the published routine detail by stable UUID', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const routine = await service.getPublishedRoutine(PUBLISHED_ROUTINE_ID);
-    expect(routine).toEqual(publishedRoutine);
+    expectRoutineDetail(routine, publishedRoutineDetail);
   });
 
   it('returns null for the draft routine UUID', async () => {
@@ -316,10 +364,10 @@ describe('catalog service with real PostgreSQL', () => {
     const routines = await service.listPublishedRoutines();
     expect(routines.map((routine) => routine.id)).not.toContain(UNAVAILABLE_ROUTINE_ID);
     const routine = await service.getPublishedRoutine(UNAVAILABLE_ROUTINE_ID);
-    expect(routine).toEqual(unavailableRoutine);
+    expectRoutineDetail(routine, unavailableRoutineDetail);
     expect(routine?.sourceStatus).toBe('unavailable');
     const data = await loadRoutinePage(service, UNAVAILABLE_ROUTINE_ID);
-    expect(data).toEqual({ routine: unavailableRoutine });
+    expectRoutineDetail(data.routine, unavailableRoutineDetail);
     expect(data.routine.sourceStatus).toBe('unavailable');
   });
 
@@ -1086,10 +1134,17 @@ describe('public page data with real PostgreSQL', () => {
     expect(data.routines).toEqual([]);
   });
 
-  it('provides the detail page data', async () => {
+  it('provides the detail page data with video identity and editorial tags', async () => {
     const service = getCatalogService(TEST_DATABASE_URL);
     const data = await loadRoutinePage(service, PUBLISHED_ROUTINE_ID);
-    expect(data).toEqual({ routine: publishedRoutine });
+    expectRoutineDetail(data.routine, publishedRoutineDetail);
+    expect(data.routine.youtubeVideoId).toBe(PUBLISHED_YOUTUBE_ID);
+    expect(data.routine.tags.map((tag) => tag.kind).sort()).toEqual([
+      'body_focus',
+      'discipline',
+      'equipment',
+      'experience_level',
+    ]);
   });
 
   it('returns a 404 without editorial metadata for the draft routine', async () => {
@@ -1105,6 +1160,33 @@ describe('public page data with real PostgreSQL', () => {
     expect(JSON.stringify(failure)).not.toContain(DRAFT_ROUTINE_TITLE);
     expect(JSON.stringify(failure)).not.toContain(DRAFT_ROUTINE_CHANNEL);
     expect(JSON.stringify(failure)).not.toContain(String(DRAFT_ROUTINE_DURATION_SECONDS));
+  });
+
+  it('provides video identity and every editorial tag for the source-unavailable detail', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const data = await loadRoutinePage(service, UNAVAILABLE_ROUTINE_ID);
+    expectRoutineDetail(data.routine, unavailableRoutineDetail);
+    expect(data.routine.youtubeVideoId).toBe(UNAVAILABLE_YOUTUBE_ID);
+    expect(data.routine.tags.map((tag) => tag.name).sort()).toEqual([
+      'Beginner',
+      'Hips',
+      'Mat',
+      'Mobility',
+    ]);
+  });
+
+  it('keeps the catalog list projection free of detail-only playback fields', async () => {
+    const service = getCatalogService(TEST_DATABASE_URL);
+    const routines = await service.listPublishedRoutines();
+    expect(Object.keys(routines[0]).sort()).toEqual([
+      'channel',
+      'durationSeconds',
+      'id',
+      'sourceStatus',
+      'title',
+    ]);
+    expect(routines[0]).not.toHaveProperty('youtubeVideoId');
+    expect(routines[0]).not.toHaveProperty('tags');
   });
 });
 

@@ -188,6 +188,25 @@ Production always calls the official `https://www.googleapis.com/youtube/v3`
 base and ignores any non-official override. Without the key the manual check is
 unavailable, and the scheduled sync remains the refresh path.
 
+## Routine playback and privacy
+
+A published available routine page shows its title, channel, exact duration,
+editorial tags and original source link before playback. The player is a
+click-to-play facade: the initial page makes no request to YouTube and loads no
+iframe or remote thumbnail. Activating Play video embeds the official player
+from `https://www.youtube-nocookie.com/embed/`; the original `youtube.com` watch
+link remains visible as the source action.
+
+A player error or a player that does not start playback within five seconds shows
+an alert with a keyboard-accessible Retry playback button while metadata and the
+source link stay visible. Player messages are accepted only from the exact
+`https://www.youtube-nocookie.com` origin. No video is downloaded, proxied or
+rehosted, and no new deployment variable is required.
+
+A published source-unavailable routine keeps its stable URL and replaces
+playback with the unavailable explanation; drafts, unpublished routines and
+disabled channels still return not-found.
+
 ## Administrator sessions and recovery
 
 Administrators sign in at `/admin/login` with email and password. Public
@@ -360,8 +379,10 @@ Every staging response carries:
 - `Referrer-Policy`
 - `X-Content-Type-Options`
 
-The CSP allows only the application's own scripts and styles plus the required
-YouTube image and frame origins.
+The CSP allows only the application's own scripts and styles, no YouTube script
+origin, the required YouTube image origins, `frame-src` for exactly
+`https://www.youtube-nocookie.com` and `https://www.youtube.com`, `media-src
+'none'` and `connect-src 'self'`. The application remains unframeable.
 
 ## Log redaction
 
