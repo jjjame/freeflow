@@ -7,7 +7,11 @@
   let persistent = $state(true);
 
   onMount(() => {
-    persistent = getLocalStore().isPersistent();
+    const store = getLocalStore();
+    persistent = store.isPersistent();
+    return store.subscribeToPersistence((value) => {
+      persistent = value;
+    });
   });
 </script>
 

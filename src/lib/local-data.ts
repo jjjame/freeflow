@@ -13,6 +13,7 @@ const PREFERENCE_FIELDS = [
   'duration',
   'channel',
 ] as const;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface FavouriteSnapshot {
   id: string;
@@ -46,6 +47,7 @@ export const SAFE_PREFERENCES: VisitorPreferences = {
 
 export interface LocalStore {
   isPersistent(): boolean;
+  subscribeToPersistence(listener: (persistent: boolean) => void): () => void;
   readFavourites(): FavouriteSnapshot[];
   addFavourite(snapshot: FavouriteSnapshot): void;
   removeFavourite(id: string): void;
@@ -147,7 +149,12 @@ function parseDailySelection(raw: string | null): DailySelectionState | null {
     return null;
   }
   const { date, preferencesKey, routineId } = envelope.value;
-  if (!isLocalDateKey(date) || !isNonBlankString(preferencesKey) || !isNonBlankString(routineId)) {
+  if (
+    !isLocalDateKey(date) ||
+    !isNonBlankString(preferencesKey) ||
+    !isNonBlankString(routineId) ||
+    !uuidPattern.test(routineId)
+  ) {
     return null;
   }
   return { date, preferencesKey, routineId };
@@ -173,6 +180,7 @@ function parseHistory(raw: string | null): string[] {
 export function createLocalStore(storage?: Storage | null): LocalStore {
   const target = storage ?? null;
   const memory = new Map<string, string>();
+  const persistenceListeners = new Set<(persistent: boolean) => void>();
   let persistent = false;
 
   if (target) {
@@ -185,12 +193,22 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
     }
   }
 
+  function disablePersistence(): void {
+    if (!persistent) {
+      return;
+    }
+    persistent = false;
+    for (const listener of persistenceListeners) {
+      listener(false);
+    }
+  }
+
   function read(key: string): string | null {
     if (persistent && target) {
       try {
         return target.getItem(key);
       } catch {
-        persistent = false;
+        disablePersistence();
       }
     }
     return memory.get(key) ?? null;
@@ -202,7 +220,7 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
         target.setItem(key, value);
         return;
       } catch {
-        persistent = false;
+        disablePersistence();
       }
     }
     memory.set(key, value);
@@ -217,7 +235,7 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
       try {
         target.removeItem(key);
       } catch {
-        persistent = false;
+        disablePersistence();
       }
     }
     memory.delete(key);
@@ -225,6 +243,12 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
 
   return {
     isPersistent: () => persistent,
+    subscribeToPersistence(listener) {
+      persistenceListeners.add(listener);
+      return () => {
+        persistenceListeners.delete(listener);
+      };
+    },
     readFavourites: () => parseFavourites(read(FAVOURITES_KEY)),
     addFavourite(snapshot) {
       const favourites = parseFavourites(read(FAVOURITES_KEY));
@@ -258,7 +282,8 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
       if (
         !isLocalDateKey(state.date) ||
         !isNonBlankString(state.preferencesKey) ||
-        !isNonBlankString(state.routineId)
+        !isNonBlankString(state.routineId) ||
+        !uuidPattern.test(state.routineId)
       ) {
         return;
       }
@@ -292,7 +317,7 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
             target.removeItem(key);
           }
         } catch {
-          persistent = false;
+          disablePersistence();
         }
       }
       for (const key of [...memory.keys()]) {
