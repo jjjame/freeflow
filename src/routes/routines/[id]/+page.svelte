@@ -19,6 +19,7 @@
   let favourite = $state(false);
   let favouriteMessage = $state('');
   let online = $state(true);
+  let playbackMessage = $state('');
 
   const available = $derived(data.routine.sourceStatus === 'available');
   const tagGroups = $derived(groupRoutineTags(data.routine.tags));
@@ -44,8 +45,10 @@
 
   function retryPlayback() {
     if (!navigator.onLine) {
+      playbackMessage = 'You are still offline. Reconnect before retrying playback.';
       return;
     }
+    playbackMessage = '';
     play();
   }
 
@@ -122,6 +125,9 @@
     online = navigator.onLine;
     const updateConnection = () => {
       online = navigator.onLine;
+      if (online) {
+        playbackMessage = '';
+      }
     };
     window.addEventListener('message', handlePlayerMessage);
     window.addEventListener('online', updateConnection);
@@ -200,8 +206,11 @@
     {:else}
       <div role="alert">
         <p>The video player could not start.</p>
-        <button type="button" onclick={play}>Retry playback</button>
+        <button type="button" onclick={retryPlayback}>Retry playback</button>
       </div>
+    {/if}
+    {#if playbackMessage}
+      <p role="status">{playbackMessage}</p>
     {/if}
   {:else}
     <p role="status">The source is currently unavailable.</p>
