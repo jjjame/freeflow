@@ -27,17 +27,18 @@
     online = navigator.onLine;
     const updateConnection = () => {
       const isOnline = navigator.onLine;
-      if (isOnline && !online) {
-        connectionMessage = 'You are online again.';
-      } else if (!isOnline) {
-        connectionMessage = '';
+      if (isOnline === online) {
+        return;
       }
       online = isOnline;
+      connectionMessage = isOnline ? 'You are online again.' : '';
     };
     window.addEventListener('online', updateConnection);
     window.addEventListener('offline', updateConnection);
+    const connectionCheck = setInterval(updateConnection, 1000);
     return () => {
       unsubscribe();
+      clearInterval(connectionCheck);
       window.removeEventListener('online', updateConnection);
       window.removeEventListener('offline', updateConnection);
     };

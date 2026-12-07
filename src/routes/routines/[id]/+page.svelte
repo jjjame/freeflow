@@ -132,8 +132,10 @@
     window.addEventListener('message', handlePlayerMessage);
     window.addEventListener('online', updateConnection);
     window.addEventListener('offline', updateConnection);
+    const connectionCheck = setInterval(updateConnection, 1000);
     return () => {
       clearLoadTimer();
+      clearInterval(connectionCheck);
       window.removeEventListener('message', handlePlayerMessage);
       window.removeEventListener('online', updateConnection);
       window.removeEventListener('offline', updateConnection);
