@@ -13,7 +13,7 @@
   let playerAttempt = $state(0);
   let loadTimer: ReturnType<typeof setTimeout> | undefined;
   let playerFrame = $state<HTMLIFrameElement | undefined>(undefined);
-  let shareStatus = $state('');
+  let shareMessage = $state('');
   let fallbackShareUrl = $state('');
 
   const available = $derived(data.routine.sourceStatus === 'available');
@@ -62,7 +62,7 @@
 
   async function shareRoutine() {
     const url = buildRoutineShareUrl(window.location.origin, data.routine.id);
-    shareStatus = '';
+    shareMessage = '';
     fallbackShareUrl = '';
     let shared = false;
     if (typeof navigator.share === 'function') {
@@ -74,14 +74,16 @@
       }
     }
     if (shared) {
-      shareStatus = 'Routine link shared.';
+      shareMessage = 'Routine link shared.';
       return;
     }
     try {
       await navigator.clipboard.writeText(url);
-      shareStatus = 'Link copied to clipboard.';
+      shareMessage = 'Link copied to clipboard.';
     } catch {
       fallbackShareUrl = url;
+      shareMessage =
+        'Automatic copying did not occur. Select the routine link and copy it manually.';
     }
   }
 
@@ -123,14 +125,12 @@
   <a href={watchUrl}>View original on YouTube</a>
 </div>
 
-{#if shareStatus}
-  <p role="status">{shareStatus}</p>
-{/if}
-
 {#if fallbackShareUrl}
   <label for="routine-share-url">Routine link</label>
   <input id="routine-share-url" readonly value={fallbackShareUrl} />
 {/if}
+
+<p role="status">{shareMessage}</p>
 
 <div class="player">
   {#if available}
