@@ -707,6 +707,7 @@ test('rejects a tampered stale version with the conflict message and preserves d
 test('renders a corrected title containing markup as text after publication', async ({ page }) => {
   const draft = await insertFreshDraft('Markup Review Draft');
   await openReview(page, draft.id);
+  await expect(editorialTitleInput(page)).toHaveValue(draft.title);
   const title = `<img src=x onerror="alert('review')"> Flow ${uniqueToken()}`;
   let dialogSeen = false;
   page.on('dialog', async (dialog) => {
@@ -714,7 +715,9 @@ test('renders a corrected title containing markup as text after publication', as
     await dialog.dismiss();
   });
 
+  await editorialTitleInput(page).fill('');
   await editorialTitleInput(page).fill(title);
+  await expect(editorialTitleInput(page)).toHaveValue(title);
   await bodyFocusGroup(page).getByRole('checkbox', { name: HIPS_TAG.name, exact: true }).check();
   expect(
     await submitAndWait(
