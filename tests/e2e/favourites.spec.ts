@@ -261,9 +261,10 @@ test('shows seeded unpublished and missing favourites with snapshots and unavail
   await expect(availableEntry.getByRole('button', { name: /remove/i })).toHaveAccessibleName(
     new RegExp(PUBLISHED_ROUTINE_TITLE, 'i'),
   );
-  await expect(
-    availableEntry.getByRole('link', { name: PUBLISHED_ROUTINE_TITLE }),
-  ).toHaveAttribute('href', `/routines/${PUBLISHED_ROUTINE_ID}`);
+  await expect(availableEntry.getByRole('link', { name: PUBLISHED_ROUTINE_TITLE })).toHaveAttribute(
+    'href',
+    `/routines/${PUBLISHED_ROUTINE_ID}`,
+  );
 
   const unpublishedEntry = favouriteEntry(page, UNPUBLISHED_ROUTINE_TITLE);
   await expect(unpublishedEntry).toContainText(UNPUBLISHED_ROUTINE_CHANNEL);
