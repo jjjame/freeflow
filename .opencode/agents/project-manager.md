@@ -15,6 +15,7 @@ permissions:
   - {"action":"shell","resource":"bash .opencode/skills/project-manager/gh-label.sh *","effect":"allow"}
   - {"action":"shell","resource":"bash .opencode/skills/project-manager/closeout.sh *","effect":"allow"}
   - {"action":"shell","resource":"gh repo view *","effect":"allow"}
+  - {"action":"shell","resource":"gh pr edit *","effect":"allow"}
   - {"action":"shell","resource":"gh issue lisy *","effect":"allow"}
   - {"action":"shell","resource":"gh issue view *","effect":"allow"}
   - {"action":"shell","resource":"gh issue comment *","effect":"allow"}
