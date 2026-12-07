@@ -47,7 +47,10 @@ export function selectDailyCandidate(input: DailySelectionInput): DailySelection
       : null;
 
   if (alternative) {
-    const current = storedCandidate ?? candidates[0];
+    const storedId = input.selection?.routineId;
+    const current =
+      (storedId ? candidates.find((candidate) => candidate.id === storedId) : undefined) ??
+      candidates[0];
     const others = candidates.filter((candidate) => candidate.id !== current.id);
     const chosen = others.find((candidate) => !recent.has(candidate.id)) ?? others[0];
     return chosen
