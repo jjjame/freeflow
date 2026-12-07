@@ -33,8 +33,33 @@ export type DailySelectionOutcome =
   | { status: 'no_different_match'; routine: CatalogRoutineDetail }
   | { status: 'no_match'; routine: null };
 
-export function selectDailyCandidate(_input: DailySelectionInput): DailySelectionOutcome {
-  throw new Error('not implemented');
+export function selectDailyCandidate(input: DailySelectionInput): DailySelectionOutcome {
+  const { candidates, history, date, preferencesKey: key, alternative } = input;
+  if (candidates.length === 0) {
+    return { status: 'no_match', routine: null };
+  }
+  const recent = new Set(history.slice(0, 30));
+  const storedCandidate =
+    input.selection !== null &&
+    input.selection.date === date &&
+    input.selection.preferencesKey === key
+      ? (candidates.find((candidate) => candidate.id === input.selection?.routineId) ?? null)
+      : null;
+
+  if (alternative) {
+    const current = storedCandidate ?? candidates[0];
+    const others = candidates.filter((candidate) => candidate.id !== current.id);
+    const chosen = others.find((candidate) => !recent.has(candidate.id)) ?? others[0];
+    return chosen
+      ? { status: 'selected', routine: chosen }
+      : { status: 'no_different_match', routine: current };
+  }
+
+  if (storedCandidate) {
+    return { status: 'selected', routine: storedCandidate };
+  }
+  const chosen = candidates.find((candidate) => !recent.has(candidate.id)) ?? candidates[0];
+  return { status: 'selected', routine: chosen };
 }
 
 export interface KnownFacetValues {
