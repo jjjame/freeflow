@@ -184,7 +184,12 @@ async function assignGeneralDaily(
 }
 
 function expectNoMatch(result: DailyResult, expectedPreferences: VisitorPreferences): void {
-  expect(result).toMatchObject({ status: 'no_match', date: DAILY_DATE, routine: null });
+  expect(result).toMatchObject({
+    status: 'no_match',
+    date: DAILY_DATE,
+    routine: null,
+    candidates: [],
+  });
   expect(result.preferences).toEqual(expectedPreferences);
   expect(result.preferencesKey.trim()).not.toBe('');
 }
@@ -451,6 +456,79 @@ describe('daily candidate eligibility', () => {
   });
 });
 
+describe('daily candidate list', () => {
+  it('returns every eligible routine with full details in a deterministic order', async () => {
+    const channelId = await createChannel('Daily Candidates Order Channel');
+    const firstId = await createRoutine({
+      channelId,
+      durationSeconds: 610,
+      title: 'Daily Candidate Alpha',
+    });
+    const secondId = await createRoutine({
+      channelId,
+      durationSeconds: 620,
+      title: 'Daily Candidate Beta',
+    });
+    await createRoutine({ channelId, durationSeconds: 630, status: 'draft' });
+    await createRoutine({ channelId, durationSeconds: 640, status: 'unpublished' });
+    await createRoutine({ channelId, durationSeconds: 650, sourceStatus: 'unavailable' });
+    await assignTags(firstId, matchingTagIds);
+    await assignTags(secondId, matchingTagIds);
+    const requestedPreferences = sixFacetPreferences(channelId);
+
+    const first = await selectDailyRoutine(TEST_DATABASE_URL, {
+      preferences: requestedPreferences,
+      date: DAILY_DATE,
+    });
+    const second = await selectDailyRoutine(TEST_DATABASE_URL, {
+      preferences: requestedPreferences,
+      date: DAILY_DATE,
+    });
+
+    expect(first.status).toBe('selected');
+    expect(first.candidates).toHaveLength(2);
+    expect(first.candidates.map((candidate) => candidate.id).sort()).toEqual(
+      [firstId, secondId].sort(),
+    );
+    expect(first.candidates).toEqual(second.candidates);
+    expect(first.candidates.map((candidate) => candidate.id)).toContain(first.routine?.id);
+
+    const candidate = first.candidates.find((entry) => entry.id === firstId);
+    expect(candidate).toMatchObject({
+      id: firstId,
+      title: 'Daily Candidate Alpha',
+      channel: 'Daily Candidates Order Channel',
+      durationSeconds: 610,
+      sourceStatus: 'available',
+    });
+    expect(candidate?.tags.map((tag) => tag.slug).sort()).toEqual([
+      'hamstrings',
+      'intermediate',
+      'strap',
+      'stretching',
+    ]);
+  });
+
+  it('omits a current routine that became unavailable and keeps the remaining candidates', async () => {
+    const channelId = await createChannel('Daily Candidates Revalidation Channel');
+    const currentId = await createRoutine({ channelId, durationSeconds: 610 });
+    const remainingId = await createRoutine({ channelId, durationSeconds: 620 });
+    await query('UPDATE routines SET source_status = $2 WHERE id = $1', [currentId, 'unavailable']);
+    const requestedPreferences = preferences({ channel: [channelId] });
+
+    const result = await selectDailyRoutine(TEST_DATABASE_URL, {
+      preferences: requestedPreferences,
+      date: DAILY_DATE,
+      currentRoutineId: currentId,
+    });
+
+    expect(result.status).toBe('selected');
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]).toMatchObject({ id: remainingId, sourceStatus: 'available' });
+    expect(result.routine?.id).toBe(remainingId);
+  });
+});
+
 describe('general daily pool', () => {
   it('selects an empty preference set only from the curated general pool', async () => {
     const result = await selectDailyRoutine(TEST_DATABASE_URL, {
@@ -464,6 +542,11 @@ describe('general daily pool', () => {
       routine: { sourceStatus: 'available' },
     });
     expect(GENERAL_POOL_ROUTINE_IDS).toContain(result.routine?.id);
+    expect(result.candidates).toBeDefined();
+    expect(result.candidates.length).toBeGreaterThan(0);
+    for (const candidate of result.candidates) {
+      expect(GENERAL_POOL_ROUTINE_IDS).toContain(candidate.id);
+    }
   });
 
   it('never substitutes a general pool routine for a non-empty no-match', async () => {
@@ -490,7 +573,12 @@ describe('general daily pool', () => {
         date: DAILY_DATE,
       });
 
-      expect(result).toMatchObject({ status: 'pool_empty', date: DAILY_DATE, routine: null });
+      expect(result).toMatchObject({
+        status: 'pool_empty',
+        date: DAILY_DATE,
+        routine: null,
+        candidates: [],
+      });
     } finally {
       for (const routineId of GENERAL_POOL_ROUTINE_IDS) {
         try {

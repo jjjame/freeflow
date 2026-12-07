@@ -58,6 +58,7 @@ export interface LocalStore {
   clearDailySelection(): void;
   readRecommendationHistory(): string[];
   saveRecommendationHistory(ids: string[]): void;
+  recordRecommendation(id: string): void;
   clearProductData(): void;
 }
 
@@ -302,6 +303,9 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
     readRecommendationHistory: () => parseHistory(read(HISTORY_KEY)),
     saveRecommendationHistory(ids) {
       writeEnvelope(HISTORY_KEY, { version: 1, entries: ids });
+    },
+    recordRecommendation() {
+      throw new Error('not implemented');
     },
     clearProductData() {
       if (target) {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CatalogRoutineDetail } from './catalog';
 import {
   canonicalPreferences,
   isDailySelectionCurrent,
@@ -6,6 +7,8 @@ import {
   parseDailyRequest,
   preferencesKey,
   sanitizePreferences,
+  selectDailyCandidate,
+  type DailySelectionInput,
   type KnownFacetValues,
 } from './daily';
 import type { VisitorPreferences } from './local-data';
@@ -322,4 +325,230 @@ describe('daily request parsing', () => {
       expect(parseDailyRequest(params)).toEqual({ ok: false, error: 'invalid_request' });
     });
   }
+});
+
+describe('daily candidate selection', () => {
+  const SELECTION_DATE = '2026-05-17';
+  const SELECTION_KEY =
+    '{"body":[],"discipline":[],"level":[],"equipment":[],"duration":[],"channel":[]}';
+
+  function candidate(id: string): CatalogRoutineDetail {
+    return {
+      id,
+      title: `Synthetic Routine ${id}`,
+      channel: 'Synthetic Selection Channel',
+      durationSeconds: 600,
+      sourceStatus: 'available',
+      youtubeVideoId: `synthetic-video-${id}`,
+      tags: [],
+    };
+  }
+
+  function selectionInput(overrides: Partial<DailySelectionInput> = {}): DailySelectionInput {
+    return {
+      candidates: [],
+      selection: null,
+      history: [],
+      date: SELECTION_DATE,
+      preferencesKey: SELECTION_KEY,
+      alternative: false,
+      ...overrides,
+    };
+  }
+
+  function storedSelection(
+    routineId: string,
+    overrides: Partial<{ date: string; preferencesKey: string }> = {},
+  ) {
+    return {
+      date: SELECTION_DATE,
+      preferencesKey: SELECTION_KEY,
+      routineId,
+      ...overrides,
+    };
+  }
+
+  it('returns no_match when there are no candidates', () => {
+    expect(selectDailyCandidate(selectionInput())).toEqual({ status: 'no_match', routine: null });
+  });
+
+  it('keeps the stored routine when the local date and preference key still match', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        selection: storedSelection(first.id),
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: first });
+  });
+
+  it('selects the first candidate outside the recent history when no current selection applies', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+    const third = candidate('candidate-c');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second, third],
+        history: [first.id, second.id],
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: third });
+  });
+
+  it('rejects a stored selection from a different preference key', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        selection: storedSelection(first.id, { preferencesKey: 'different-key' }),
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: first });
+  });
+
+  it('rejects a stored selection from a different local date', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        selection: storedSelection(first.id, { date: '2026-05-16' }),
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: first });
+  });
+
+  it('does not keep a stored routine that is no longer a candidate', () => {
+    const second = candidate('candidate-b');
+    const third = candidate('candidate-c');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [second, third],
+        selection: storedSelection('candidate-a'),
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: second });
+  });
+
+  it('treats the history entry at index 29 as inside the exclusion window', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+    const history = Array.from({ length: 29 }, (_, index) => `history-${index}`);
+    history.push(first.id);
+
+    const outcome = selectDailyCandidate(selectionInput({ candidates: [first, second], history }));
+
+    expect(outcome).toEqual({ status: 'selected', routine: second });
+  });
+
+  it('treats the history entry at index 30 as outside the exclusion window', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+    const history = Array.from({ length: 30 }, (_, index) => `history-${index}`);
+    history.push(first.id);
+
+    const outcome = selectDailyCandidate(selectionInput({ candidates: [first, second], history }));
+
+    expect(outcome).toEqual({ status: 'selected', routine: first });
+  });
+
+  it('reuses the first candidate when every candidate appears in the recent history', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        history: [second.id, first.id],
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: first });
+  });
+
+  it('chooses a different candidate for an alternative request', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        selection: storedSelection(first.id),
+        alternative: true,
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: second });
+  });
+
+  it('prefers an alternative outside the recent history', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+    const third = candidate('candidate-c');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second, third],
+        selection: storedSelection(first.id),
+        history: [second.id],
+        alternative: true,
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: third });
+  });
+
+  it('falls back to the first different candidate when every alternative is in history', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        selection: storedSelection(first.id),
+        history: [second.id],
+        alternative: true,
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: second });
+  });
+
+  it('keeps the current routine and reports no different match when no alternative exists', () => {
+    const first = candidate('candidate-a');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first],
+        selection: storedSelection(first.id),
+        alternative: true,
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'no_different_match', routine: first });
+  });
+
+  it('produces the same outcome for repeated identical inputs', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+    const input = selectionInput({
+      candidates: [first, second],
+      history: [first.id],
+    });
+
+    expect(selectDailyCandidate(input)).toEqual(selectDailyCandidate(input));
+  });
 });

@@ -16,6 +16,25 @@ export interface DailyResult {
   preferences: VisitorPreferences;
   preferencesKey: string;
   routine: CatalogRoutineDetail | null;
+  candidates: CatalogRoutineDetail[];
+}
+
+export interface DailySelectionInput {
+  candidates: CatalogRoutineDetail[];
+  selection: DailySelectionState | null;
+  history: readonly string[];
+  date: string;
+  preferencesKey: string;
+  alternative: boolean;
+}
+
+export type DailySelectionOutcome =
+  | { status: 'selected'; routine: CatalogRoutineDetail }
+  | { status: 'no_different_match'; routine: CatalogRoutineDetail }
+  | { status: 'no_match'; routine: null };
+
+export function selectDailyCandidate(_input: DailySelectionInput): DailySelectionOutcome {
+  throw new Error('not implemented');
 }
 
 export interface KnownFacetValues {
