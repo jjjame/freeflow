@@ -157,6 +157,29 @@ test('losing connectivity after play keeps the privacy-enhanced embed and shows 
   expect(await frame.getAttribute('src')).toBe(embedSource);
 });
 
+test('retrying playback while offline keeps the player alert and announces that the visitor is still offline', async ({
+  page,
+}) => {
+  await stubPlayer(page);
+
+  const response = await page.goto(routinePath);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(PUBLISHED_ROUTINE_TITLE);
+
+  await page.getByRole('button', { name: /play video/i }).click();
+  await expect(page.locator('iframe')).toHaveCount(1);
+
+  await setOffline(page, true);
+
+  const alert = playerErrorAlert(page);
+  await expect(alert).toBeVisible();
+
+  await alert.getByRole('button', { name: /retry playback/i }).click();
+
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /still offline/i })).toBeVisible();
+});
+
 test('catalog and offline states fit 375x667 with axe, touch-size retry and visible keyboard focus', async ({
   page,
 }) => {
