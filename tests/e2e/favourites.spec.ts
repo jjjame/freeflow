@@ -1,13 +1,13 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+  DRAFT_ROUTINE_CHANNEL,
   PUBLISHED_ROUTINE_CHANNEL,
   PUBLISHED_ROUTINE_ID,
   PUBLISHED_ROUTINE_TITLE,
   UNAVAILABLE_ROUTINE_CHANNEL,
   UNAVAILABLE_ROUTINE_ID,
   UNAVAILABLE_ROUTINE_TITLE,
-  UNPUBLISHED_ROUTINE_CHANNEL,
   UNPUBLISHED_ROUTINE_ID,
   UNPUBLISHED_ROUTINE_TITLE,
 } from '../../src/lib/catalog-fixture';
@@ -40,7 +40,7 @@ const UNAVAILABLE: FavouriteSnapshot = {
 const UNPUBLISHED: FavouriteSnapshot = {
   id: UNPUBLISHED_ROUTINE_ID,
   title: UNPUBLISHED_ROUTINE_TITLE,
-  channel: UNPUBLISHED_ROUTINE_CHANNEL,
+  channel: DRAFT_ROUTINE_CHANNEL,
 };
 
 const MISSING: FavouriteSnapshot = {
@@ -267,7 +267,7 @@ test('shows seeded unpublished and missing favourites with snapshots and unavail
   );
 
   const unpublishedEntry = favouriteEntry(page, UNPUBLISHED_ROUTINE_TITLE);
-  await expect(unpublishedEntry).toContainText(UNPUBLISHED_ROUTINE_CHANNEL);
+  await expect(unpublishedEntry).toContainText(DRAFT_ROUTINE_CHANNEL);
   await expect(unpublishedEntry).toContainText(/unavailable/i);
   await expect(
     unpublishedEntry.getByRole('link', { name: UNPUBLISHED_ROUTINE_TITLE }),
@@ -582,7 +582,7 @@ test('local-data flows send no write requests and never include keys or snapshot
   await expect(page.getByRole('status')).toContainText(/clear/i);
 
   expect(
-    requests.filter((request) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())),
+    requests.filter((request) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)),
   ).toEqual([]);
   const forbidden = [
     'freeflow:',
