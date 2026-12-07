@@ -34,6 +34,13 @@ export interface UnpublishRoutineInput {
   actorUserId: string;
 }
 
+export interface SetGeneralDailyInput {
+  routineId: string;
+  expectedVersion: number;
+  generalDaily: boolean;
+  actorUserId: string;
+}
+
 interface ReviewSummaryRow {
   id: string;
   title: string;
@@ -406,4 +413,15 @@ export async function unpublishRoutine(
   } finally {
     client.release();
   }
+}
+
+export async function setGeneralDaily(
+  databaseUrl: string,
+  input: SetGeneralDailyInput,
+  databaseSsl: DatabaseSslMode = 'disable',
+): Promise<ReviewRoutine> {
+  void databaseUrl;
+  void input;
+  void databaseSsl;
+  throw new Error('setGeneralDaily not implemented');
 }

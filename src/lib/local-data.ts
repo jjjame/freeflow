@@ -18,6 +18,13 @@ export interface VisitorPreferences {
   level: string[];
   equipment: string[];
   duration: string[];
+  channel: string[];
+}
+
+export interface DailySelectionState {
+  date: string;
+  preferencesKey: string;
+  routineId: string;
 }
 
 export const SAFE_PREFERENCES: VisitorPreferences = {
@@ -26,6 +33,7 @@ export const SAFE_PREFERENCES: VisitorPreferences = {
   level: [],
   equipment: [],
   duration: [],
+  channel: [],
 };
 
 export interface LocalStore {
@@ -35,6 +43,9 @@ export interface LocalStore {
   removeFavourite(id: string): void;
   readPreferences(): VisitorPreferences;
   savePreferences(preferences: VisitorPreferences): void;
+  readDailySelection(): DailySelectionState | null;
+  saveDailySelection(state: DailySelectionState): void;
+  clearDailySelection(): void;
   readRecommendationHistory(): string[];
   saveRecommendationHistory(ids: string[]): void;
   clearProductData(): void;
@@ -84,7 +95,7 @@ function parseFavourites(raw: string | null): FavouriteSnapshot[] {
 }
 
 function safePreferences(): VisitorPreferences {
-  return { body: [], discipline: [], level: [], equipment: [], duration: [] };
+  return { body: [], discipline: [], level: [], equipment: [], duration: [], channel: [] };
 }
 
 function parsePreferences(raw: string | null): VisitorPreferences {
@@ -190,6 +201,15 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
         normalized[field] = [...preferences[field]];
       }
       writeEnvelope(PREFERENCES_KEY, { version: 1, value: normalized });
+    },
+    readDailySelection() {
+      throw new Error('readDailySelection not implemented');
+    },
+    saveDailySelection() {
+      throw new Error('saveDailySelection not implemented');
+    },
+    clearDailySelection() {
+      throw new Error('clearDailySelection not implemented');
     },
     readRecommendationHistory: () => parseHistory(read(HISTORY_KEY)),
     saveRecommendationHistory(ids) {

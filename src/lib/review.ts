@@ -23,6 +23,7 @@ export interface ReviewRoutineSummary {
   youtubeVideoId: string;
   channelName: string;
   durationSeconds: number;
+  generalDaily: boolean;
 }
 
 export interface ReviewRoutine extends ReviewRoutineSummary {

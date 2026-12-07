@@ -70,4 +70,27 @@ describe('browser-local favourites and data documentation', () => {
       /freeflow:recommendation-history|recommendation[- ]history[^.]{0,80}namespac|namespac[^.]{0,80}recommendation[- ]history/i,
     );
   });
+
+  it('documents the six daily preference facets stored only in the browser', () => {
+    const docs = operationalDocumentation();
+
+    expect(docs).toMatch(/daily preferences|daily selection/i);
+    expect(docs).toMatch(/body[- ]focus/i);
+    expect(docs).toMatch(/duration/i);
+    expect(docs).toMatch(/discipline/i);
+    expect(docs).toMatch(/experience[- ]level/i);
+    expect(docs).toMatch(/equipment/i);
+    expect(docs).toMatch(/\bchannel\b/i);
+    expect(docs).toMatch(/freeflow:daily-selection/i);
+  });
+
+  it('documents the admin-curated general pool used only for empty preferences', () => {
+    const docs = operationalDocumentation();
+
+    expect(docs).toMatch(/general (daily |recommendation )?pool/i);
+    expect(docs).toMatch(/admin[- ]curated|curated by an admin|admin selects|admin marks/i);
+    expect(docs).toMatch(
+      /(no|empty|without)[^.]{0,80}preferences[^.]{0,120}(general|curated)[^.]{0,40}pool|(general|curated)[^.]{0,40}pool[^.]{0,120}(no|empty|without)[^.]{0,40}preferences/i,
+    );
+  });
 });

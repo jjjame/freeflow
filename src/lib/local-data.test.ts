@@ -15,6 +15,7 @@ import {
 
 const FAVOURITES_KEY = 'freeflow:favourites';
 const PREFERENCES_KEY = 'freeflow:preferences';
+const DAILY_SELECTION_KEY = 'freeflow:daily-selection';
 const HISTORY_KEY = 'freeflow:recommendation-history';
 
 const PUBLISHED: FavouriteSnapshot = {
@@ -35,6 +36,7 @@ const PREFERENCES: VisitorPreferences = {
   level: ['beginner'],
   equipment: ['mat'],
   duration: ['10-20'],
+  channel: [],
 };
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
@@ -125,6 +127,13 @@ function parsedPreferences(storage: Storage) {
   };
 }
 
+function parsedDailySelection(storage: Storage) {
+  return JSON.parse(storage.getItem(DAILY_SELECTION_KEY) ?? 'null') as {
+    version?: unknown;
+    value?: unknown;
+  };
+}
+
 function parsedHistory(storage: Storage) {
   return JSON.parse(storage.getItem(HISTORY_KEY) ?? 'null') as {
     version?: unknown;
@@ -168,6 +177,7 @@ describe('local data contract', () => {
       level: [],
       equipment: [],
       duration: [],
+      channel: [],
     });
 
     const store = createLocalStore(memoryStorage());
@@ -340,6 +350,7 @@ describe('preferences validation', () => {
       level: [],
       equipment: [],
       duration: ['under-10'],
+      channel: [],
     });
   });
 
@@ -362,6 +373,7 @@ describe('preferences validation', () => {
       level: ['advanced'],
       equipment: ['mat'],
       duration: [],
+      channel: [],
     });
   });
 
@@ -372,14 +384,43 @@ describe('preferences validation', () => {
     expect(store.readPreferences()).toEqual(SAFE_PREFERENCES);
   });
 
-  it('ignores unknown preference fields', () => {
+  it('retains valid channel values and ignores unknown preference fields', () => {
     const stored = JSON.stringify({
       version: 1,
-      value: { ...SAFE_PREFERENCES, body: ['full-body'], channel: ['ignored'], extra: 'ignored' },
+      value: { ...SAFE_PREFERENCES, body: ['full-body'], channel: ['studio'], extra: 'ignored' },
+    });
+    const store = createLocalStore(memoryStorage({ [PREFERENCES_KEY]: stored }));
+
+    expect(store.readPreferences()).toEqual({
+      ...SAFE_PREFERENCES,
+      body: ['full-body'],
+      channel: ['studio'],
+    });
+  });
+
+  it('replaces an invalid channel field with its safe default and keeps valid fields', () => {
+    const stored = JSON.stringify({
+      version: 1,
+      value: { ...SAFE_PREFERENCES, body: ['full-body'], channel: ['studio', 7] },
     });
     const store = createLocalStore(memoryStorage({ [PREFERENCES_KEY]: stored }));
 
     expect(store.readPreferences()).toEqual({ ...SAFE_PREFERENCES, body: ['full-body'] });
+  });
+
+  it('persists every preference facet including channel in the versioned envelope', () => {
+    const storage = memoryStorage();
+    const store = createLocalStore(storage);
+    const withChannel: VisitorPreferences = {
+      ...PREFERENCES,
+      channel: ['11111111-1111-4111-8111-111111111111'],
+    };
+
+    store.savePreferences(withChannel);
+
+    expect(parsedPreferences(storage)).toEqual({ version: 1, value: withChannel });
+    expect(store.readPreferences()).toEqual(withChannel);
+    expect(createLocalStore(storage).readPreferences()).toEqual(withChannel);
   });
 
   it('persists preferences in the versioned envelope and round-trips them', () => {
@@ -393,6 +434,88 @@ describe('preferences validation', () => {
     expect(envelope).toEqual({ version: 1, value: PREFERENCES });
     expect(store.readPreferences()).toEqual(PREFERENCES);
     expect(createLocalStore(storage).readPreferences()).toEqual(PREFERENCES);
+  });
+});
+
+describe('daily selection validation', () => {
+  const SELECTION = {
+    date: '2026-05-17',
+    preferencesKey: 'body=hamstrings|channel=second',
+    routineId: PUBLISHED_ROUTINE_ID,
+  };
+
+  it('returns null when no daily selection is stored', () => {
+    const store = createLocalStore(memoryStorage());
+
+    expect(store.readDailySelection()).toBeNull();
+  });
+
+  it('round-trips the daily selection through the versioned envelope', () => {
+    const storage = memoryStorage();
+    const store = createLocalStore(storage);
+
+    store.saveDailySelection(SELECTION);
+
+    expect(parsedDailySelection(storage)).toEqual({ version: 1, value: SELECTION });
+    expect(store.readDailySelection()).toEqual(SELECTION);
+    expect(createLocalStore(storage).readDailySelection()).toEqual(SELECTION);
+  });
+
+  const discardedDailySelectionValues: [string, string][] = [
+    ['malformed JSON', '{'],
+    ['a null value', 'null'],
+    ['a JSON array', '[]'],
+    ['a missing version', JSON.stringify({ value: SELECTION })],
+    ['an unsupported version', JSON.stringify({ version: 2, value: SELECTION })],
+    ['a string version', JSON.stringify({ version: '1', value: SELECTION })],
+    ['a missing value', JSON.stringify({ version: 1 })],
+    ['a non-object value', JSON.stringify({ version: 1, value: 'selection' })],
+    ['an invalid date format', JSON.stringify({ version: 1, value: { ...SELECTION, date: '17-05-2026' } })],
+    ['an impossible calendar date', JSON.stringify({ version: 1, value: { ...SELECTION, date: '2026-02-30' } })],
+    ['a blank preferences key', JSON.stringify({ version: 1, value: { ...SELECTION, preferencesKey: '   ' } })],
+    ['a numeric preferences key', JSON.stringify({ version: 1, value: { ...SELECTION, preferencesKey: 7 } })],
+    ['a blank routine id', JSON.stringify({ version: 1, value: { ...SELECTION, routineId: '   ' } })],
+    ['a numeric routine id', JSON.stringify({ version: 1, value: { ...SELECTION, routineId: 7 } })],
+  ];
+
+  for (const [label, stored] of discardedDailySelectionValues) {
+    it(`returns null for a stored daily selection containing ${label}`, () => {
+      const store = createLocalStore(memoryStorage({ [DAILY_SELECTION_KEY]: stored }));
+
+      expect(store.readDailySelection()).toBeNull();
+    });
+  }
+
+  it('replaces a malformed daily selection after saving a new one', () => {
+    const storage = memoryStorage({ [DAILY_SELECTION_KEY]: '{' });
+    const store = createLocalStore(storage);
+
+    store.saveDailySelection(SELECTION);
+
+    expect(store.readDailySelection()).toEqual(SELECTION);
+  });
+
+  it('clears only the daily selection', () => {
+    const storage = memoryStorage({
+      [DAILY_SELECTION_KEY]: JSON.stringify({ version: 1, value: SELECTION }),
+      [FAVOURITES_KEY]: JSON.stringify({ version: 1, entries: [PUBLISHED] }),
+    });
+    const store = createLocalStore(storage);
+
+    store.clearDailySelection();
+
+    expect(storage.getItem(DAILY_SELECTION_KEY)).toBeNull();
+    expect(store.readFavourites()).toEqual([PUBLISHED]);
+  });
+
+  it('keeps the daily selection in memory when storage is unavailable', () => {
+    const store = createLocalStore(null);
+
+    expect(store.readDailySelection()).toBeNull();
+    store.saveDailySelection(SELECTION);
+    expect(store.readDailySelection()).toEqual(SELECTION);
+    store.clearDailySelection();
+    expect(store.readDailySelection()).toBeNull();
   });
 });
 
@@ -452,6 +575,14 @@ describe('clearing product data', () => {
     const storage = memoryStorage({
       [FAVOURITES_KEY]: JSON.stringify({ version: 1, entries: [PUBLISHED] }),
       [PREFERENCES_KEY]: JSON.stringify({ version: 1, value: PREFERENCES }),
+      [DAILY_SELECTION_KEY]: JSON.stringify({
+        version: 1,
+        value: {
+          date: '2026-05-17',
+          preferencesKey: 'body=full-body',
+          routineId: PUBLISHED_ROUTINE_ID,
+        },
+      }),
       [HISTORY_KEY]: JSON.stringify({ version: 1, entries: [PUBLISHED.id] }),
       'freeflow:future-state': JSON.stringify({ version: 1, entries: [] }),
       'unrelated-app-key': 'keep-me',
@@ -464,6 +595,7 @@ describe('clearing product data', () => {
 
     expect(storage.getItem(FAVOURITES_KEY)).toBeNull();
     expect(storage.getItem(PREFERENCES_KEY)).toBeNull();
+    expect(storage.getItem(DAILY_SELECTION_KEY)).toBeNull();
     expect(storage.getItem(HISTORY_KEY)).toBeNull();
     expect(storage.getItem('freeflow:future-state')).toBeNull();
     expect(storage.getItem('unrelated-app-key')).toBe('keep-me');
