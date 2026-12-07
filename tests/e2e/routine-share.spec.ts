@@ -99,9 +99,7 @@ async function readSharedData(page: Page): Promise<ShareData | undefined> {
 }
 
 async function readShareCalls(page: Page): Promise<number> {
-  return page.evaluate(
-    () => (window as unknown as { __shareCalls?: number }).__shareCalls ?? 0,
-  );
+  return page.evaluate(() => (window as unknown as { __shareCalls?: number }).__shareCalls ?? 0);
 }
 
 async function readCopiedText(page: Page): Promise<string | undefined> {
