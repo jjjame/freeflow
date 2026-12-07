@@ -590,6 +590,55 @@ test('AC4 keeps the stored routine for the same local date and revalidates it af
   }
 });
 
+test('daily discards a stored selection with a non-UUID routine id and loads a fresh routine', async ({
+  page,
+}) => {
+  await fixLocalDate(page);
+  await page.addInitScript(
+    ({ key, storedSelection }) => {
+      window.localStorage.setItem(key, storedSelection);
+    },
+    {
+      key: DAILY_SELECTION_KEY,
+      storedSelection: JSON.stringify({
+        version: 1,
+        value: {
+          date: LOCAL_DATE,
+          preferencesKey: JSON.stringify({
+            body: [],
+            discipline: [],
+            level: [],
+            equipment: [],
+            duration: [],
+            channel: [],
+          }),
+          routineId: 'not-a-uuid',
+        },
+      }),
+    },
+  );
+
+  const dailyResponsePromise = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/daily' && response.request().method() === 'GET',
+  );
+  const navigation = await page.goto('/daily');
+  expect(navigation?.status()).toBe(200);
+
+  const dailyResponse = await dailyResponsePromise;
+  expect(dailyResponse.status()).toBe(200);
+  expect(new URL(dailyResponse.url()).searchParams.has('current')).toBe(false);
+
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(
+    page.getByRole('main').getByRole('link', { name: /Morning Mobility Reset|Bedtime Wind-Down/ }),
+  ).toBeVisible();
+
+  const selection = await readDailySelection(page);
+  expect(GENERAL_POOL_ROUTINE_IDS).toContain(selection?.value.routineId);
+});
+
 test('AC5 changes preferences without retaining a violating routine or substituting the general pool', async ({
   page,
 }) => {
@@ -669,6 +718,31 @@ test('AC6 full storage keeps the daily form, result and non-persistence notice u
   await expect(nonPersistenceNotice(page)).toBeVisible();
   await expect(savePreferences(page)).toBeVisible();
   await expectAllFacetGroups(page);
+
+  await selectSix(page);
+  const response = await saveAndWait(page);
+  expect(response.status()).toBe(200);
+  await expect(
+    page.getByRole('main').getByRole('link', { name: POST_RUN_TITLE, exact: true }),
+  ).toBeVisible();
+  await expect(nonPersistenceNotice(page)).toBeVisible();
+});
+
+test('a storage write failure after load keeps the daily flow working and discloses non-persistence', async ({
+  page,
+}) => {
+  await openDaily(page);
+  await expect(savePreferences(page)).toBeVisible();
+  await expect(
+    page.getByRole('main').getByRole('link', { name: /Morning Mobility Reset|Bedtime Wind-Down/ }),
+  ).toBeVisible();
+  await expect(nonPersistenceNotice(page)).toHaveCount(0);
+
+  await page.evaluate(() => {
+    Storage.prototype.setItem = function () {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
 
   await selectSix(page);
   const response = await saveAndWait(page);

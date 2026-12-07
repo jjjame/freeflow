@@ -491,6 +491,10 @@ describe('daily selection validation', () => {
       JSON.stringify({ version: 1, value: { ...SELECTION, routineId: '   ' } }),
     ],
     ['a numeric routine id', JSON.stringify({ version: 1, value: { ...SELECTION, routineId: 7 } })],
+    [
+      'a non-UUID routine id',
+      JSON.stringify({ version: 1, value: { ...SELECTION, routineId: 'not-a-uuid' } }),
+    ],
   ];
 
   for (const [label, stored] of discardedDailySelectionValues) {
@@ -500,6 +504,28 @@ describe('daily selection validation', () => {
       expect(store.readDailySelection()).toBeNull();
     });
   }
+
+  it('returns null for a stored daily selection with a non-UUID routine id', () => {
+    const stored = JSON.stringify({
+      version: 1,
+      value: { ...SELECTION, routineId: 'routine-without-uuid-format' },
+    });
+    const store = createLocalStore(memoryStorage({ [DAILY_SELECTION_KEY]: stored }));
+
+    expect(store.readDailySelection()).toBeNull();
+  });
+
+  it('keeps the previous daily selection when saving a non-UUID routine id', () => {
+    const storage = memoryStorage({
+      [DAILY_SELECTION_KEY]: JSON.stringify({ version: 1, value: SELECTION }),
+    });
+    const store = createLocalStore(storage);
+
+    store.saveDailySelection({ ...SELECTION, routineId: 'routine-without-uuid-format' });
+
+    expect(store.readDailySelection()).toEqual(SELECTION);
+    expect(parsedDailySelection(storage)).toEqual({ version: 1, value: SELECTION });
+  });
 
   it('replaces a malformed daily selection after saving a new one', () => {
     const storage = memoryStorage({ [DAILY_SELECTION_KEY]: '{' });
