@@ -206,6 +206,22 @@ unavailable explanation in place of playback, without a play control, iframe or
 video element. Draft, unpublished, disabled-channel and unknown routines still
 return not-found.
 
+## Installable web app and connectivity
+
+Freeflow ships a web app manifest at `/manifest.webmanifest` with the name
+`Freeflow`, `standalone` display, theme and background colours, and 192x192 and
+512x512 SVG icons under `/icons/`. Installation is browser-controlled, and
+Freeflow registers no offline service worker.
+
+Installation adds no offline catalog or offline video. The catalog and YouTube
+playback are online experiences that need an internet connection. Lost
+connectivity shows a retryable online-required state and fabricates no results.
+
+Playback uses the privacy-enhanced YouTube embed from
+`https://www.youtube-nocookie.com/embed/`. Google and YouTube may receive
+browser and network information and video requests when a visitor starts
+playback. Freeflow adds no custom product analytics or telemetry.
+
 ## Daily routine and preferences
 
 A visitor can save daily preferences for body focus, duration, discipline,

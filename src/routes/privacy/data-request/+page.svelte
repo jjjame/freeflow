@@ -21,6 +21,38 @@
 <p>The button sends no request to the server.</p>
 <p>You can also use your browser's clear browsing data or clear site data controls.</p>
 
+<section>
+  <h2>What stays in your browser</h2>
+  <p>Freeflow keeps these browser-local values:</p>
+  <ul>
+    <li><code>freeflow:favourites</code> stores the routines you add to favourites.</li>
+    <li><code>freeflow:preferences</code> stores your saved daily preferences.</li>
+    <li><code>freeflow:daily-selection</code> stores your current daily routine choice.</li>
+    <li><code>freeflow:recommendation-history</code> stores the routines shown to you recently.</li>
+  </ul>
+  <p>This data stays in your browser. Freeflow needs no account, sign-in or login.</p>
+</section>
+
+<section>
+  <h2>YouTube playback and Google</h2>
+  <p>Playback is privacy-enhanced and uses the official embed from youtube-nocookie.com.</p>
+  <p>
+    Clicking Play loads the official embed. Google and YouTube may receive browser and network
+    information, including the video request.
+  </p>
+</section>
+
+<section>
+  <h2>Analytics and telemetry</h2>
+  <p>Freeflow uses no custom product analytics or telemetry.</p>
+</section>
+
+<section>
+  <h2>Installation</h2>
+  <p>Installation does not add an offline catalog or offline video.</p>
+  <p>The catalog and video need an internet connection and are not available offline.</p>
+</section>
+
 <button type="button" onclick={clearBrowserData}>Clear my data</button>
 <p role="status">{message}</p>
 
