@@ -494,6 +494,22 @@ describe('daily candidate selection', () => {
     expect(outcome).toEqual({ status: 'selected', routine: second });
   });
 
+  it('excludes the previously stored routine from alternatives when its selection date is stale', () => {
+    const first = candidate('candidate-a');
+    const second = candidate('candidate-b');
+
+    const outcome = selectDailyCandidate(
+      selectionInput({
+        candidates: [first, second],
+        selection: storedSelection(second.id, { date: '2026-05-16' }),
+        history: [second.id],
+        alternative: true,
+      }),
+    );
+
+    expect(outcome).toEqual({ status: 'selected', routine: first });
+  });
+
   it('prefers an alternative outside the recent history', () => {
     const first = candidate('candidate-a');
     const second = candidate('candidate-b');
