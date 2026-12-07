@@ -2,9 +2,18 @@ export const LOCAL_DATA_PREFIX = 'freeflow:';
 
 const FAVOURITES_KEY = `${LOCAL_DATA_PREFIX}favourites`;
 const PREFERENCES_KEY = `${LOCAL_DATA_PREFIX}preferences`;
+export const DAILY_SELECTION_KEY = `${LOCAL_DATA_PREFIX}daily-selection`;
 const HISTORY_KEY = `${LOCAL_DATA_PREFIX}recommendation-history`;
 const STORAGE_PROBE_KEY = `${LOCAL_DATA_PREFIX}storage-probe`;
-const PREFERENCE_FIELDS = ['body', 'discipline', 'level', 'equipment', 'duration'] as const;
+const PREFERENCE_FIELDS = [
+  'body',
+  'discipline',
+  'level',
+  'equipment',
+  'duration',
+  'channel',
+] as const;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface FavouriteSnapshot {
   id: string;
@@ -18,6 +27,13 @@ export interface VisitorPreferences {
   level: string[];
   equipment: string[];
   duration: string[];
+  channel: string[];
+}
+
+export interface DailySelectionState {
+  date: string;
+  preferencesKey: string;
+  routineId: string;
 }
 
 export const SAFE_PREFERENCES: VisitorPreferences = {
@@ -26,15 +42,20 @@ export const SAFE_PREFERENCES: VisitorPreferences = {
   level: [],
   equipment: [],
   duration: [],
+  channel: [],
 };
 
 export interface LocalStore {
   isPersistent(): boolean;
+  subscribeToPersistence(listener: (persistent: boolean) => void): () => void;
   readFavourites(): FavouriteSnapshot[];
   addFavourite(snapshot: FavouriteSnapshot): void;
   removeFavourite(id: string): void;
   readPreferences(): VisitorPreferences;
   savePreferences(preferences: VisitorPreferences): void;
+  readDailySelection(): DailySelectionState | null;
+  saveDailySelection(state: DailySelectionState): void;
+  clearDailySelection(): void;
   readRecommendationHistory(): string[];
   saveRecommendationHistory(ids: string[]): void;
   clearProductData(): void;
@@ -46,6 +67,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonBlankString(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
+}
+
+function isRealCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) {
+    return false;
+  }
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthLengths = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= monthLengths[month - 1];
+}
+
+export function isLocalDateKey(value: unknown): value is string {
+  return typeof value === 'string' && isRealCalendarDate(value);
 }
 
 function readEnvelope(raw: string | null): Record<string, unknown> | null {
@@ -84,7 +125,7 @@ function parseFavourites(raw: string | null): FavouriteSnapshot[] {
 }
 
 function safePreferences(): VisitorPreferences {
-  return { body: [], discipline: [], level: [], equipment: [], duration: [] };
+  return { body: [], discipline: [], level: [], equipment: [], duration: [], channel: [] };
 }
 
 function parsePreferences(raw: string | null): VisitorPreferences {
@@ -100,6 +141,23 @@ function parsePreferences(raw: string | null): VisitorPreferences {
     }
   }
   return preferences;
+}
+
+function parseDailySelection(raw: string | null): DailySelectionState | null {
+  const envelope = readEnvelope(raw);
+  if (!envelope || !isRecord(envelope.value)) {
+    return null;
+  }
+  const { date, preferencesKey, routineId } = envelope.value;
+  if (
+    !isLocalDateKey(date) ||
+    !isNonBlankString(preferencesKey) ||
+    !isNonBlankString(routineId) ||
+    !uuidPattern.test(routineId)
+  ) {
+    return null;
+  }
+  return { date, preferencesKey, routineId };
 }
 
 function parseHistory(raw: string | null): string[] {
@@ -122,6 +180,7 @@ function parseHistory(raw: string | null): string[] {
 export function createLocalStore(storage?: Storage | null): LocalStore {
   const target = storage ?? null;
   const memory = new Map<string, string>();
+  const persistenceListeners = new Set<(persistent: boolean) => void>();
   let persistent = false;
 
   if (target) {
@@ -134,12 +193,22 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
     }
   }
 
+  function disablePersistence(): void {
+    if (!persistent) {
+      return;
+    }
+    persistent = false;
+    for (const listener of persistenceListeners) {
+      listener(false);
+    }
+  }
+
   function read(key: string): string | null {
     if (persistent && target) {
       try {
         return target.getItem(key);
       } catch {
-        persistent = false;
+        disablePersistence();
       }
     }
     return memory.get(key) ?? null;
@@ -151,7 +220,7 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
         target.setItem(key, value);
         return;
       } catch {
-        persistent = false;
+        disablePersistence();
       }
     }
     memory.set(key, value);
@@ -161,8 +230,25 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
     write(key, JSON.stringify(value));
   }
 
+  function remove(key: string): void {
+    if (target) {
+      try {
+        target.removeItem(key);
+      } catch {
+        disablePersistence();
+      }
+    }
+    memory.delete(key);
+  }
+
   return {
     isPersistent: () => persistent,
+    subscribeToPersistence(listener) {
+      persistenceListeners.add(listener);
+      return () => {
+        persistenceListeners.delete(listener);
+      };
+    },
     readFavourites: () => parseFavourites(read(FAVOURITES_KEY)),
     addFavourite(snapshot) {
       const favourites = parseFavourites(read(FAVOURITES_KEY));
@@ -191,6 +277,28 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
       }
       writeEnvelope(PREFERENCES_KEY, { version: 1, value: normalized });
     },
+    readDailySelection: () => parseDailySelection(read(DAILY_SELECTION_KEY)),
+    saveDailySelection(state) {
+      if (
+        !isLocalDateKey(state.date) ||
+        !isNonBlankString(state.preferencesKey) ||
+        !isNonBlankString(state.routineId) ||
+        !uuidPattern.test(state.routineId)
+      ) {
+        return;
+      }
+      writeEnvelope(DAILY_SELECTION_KEY, {
+        version: 1,
+        value: {
+          date: state.date,
+          preferencesKey: state.preferencesKey,
+          routineId: state.routineId,
+        },
+      });
+    },
+    clearDailySelection() {
+      remove(DAILY_SELECTION_KEY);
+    },
     readRecommendationHistory: () => parseHistory(read(HISTORY_KEY)),
     saveRecommendationHistory(ids) {
       writeEnvelope(HISTORY_KEY, { version: 1, entries: ids });
@@ -209,7 +317,7 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
             target.removeItem(key);
           }
         } catch {
-          persistent = false;
+          disablePersistence();
         }
       }
       for (const key of [...memory.keys()]) {

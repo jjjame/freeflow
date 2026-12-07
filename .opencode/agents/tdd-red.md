@@ -38,6 +38,10 @@ permissions:
   - {"action":"shell","resource":"git show *","effect":"allow"}
   - {"action":"shell","resource":"git rev-parse *","effect":"allow"}
   - {"action":"shell","resource":"git ls-files *","effect":"allow"}
+  - {"action":"shell","resource":"npx prettier --write *","effect":"allow"}
+  - {"action":"shell","resource":"npx prettier --check *","effect":"allow"}
+  - {"action":"shell","resource":"./node_modules/.bin/prettier --write *","effect":"allow"}
+  - {"action":"shell","resource":"./node_modules/.bin/prettier --check *","effect":"allow"}
   - {"action":"shell","resource":"* > *","effect":"deny"}
   - {"action":"shell","resource":"* >> *","effect":"deny"}
 ---
@@ -56,9 +60,10 @@ test config needs correction, the lead must sanction Red with the reason.
 Write no code comments in tests, fixtures, helpers or stubs. Use descriptive
 names and clear structure.
 
-Run only `scripts/verify-red` when it exists. Do not run package managers,
-interpreters, build tools or arbitrary commands; the lead runs configured
-verification and sends exact failures. Confirm every new test fails for the
+Run only `scripts/verify-red` when it exists. You may run `npx prettier --write`
+on files you changed. Do not run other package managers, interpreters, build
+tools or arbitrary commands; the lead runs configured verification and sends
+exact failures. Confirm every new test fails for the
 right reason: an assertion or a not-implemented stub, not an import, syntax or
 fixture error.
 

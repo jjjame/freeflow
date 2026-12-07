@@ -37,6 +37,7 @@ export interface CatalogFixtureRoutine {
   sourceDescription?: string;
   classification?: CatalogFixtureClassification;
   version?: number;
+  generalDaily?: boolean;
 }
 
 export const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
@@ -62,6 +63,10 @@ export const UNAVAILABLE_YOUTUBE_ID = 'synthetic-unavailable-video';
 export const DISABLED_YOUTUBE_ID = 'synthetic-disabled-video';
 
 export const PUBLISHED_ROUTINE_ID = '33333333-3333-4333-8333-333333333333';
+export const GENERAL_POOL_ROUTINE_IDS = [
+  PUBLISHED_ROUTINE_ID,
+  '10000000-0000-4000-8000-000000000003',
+];
 export const DRAFT_ROUTINE_ID = '44444444-4444-4444-8444-444444444444';
 export const UNPUBLISHED_ROUTINE_ID = '55555555-5555-4555-8555-555555555555';
 export const UNAVAILABLE_ROUTINE_ID = '66666666-6666-4666-8666-666666666666';
@@ -163,6 +168,7 @@ export const PUBLISHED_ROUTINE: CatalogFixtureRoutine = {
   sourceDescription: 'Refreshed source',
   classification: 'clear',
   version: 1,
+  generalDaily: true,
 };
 
 export const DURATION_BOUNDARY_ROUTINES: CatalogFixtureRoutine[] = [
@@ -298,6 +304,7 @@ export const PUBLISHED_ROUTINES: CatalogFixtureRoutine[] = [
     durationSeconds: 603,
     status: 'published',
     sourceStatus: 'available',
+    generalDaily: true,
   },
   {
     id: '10000000-0000-4000-8000-000000000004',

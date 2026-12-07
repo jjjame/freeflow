@@ -206,6 +206,26 @@ unavailable explanation in place of playback, without a play control, iframe or
 video element. Draft, unpublished, disabled-channel and unknown routines still
 return not-found.
 
+## Daily routine and preferences
+
+A visitor can save daily preferences for body focus, duration, discipline,
+experience level, equipment and channel. Saving preferences stores only
+validated browser-local values under `freeflow:preferences`; there is no
+free-text preference, no account and no server-side visitor profile.
+
+The selected daily routine is stored in `freeflow:daily-selection` as the
+visitor's local calendar date, the canonical preference key and the routine id.
+On the same local date with the same preference key, the stored routine is
+revalidated and kept when it is still published and available. Changed
+preferences never retain a routine that violates them, and a missing match
+shows an explicit no-match explanation and clears the stored selection instead
+of silently substituting another routine.
+
+When the visitor has no preferences, selection uses only the admin-curated
+general pool. Administrators mark published routines eligible for that general
+pool from the routine review page; each change is audited, and an unavailable
+routine is never chosen. There is no synchronisation between browsers.
+
 ## Retention and data requests
 
 Audit events are kept for a 90-day window. Retention uses an exact boundary:

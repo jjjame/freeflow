@@ -50,6 +50,7 @@ export const routines = pgTable(
     status: routineStatus('status').notNull().default('draft'),
     sourceStatus: sourceStatus('source_status').notNull().default('available'),
     classification: routineClassification('classification').notNull().default('uncertain'),
+    generalDaily: boolean('general_daily').notNull().default(false),
     version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

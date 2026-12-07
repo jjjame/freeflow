@@ -23,6 +23,7 @@
       <p>Version: {routine.version}</p>
       <p>Channel: {routine.channelName}</p>
       <p>Duration: {formatDuration(routine.durationSeconds)}</p>
+      <p>General pool: {routine.generalDaily ? 'Yes' : 'No'}</p>
     </li>
   {/each}
 </ul>

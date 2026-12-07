@@ -7,13 +7,18 @@
   let persistent = $state(true);
 
   onMount(() => {
-    persistent = getLocalStore().isPersistent();
+    const store = getLocalStore();
+    persistent = store.isPersistent();
+    return store.subscribeToPersistence((value) => {
+      persistent = value;
+    });
   });
 </script>
 
 <header>
   <nav aria-label="Primary">
     <a href="/">Freeflow</a>
+    <a href="/daily">Daily</a>
     <a href="/favourites">Favourites</a>
   </nav>
   {#if !persistent}
