@@ -91,6 +91,19 @@ async function queryCatalog<T>(operation: () => PromiseLike<T>): Promise<T> {
   }
 }
 
+export async function listAllowlistedChannelOptions(
+  databaseUrl: string,
+  databaseSsl: DatabaseSslMode = 'disable',
+): Promise<CatalogChannelOption[]> {
+  const db = databaseFor(databaseUrl, databaseSsl);
+  return queryCatalog(() =>
+    db
+      .select({ id: channels.id, displayName: channels.displayName })
+      .from(channels)
+      .orderBy(sql`lower(${channels.displayName})`, channels.id),
+  );
+}
+
 export function getCatalogService(
   databaseUrl: string,
   databaseSsl: DatabaseSslMode = 'disable',
