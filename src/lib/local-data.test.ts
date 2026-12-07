@@ -474,6 +474,23 @@ describe('clearing product data', () => {
     expect(store.readRecommendationHistory()).toEqual([]);
   });
 
+  it('removes persisted product keys even when writes fail', () => {
+    const storage = storageThatThrowsOnWrite({
+      [FAVOURITES_KEY]: JSON.stringify({ version: 1, entries: [PUBLISHED] }),
+      [PREFERENCES_KEY]: JSON.stringify({ version: 1, value: PREFERENCES }),
+      [HISTORY_KEY]: JSON.stringify({ version: 1, entries: [PUBLISHED.id] }),
+      'unrelated-app-key': 'keep-me',
+    });
+    const store = createLocalStore(storage);
+
+    store.clearProductData();
+
+    expect(storage.getItem(FAVOURITES_KEY)).toBeNull();
+    expect(storage.getItem(PREFERENCES_KEY)).toBeNull();
+    expect(storage.getItem(HISTORY_KEY)).toBeNull();
+    expect(storage.getItem('unrelated-app-key')).toBe('keep-me');
+  });
+
   it('clears in-memory values when storage is unavailable', () => {
     const store = createLocalStore(null);
     store.addFavourite(PUBLISHED);
