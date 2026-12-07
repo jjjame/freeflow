@@ -75,20 +75,23 @@ async function queryRows(text: string, values: unknown[] = []): Promise<Record<s
 }
 
 async function fixLocalDate(page: Page): Promise<void> {
-  await page.addInitScript((fixedTime) => {
-    const NativeDate = Date;
-    globalThis.Date = new Proxy(NativeDate, {
-      construct(target, args) {
-        return Reflect.construct(target, args.length === 0 ? [fixedTime] : args);
-      },
-      get(target, property, receiver) {
-        if (property === 'now') {
-          return () => fixedTime;
-        }
-        return Reflect.get(target, property, receiver);
-      },
-    }) as DateConstructor;
-  }, Date.UTC(2026, 4, 17, 12, 0, 0));
+  await page.addInitScript(
+    (fixedTime) => {
+      const NativeDate = Date;
+      globalThis.Date = new Proxy(NativeDate, {
+        construct(target, args) {
+          return Reflect.construct(target, args.length === 0 ? [fixedTime] : args);
+        },
+        get(target, property, receiver) {
+          if (property === 'now') {
+            return () => fixedTime;
+          }
+          return Reflect.get(target, property, receiver);
+        },
+      }) as DateConstructor;
+    },
+    Date.UTC(2026, 4, 17, 12, 0, 0),
+  );
 }
 
 async function readStored(page: Page, key: string): Promise<string | null> {
@@ -187,11 +190,14 @@ function noMatchMessage(page: Page): Locator {
 }
 
 async function routineHrefs(page: Page): Promise<string[]> {
-  return page.getByRole('main').getByRole('link').evaluateAll((links) =>
-    links
-      .map((link) => link.getAttribute('href') ?? '')
-      .filter((href) => href.startsWith('/routines/')),
-  );
+  return page
+    .getByRole('main')
+    .getByRole('link')
+    .evaluateAll((links) =>
+      links
+        .map((link) => link.getAttribute('href') ?? '')
+        .filter((href) => href.startsWith('/routines/')),
+    );
 }
 
 async function insertDailyRoutine(input: {
@@ -574,7 +580,7 @@ test('AC4 keeps the stored routine for the same local date and revalidates it af
     const selectionAfterUnpublish = await readDailySelection(page);
     expect(
       selectionAfterUnpublish === null ||
-      selectionAfterUnpublish.value.routineId !== temporary.routineId,
+        selectionAfterUnpublish.value.routineId !== temporary.routineId,
     ).toBe(true);
     await expect(
       page.getByRole('main').getByRole('link', { name: temporary.title, exact: true }),

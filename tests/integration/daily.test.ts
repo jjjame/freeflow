@@ -44,10 +44,11 @@ async function query(text: string, values: unknown[] = []): Promise<Record<strin
 
 async function createChannel(displayName: string): Promise<string> {
   const id = randomUUID();
-  await query(
-    'INSERT INTO channels (id, youtube_channel_id, display_name) VALUES ($1, $2, $3)',
-    [id, `UC-${randomUUID()}`, displayName],
-  );
+  await query('INSERT INTO channels (id, youtube_channel_id, display_name) VALUES ($1, $2, $3)', [
+    id,
+    `UC-${randomUUID()}`,
+    displayName,
+  ]);
   createdChannelIds.add(id);
   return id;
 }

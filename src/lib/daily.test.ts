@@ -103,7 +103,7 @@ describe('sanitising preferences against known options', () => {
         level: [' intermediate '],
         equipment: ['blocks', 'strap'],
         duration: ['20-30', '60-plus'],
-        channel: ['channel-b', 'channel-c'],
+        channel: [CHANNEL_B, 'channel-c'],
       },
       KNOWN,
     );
@@ -114,7 +114,7 @@ describe('sanitising preferences against known options', () => {
       level: ['intermediate'],
       equipment: ['strap'],
       duration: ['20-30'],
-      channel: ['channel-b'],
+      channel: [CHANNEL_B],
     });
   });
 
