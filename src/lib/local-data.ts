@@ -34,7 +34,8 @@ export interface LocalStore {
   clearProductData(): void;
 }
 
-export function createLocalStore(_storage?: Storage | null): LocalStore {
+export function createLocalStore(storage?: Storage | null): LocalStore {
+  void storage;
   throw new Error('Not implemented');
 }
 
