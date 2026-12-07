@@ -100,14 +100,7 @@ async function createTaggedRoutine(input: RoutineInput & { tagIds: string[] }): 
 }
 
 function emptyPreferences(): VisitorPreferences {
-  return {
-    body: [],
-    discipline: [],
-    level: [],
-    equipment: [],
-    duration: [],
-    channel: [],
-  };
+  return { body: [], discipline: [], level: [], equipment: [], duration: [], channel: [] };
 }
 
 function preferences(overrides: Partial<VisitorPreferences> = {}): VisitorPreferences {
@@ -125,12 +118,7 @@ function sixFacetPreferences(channelId: string): VisitorPreferences {
   });
 }
 
-const matchingTagIds = [
-  HAMSTRINGS_TAG.id,
-  STRETCHING_TAG.id,
-  INTERMEDIATE_TAG.id,
-  STRAP_TAG.id,
-];
+const matchingTagIds = [HAMSTRINGS_TAG.id, STRETCHING_TAG.id, INTERMEDIATE_TAG.id, STRAP_TAG.id];
 
 async function seededAdminId(): Promise<string> {
   const rows = await query('SELECT id FROM users WHERE email = $1', ['admin@freeflow.test']);
@@ -396,7 +384,11 @@ describe('daily candidate eligibility', () => {
     expectNoMatch(result, requestedPreferences);
   });
 
-  const ineligibleCases: [string, 'draft' | 'published' | 'unpublished', 'available' | 'unavailable'][] = [
+  const ineligibleCases: [
+    string,
+    'draft' | 'published' | 'unpublished',
+    'available' | 'unavailable',
+  ][] = [
     ['draft', 'draft', 'available'],
     ['unpublished', 'unpublished', 'available'],
     ['source unavailable', 'published', 'unavailable'],
@@ -465,7 +457,11 @@ describe('general daily pool', () => {
       date: DAILY_DATE,
     });
 
-    expect(result).toMatchObject({ status: 'selected', date: DAILY_DATE, routine: { sourceStatus: 'available' } });
+    expect(result).toMatchObject({
+      status: 'selected',
+      date: DAILY_DATE,
+      routine: { sourceStatus: 'available' },
+    });
     expect(GENERAL_POOL_ROUTINE_IDS).toContain(result.routine?.id);
   });
 
@@ -525,7 +521,11 @@ describe('current routine revalidation', () => {
     expect(result).toMatchObject({ status: 'selected', routine: { id: routineId } });
   });
 
-  const ineligibleCurrentCases: [string, 'unpublished' | 'published', 'available' | 'unavailable'][] = [
+  const ineligibleCurrentCases: [
+    string,
+    'unpublished' | 'published',
+    'available' | 'unavailable',
+  ][] = [
     ['unpublished', 'unpublished', 'available'],
     ['source unavailable', 'published', 'unavailable'],
   ];
@@ -657,17 +657,12 @@ describe('general daily migration and audit', () => {
         WHERE table_schema = 'public' AND table_name = 'routines' AND column_name = 'general_daily'`,
     );
 
-    expect(columns).toEqual([
-      { data_type: 'boolean', is_nullable: 'NO', column_default: 'false' },
-    ]);
+    expect(columns).toEqual([{ data_type: 'boolean', is_nullable: 'NO', column_default: 'false' }]);
   });
 
   it('applies the false default to a routine inserted without the flag', async () => {
     await requireGeneralDailyColumn();
-    const routineId = await createRoutine({
-      channelId: CHANNEL_ID,
-      durationSeconds: 700,
-    });
+    const routineId = await createRoutine({ channelId: CHANNEL_ID, durationSeconds: 700 });
 
     const rows = await query('SELECT general_daily FROM routines WHERE id = $1', [routineId]);
 
@@ -693,10 +688,7 @@ describe('general daily migration and audit', () => {
 
   it('updates the flag, increments the version and audits both changes with the actor', async () => {
     const actorUserId = await seededAdminId();
-    const routineId = await createRoutine({
-      channelId: CHANNEL_ID,
-      durationSeconds: 700,
-    });
+    const routineId = await createRoutine({ channelId: CHANNEL_ID, durationSeconds: 700 });
 
     const marked = await setGeneralDaily(TEST_DATABASE_URL, {
       routineId,
@@ -705,9 +697,9 @@ describe('general daily migration and audit', () => {
       actorUserId,
     });
     expect(marked).toMatchObject({ id: routineId, generalDaily: true, version: 2 });
-    expect(await query('SELECT general_daily, version FROM routines WHERE id = $1', [routineId])).toEqual([
-      { general_daily: true, version: 2 },
-    ]);
+    expect(
+      await query('SELECT general_daily, version FROM routines WHERE id = $1', [routineId]),
+    ).toEqual([{ general_daily: true, version: 2 }]);
 
     const unmarked = await setGeneralDaily(TEST_DATABASE_URL, {
       routineId,
@@ -716,9 +708,9 @@ describe('general daily migration and audit', () => {
       actorUserId,
     });
     expect(unmarked).toMatchObject({ id: routineId, generalDaily: false, version: 3 });
-    expect(await query('SELECT general_daily, version FROM routines WHERE id = $1', [routineId])).toEqual([
-      { general_daily: false, version: 3 },
-    ]);
+    expect(
+      await query('SELECT general_daily, version FROM routines WHERE id = $1', [routineId]),
+    ).toEqual([{ general_daily: false, version: 3 }]);
 
     const events = await auditEventsFor(routineId);
     expect(events).toHaveLength(2);
@@ -736,10 +728,7 @@ describe('general daily migration and audit', () => {
 
   it('rejects a stale version with conflict and changes no flag or audit', async () => {
     const actorUserId = await seededAdminId();
-    const routineId = await createRoutine({
-      channelId: CHANNEL_ID,
-      durationSeconds: 700,
-    });
+    const routineId = await createRoutine({ channelId: CHANNEL_ID, durationSeconds: 700 });
 
     const error = await captureReviewError(
       setGeneralDaily(TEST_DATABASE_URL, {
@@ -751,9 +740,9 @@ describe('general daily migration and audit', () => {
     );
 
     expect(error.code).toBe('conflict');
-    expect(await query('SELECT general_daily, version FROM routines WHERE id = $1', [routineId])).toEqual([
-      { general_daily: false, version: 1 },
-    ]);
+    expect(
+      await query('SELECT general_daily, version FROM routines WHERE id = $1', [routineId]),
+    ).toEqual([{ general_daily: false, version: 1 }]);
     expect(await auditEventsFor(routineId)).toEqual([]);
   });
 
@@ -765,10 +754,7 @@ describe('general daily migration and audit', () => {
   for (const [label, resolveActor] of rejectedActors) {
     it(`rejects a ${label} actor with invalid and changes no flag or audit`, async () => {
       const actorUserId = await resolveActor();
-      const routineId = await createRoutine({
-        channelId: CHANNEL_ID,
-        durationSeconds: 700,
-      });
+      const routineId = await createRoutine({ channelId: CHANNEL_ID, durationSeconds: 700 });
 
       const error = await captureReviewError(
         setGeneralDaily(TEST_DATABASE_URL, {
@@ -788,10 +774,7 @@ describe('general daily migration and audit', () => {
   }
 
   it('lists and loads the general daily flag for the admin review', async () => {
-    const routineId = await createRoutine({
-      channelId: CHANNEL_ID,
-      durationSeconds: 700,
-    });
+    const routineId = await createRoutine({ channelId: CHANNEL_ID, durationSeconds: 700 });
 
     const listed = (await listReviewRoutines(TEST_DATABASE_URL)).find(
       (routine) => routine.id === routineId,

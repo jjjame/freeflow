@@ -169,8 +169,7 @@ async function expectAllFacetGroups(page: Page): Promise<void> {
 async function saveAndWait(page: Page): Promise<Response> {
   const responsePromise = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname === '/api/daily' &&
-      response.request().method() === 'GET',
+      new URL(response.url()).pathname === '/api/daily' && response.request().method() === 'GET',
   );
   await savePreferences(page).click();
   return responsePromise;
@@ -223,12 +222,7 @@ async function insertDailyRoutine(input: {
       input.status ?? 'published',
     ],
   );
-  for (const tagId of [
-    HAMSTRINGS_TAG.id,
-    STRETCHING_TAG.id,
-    INTERMEDIATE_TAG.id,
-    STRAP_TAG.id,
-  ]) {
+  for (const tagId of [HAMSTRINGS_TAG.id, STRETCHING_TAG.id, INTERMEDIATE_TAG.id, STRAP_TAG.id]) {
     await queryRows('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [
       routineId,
       tagId,
@@ -578,9 +572,10 @@ test('AC4 keeps the stored routine for the same local date and revalidates it af
     await expect(noMatchMessage(page)).toBeVisible();
 
     const selectionAfterUnpublish = await readDailySelection(page);
-    expect(selectionAfterUnpublish === null || selectionAfterUnpublish.value.routineId !== temporary.routineId).toBe(
-      true,
-    );
+    expect(
+      selectionAfterUnpublish === null ||
+      selectionAfterUnpublish.value.routineId !== temporary.routineId,
+    ).toBe(true);
     await expect(
       page.getByRole('main').getByRole('link', { name: temporary.title, exact: true }),
     ).toHaveCount(0);
@@ -613,10 +608,7 @@ test('AC5 changes preferences without retaining a violating routine or substitut
   await selectNoMatchSix(page);
   const noMatchResponse = await saveAndWait(page);
   expect(noMatchResponse.status()).toBe(200);
-  const noMatchResult = (await noMatchResponse.json()) as {
-    status: string;
-    routine: unknown;
-  };
+  const noMatchResult = (await noMatchResponse.json()) as { status: string; routine: unknown };
   expect(noMatchResult).toMatchObject({ status: 'no_match', routine: null });
 
   await expect(noMatchMessage(page)).toBeVisible();

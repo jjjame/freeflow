@@ -470,11 +470,26 @@ describe('daily selection validation', () => {
     ['a string version', JSON.stringify({ version: '1', value: SELECTION })],
     ['a missing value', JSON.stringify({ version: 1 })],
     ['a non-object value', JSON.stringify({ version: 1, value: 'selection' })],
-    ['an invalid date format', JSON.stringify({ version: 1, value: { ...SELECTION, date: '17-05-2026' } })],
-    ['an impossible calendar date', JSON.stringify({ version: 1, value: { ...SELECTION, date: '2026-02-30' } })],
-    ['a blank preferences key', JSON.stringify({ version: 1, value: { ...SELECTION, preferencesKey: '   ' } })],
-    ['a numeric preferences key', JSON.stringify({ version: 1, value: { ...SELECTION, preferencesKey: 7 } })],
-    ['a blank routine id', JSON.stringify({ version: 1, value: { ...SELECTION, routineId: '   ' } })],
+    [
+      'an invalid date format',
+      JSON.stringify({ version: 1, value: { ...SELECTION, date: '17-05-2026' } }),
+    ],
+    [
+      'an impossible calendar date',
+      JSON.stringify({ version: 1, value: { ...SELECTION, date: '2026-02-30' } }),
+    ],
+    [
+      'a blank preferences key',
+      JSON.stringify({ version: 1, value: { ...SELECTION, preferencesKey: '   ' } }),
+    ],
+    [
+      'a numeric preferences key',
+      JSON.stringify({ version: 1, value: { ...SELECTION, preferencesKey: 7 } }),
+    ],
+    [
+      'a blank routine id',
+      JSON.stringify({ version: 1, value: { ...SELECTION, routineId: '   ' } }),
+    ],
     ['a numeric routine id', JSON.stringify({ version: 1, value: { ...SELECTION, routineId: 7 } })],
   ];
 
