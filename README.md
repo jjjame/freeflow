@@ -194,10 +194,12 @@ A player error or a player that does not start playback within five seconds show
 an alert with a Retry playback button; the routine metadata and source link stay
 visible.
 Only messages from the exact `https://www.youtube-nocookie.com` origin affect
-the player, and no video is downloaded or rehosted. Visiting the Share routine
-control uses the native share sheet when available, otherwise copies the
-absolute routine URL and announces success, or reveals a readonly link when the
-clipboard is blocked.
+the player, and no video is downloaded or rehosted. The Share routine control
+uses the native share sheet when the device provides it and sends only the
+routine title and canonical URL. Otherwise it copies the absolute routine URL
+and announces success through a live region. When clipboard access is denied or
+unavailable, the page keeps focus on Share, shows a selectable readonly routine
+link and explains in the same live region that automatic copying did not occur.
 
 A published source-unavailable routine keeps its stable URL and shows the
 unavailable explanation in place of playback, without a play control, iframe or

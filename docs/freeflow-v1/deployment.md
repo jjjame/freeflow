@@ -203,6 +203,14 @@ source link stay visible. Player messages are accepted only from the exact
 `https://www.youtube-nocookie.com` origin. No video is downloaded, proxied or
 rehosted, and no new deployment variable is required.
 
+The Share routine control sends only the routine title and canonical URL through
+the native share sheet when the device provides it. Otherwise it copies the
+absolute routine URL and announces success through a live region. If clipboard
+access is denied or unavailable, the page keeps focus on Share, shows a
+selectable readonly routine link and explains in the same live region that
+automatic copying did not occur. Sharing never reads browser-local preferences,
+favourites or recommendation history, and needs no deployment setting.
+
 A published source-unavailable routine keeps its stable URL and replaces
 playback with the unavailable explanation; drafts, unpublished routines and
 disabled channels still return not-found.
