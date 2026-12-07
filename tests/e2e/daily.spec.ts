@@ -1580,3 +1580,104 @@ test('AC3 no-match preferences recovery fits the mobile layout and is axe clean'
     await removeRoutinesAndChannel([], channelId);
   }
 });
+
+test('AC1 show another routine uses saved preferences and keeps the chosen alternative after reload', async ({
+  page,
+}) => {
+  const token = uniqueToken();
+  const savedChannelName = `Daily Saved Preferences ${token}`;
+  const unsavedChannelName = `Daily Unsaved Preferences ${token}`;
+  const savedChannelId = await insertChannel(savedChannelName);
+  const unsavedChannelId = await insertChannel(unsavedChannelName);
+  const firstSavedTitle = `Daily Saved One ${token}`;
+  const secondSavedTitle = `Daily Saved Two ${token}`;
+  const firstUnsavedTitle = `Daily Unsaved One ${token}`;
+  const secondUnsavedTitle = `Daily Unsaved Two ${token}`;
+  const firstSavedId = await insertRoutineForChannel(savedChannelId, { title: firstSavedTitle });
+  const secondSavedId = await insertRoutineForChannel(savedChannelId, { title: secondSavedTitle });
+  const firstUnsavedId = await insertRoutineForChannel(unsavedChannelId, {
+    title: firstUnsavedTitle,
+  });
+  const secondUnsavedId = await insertRoutineForChannel(unsavedChannelId, {
+    title: secondUnsavedTitle,
+  });
+  const titleById = new Map([
+    [firstSavedId, firstSavedTitle],
+    [secondSavedId, secondSavedTitle],
+    [firstUnsavedId, firstUnsavedTitle],
+    [secondUnsavedId, secondUnsavedTitle],
+  ]);
+
+  try {
+    await openDailyWithResult(page);
+    await facetCheckbox(page, /channel/i, savedChannelName).check();
+    const saveResponse = await saveAndWait(page);
+    expect(saveResponse.status()).toBe(200);
+    const savedResult = (await saveResponse.json()) as {
+      routine: { id: string } | null;
+      preferencesKey: string;
+    };
+    const savedPreferencesKey = savedResult.preferencesKey;
+    const initialId = savedResult.routine?.id ?? '';
+    expect([firstSavedId, secondSavedId]).toContain(initialId);
+    const initialTitle = titleById.get(initialId) ?? '';
+    await expect(
+      page.getByRole('main').getByRole('link', { name: initialTitle, exact: true }),
+    ).toHaveAttribute('href', `/routines/${initialId}`);
+
+    const savedPreferencesRaw = await readStored(page, PREFERENCES_KEY);
+    expect(savedPreferencesRaw).toBe(preferencesEnvelope(channelPreferences(savedChannelId)));
+    expect((await readDailySelection(page))?.value).toMatchObject({
+      date: LOCAL_DATE,
+      preferencesKey: savedPreferencesKey,
+      routineId: initialId,
+    });
+
+    await facetCheckbox(page, /channel/i, savedChannelName).uncheck();
+    await facetCheckbox(page, /channel/i, unsavedChannelName).check();
+
+    const alternative = page.getByRole('button', { name: /show another routine/i });
+    await expect(alternative).toBeVisible();
+    const alternativeResponsePromise = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/daily' && response.request().method() === 'GET',
+    );
+    await alternative.click();
+    const alternativeResponse = await alternativeResponsePromise;
+    expect(alternativeResponse.status()).toBe(200);
+    await expect(page.getByRole('status')).toHaveText(/showing another/i);
+    await expect(
+      page.getByRole('main').getByRole('link', { name: initialTitle, exact: true }),
+    ).toHaveCount(0);
+
+    const alternativeSelection = await readDailySelection(page);
+    const alternativeId = alternativeSelection?.value.routineId ?? '';
+    expect(alternativeId).not.toBe(initialId);
+    expect(alternativeSelection?.value.preferencesKey).toBe(savedPreferencesKey);
+    expect(titleById.has(alternativeId)).toBe(true);
+    const alternativeTitle = titleById.get(alternativeId) ?? '';
+    await expect(
+      page.getByRole('main').getByRole('link', { name: alternativeTitle, exact: true }),
+    ).toHaveAttribute('href', `/routines/${alternativeId}`);
+
+    const reloadResponsePromise = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/daily' && response.request().method() === 'GET',
+    );
+    await page.reload();
+    await reloadResponsePromise;
+    await expect(page.getByRole('main').locator('a[href^="/routines/"]').first()).toBeVisible();
+
+    const reloadedSelection = await readDailySelection(page);
+    expect(reloadedSelection?.value.routineId).toBe(alternativeId);
+    await expect(
+      page.getByRole('main').getByRole('link', { name: alternativeTitle, exact: true }),
+    ).toHaveAttribute('href', `/routines/${alternativeId}`);
+    expect(reloadedSelection?.value.preferencesKey).toBe(savedPreferencesKey);
+    expect(reloadedSelection?.value.date).toBe(LOCAL_DATE);
+    expect(await readStored(page, PREFERENCES_KEY)).toBe(savedPreferencesRaw);
+  } finally {
+    await removeRoutinesAndChannel([firstSavedId, secondSavedId], savedChannelId);
+    await removeRoutinesAndChannel([firstUnsavedId, secondUnsavedId], unsavedChannelId);
+  }
+});
