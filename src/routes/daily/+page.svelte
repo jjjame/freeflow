@@ -148,8 +148,10 @@
   }
 
   function showAnotherRoutine(): void {
-    const values = sanitizePreferences(canonicalPreferences(preferences), knownValues());
-    void requestRoutine(values, true);
+    const store = getLocalStore();
+    const saved = sanitizePreferences(store.readPreferences(), knownValues());
+    preferences = saved;
+    void requestRoutine(saved, true);
   }
 
   function retry(): void {
