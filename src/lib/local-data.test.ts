@@ -611,6 +611,50 @@ describe('recommendation history validation', () => {
   });
 });
 
+describe('recommendation history recording', () => {
+  it('stores the newest recommendation first', () => {
+    const storage = memoryStorage();
+    const store = createLocalStore(storage);
+
+    store.recordRecommendation('routine-first');
+    store.recordRecommendation('routine-second');
+
+    expect(store.readRecommendationHistory()).toEqual(['routine-second', 'routine-first']);
+    expect(parsedHistory(storage)).toEqual({
+      version: 1,
+      entries: ['routine-second', 'routine-first'],
+    });
+    expect(createLocalStore(storage).readRecommendationHistory()).toEqual([
+      'routine-second',
+      'routine-first',
+    ]);
+  });
+
+  it('moves a repeated recommendation to the front without duplicating it', () => {
+    const store = createLocalStore(memoryStorage());
+
+    store.recordRecommendation('routine-first');
+    store.recordRecommendation('routine-second');
+    store.recordRecommendation('routine-first');
+
+    expect(store.readRecommendationHistory()).toEqual(['routine-first', 'routine-second']);
+  });
+
+  it('caps the stored history at 30 entries and drops the oldest', () => {
+    const store = createLocalStore(memoryStorage());
+
+    for (let index = 0; index < 31; index += 1) {
+      store.recordRecommendation(`routine-${index}`);
+    }
+
+    const history = store.readRecommendationHistory();
+    expect(history).toHaveLength(30);
+    expect(history[0]).toBe('routine-30');
+    expect(history[29]).toBe('routine-1');
+    expect(history).not.toContain('routine-0');
+  });
+});
+
 describe('clearing product data', () => {
   it('removes every freeflow key and keeps unrelated storage', () => {
     const storage = memoryStorage({

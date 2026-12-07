@@ -58,6 +58,7 @@ export interface LocalStore {
   clearDailySelection(): void;
   readRecommendationHistory(): string[];
   saveRecommendationHistory(ids: string[]): void;
+  recordRecommendation(id: string): void;
   clearProductData(): void;
 }
 
@@ -302,6 +303,15 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
     readRecommendationHistory: () => parseHistory(read(HISTORY_KEY)),
     saveRecommendationHistory(ids) {
       writeEnvelope(HISTORY_KEY, { version: 1, entries: ids });
+    },
+    recordRecommendation(id) {
+      const value = id.trim();
+      if (value === '') {
+        return;
+      }
+      const entries = parseHistory(read(HISTORY_KEY)).filter((entry) => entry !== value);
+      entries.unshift(value);
+      writeEnvelope(HISTORY_KEY, { version: 1, entries: entries.slice(0, 30) });
     },
     clearProductData() {
       if (target) {

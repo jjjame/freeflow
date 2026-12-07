@@ -235,7 +235,20 @@ same local date with the same preference key the stored routine is revalidated
 and kept only while it is still published and available. Changed preferences
 produce a new key, so a routine that violates them is never retained. A
 preference set with no matching routine returns an explicit no-match result,
+shows an Adjust preferences control that moves focus to the preferences form,
 clears the stored selection and is never replaced by a general-pool routine.
+
+The daily endpoint exposes the deterministic ordered list of every eligible
+routine with full details, while the browser applies the history window locally.
+On a successful daily result the browser picks the stored routine when it still
+matches, otherwise the first candidate outside the 30-entry recent-history
+window, and reuses the first candidate when every candidate is recent.
+`freeflow:recommendation-history` records each shown routine newest first with
+duplicates removed and at most 30 entries. The Show another routine control
+refetches on demand and replaces the stored selection with a different
+candidate, preferring one outside that history; with a single candidate it keeps
+the routine and announces that no different match exists. Exactly one routine is
+displayed at a time, and history is never transmitted.
 
 Favourites, preferences, the daily selection and recommendation history are
 versioned browser-local values in `window.localStorage` under the `freeflow:`
@@ -249,7 +262,8 @@ details and playback continue.
 No favourites, preferences, daily selection or recommendation history are
 synchronised to the server or uploaded, and the server keeps no visitor
 profile. The namespaced `freeflow:recommendation-history` key keeps the recent
-suggestion identifiers in the browser only.
+suggestion identifiers, newest first and at most 30 entries, in the browser only
+and never sends them in a request, URL or body.
 
 Clear my data removes every product-owned `freeflow:` key, including
 `freeflow:favourites`, `freeflow:preferences`, `freeflow:daily-selection` and

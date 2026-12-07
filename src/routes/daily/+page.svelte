@@ -1,21 +1,16 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { formatDuration, type CatalogRoutineDetail } from '$lib/catalog';
   import {
     canonicalPreferences,
-    isDailySelectionCurrent,
     localDateKey,
-    preferencesKey,
     sanitizePreferences,
+    selectDailyCandidate,
     type DailyResult,
     type KnownFacetValues,
   } from '$lib/daily';
   import { DURATION_RANGES } from '$lib/duration-ranges';
-  import {
-    getLocalStore,
-    type DailySelectionState,
-    type VisitorPreferences,
-  } from '$lib/local-data';
+  import { getLocalStore, type VisitorPreferences } from '$lib/local-data';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -32,8 +27,10 @@
     channel: [],
   });
   let routine = $state<CatalogRoutineDetail | null>(null);
+  let noMatch = $state(false);
   let statusMessage = $state('');
   let errorMessage = $state('');
+  let lastRequest = $state<{ values: VisitorPreferences; alternative: boolean } | null>(null);
   let requestId = 0;
 
   function knownValues(): KnownFacetValues {
@@ -55,22 +52,29 @@
     }
   }
 
+  async function focusRoutine(): Promise<void> {
+    await tick();
+    document.getElementById('daily-routine-heading')?.focus();
+  }
+
+  function focusPreferences(): void {
+    document.getElementById('daily-preferences-heading')?.focus();
+  }
+
   async function requestRoutine(
     values: VisitorPreferences,
-    selection: DailySelectionState | null,
+    alternative: boolean,
+    fromRetry = false,
   ): Promise<void> {
     const id = (requestId += 1);
     const date = localDateKey();
     const canonical = canonicalPreferences(values);
-    const key = preferencesKey(canonical);
     const params = new URLSearchParams();
     params.set('date', date);
     appendPreferences(params, canonical);
-    if (selection && isDailySelectionCurrent(selection, date, key)) {
-      params.set('current', selection.routineId);
-    }
     errorMessage = '';
     statusMessage = '';
+    lastRequest = { values: canonical, alternative };
     try {
       const response = await fetch(`/api/daily?${params.toString()}`, {
         headers: { accept: 'application/json' },
@@ -87,22 +91,46 @@
         return;
       }
       const store = getLocalStore();
-      if (result.status === 'selected' && result.routine) {
-        routine = result.routine;
-        statusMessage = 'Daily routine selected.';
-        store.saveDailySelection({
-          date: result.date,
-          preferencesKey: result.preferencesKey,
-          routineId: result.routine.id,
-        });
+      const outcome = selectDailyCandidate({
+        candidates: result.candidates,
+        selection: store.readDailySelection(),
+        history: store.readRecommendationHistory(),
+        date: result.date,
+        preferencesKey: result.preferencesKey,
+        alternative,
+      });
+      if (outcome.status === 'no_match') {
+        routine = null;
+        noMatch = true;
+        store.clearDailySelection();
+        statusMessage =
+          result.status === 'pool_empty'
+            ? 'No daily routine is available right now.'
+            : 'No routine matches these preferences. Adjust your choices and save again.';
+        if (fromRetry) {
+          focusPreferences();
+        }
         return;
       }
-      routine = null;
-      store.clearDailySelection();
-      statusMessage =
-        result.status === 'pool_empty'
-          ? 'No daily routine is available right now.'
-          : 'No routine matches these preferences. Adjust your choices and save again.';
+      routine = outcome.routine;
+      noMatch = false;
+      if (outcome.status === 'no_different_match') {
+        statusMessage = 'No different routine is available today.';
+        if (fromRetry) {
+          await focusRoutine();
+        }
+        return;
+      }
+      statusMessage = alternative ? 'Showing another daily routine.' : 'Daily routine selected.';
+      store.saveDailySelection({
+        date: result.date,
+        preferencesKey: result.preferencesKey,
+        routineId: outcome.routine.id,
+      });
+      store.recordRecommendation(outcome.routine.id);
+      if (fromRetry) {
+        await focusRoutine();
+      }
     } catch {
       if (id === requestId) {
         errorMessage = 'The daily routine could not be loaded. Try again.';
@@ -116,7 +144,20 @@
     preferences = sanitized;
     const store = getLocalStore();
     store.savePreferences(sanitized);
-    void requestRoutine(sanitized, store.readDailySelection());
+    void requestRoutine(sanitized, false);
+  }
+
+  function showAnotherRoutine(): void {
+    const store = getLocalStore();
+    const saved = sanitizePreferences(store.readPreferences(), knownValues());
+    preferences = saved;
+    void requestRoutine(saved, true);
+  }
+
+  function retry(): void {
+    if (lastRequest) {
+      void requestRoutine(lastRequest.values, lastRequest.alternative, true);
+    }
   }
 
   onMount(() => {
@@ -124,7 +165,7 @@
     const stored = sanitizePreferences(store.readPreferences(), knownValues());
     preferences = stored;
     ready = true;
-    void requestRoutine(stored, store.readDailySelection());
+    void requestRoutine(stored, false);
   });
 </script>
 
@@ -140,11 +181,17 @@
   <p id="daily-error" role="alert">{errorMessage}</p>
 {/if}
 
+{#if errorMessage && lastRequest}
+  <div class="actions">
+    <button type="button" onclick={retry}>Try again</button>
+  </div>
+{/if}
+
 <p id="daily-status" role="status">{statusMessage}</p>
 
 {#if routine}
   <article aria-labelledby="daily-routine-heading">
-    <h2 id="daily-routine-heading">Your daily routine</h2>
+    <h2 id="daily-routine-heading" tabindex="-1">Your daily routine</h2>
     <a href={`/routines/${routine.id}`}>{routine.title}</a>
     <p>{routine.channel}</p>
     <p>{formatDuration(routine.durationSeconds)}</p>
@@ -154,6 +201,15 @@
       {/each}
     </ul>
   </article>
+  <div class="actions">
+    <button type="button" onclick={showAnotherRoutine}>Show another routine</button>
+  </div>
+{/if}
+
+{#if noMatch}
+  <div class="actions">
+    <button type="button" onclick={focusPreferences}>Adjust preferences</button>
+  </div>
 {/if}
 
 {#if ready}
@@ -164,7 +220,7 @@
     aria-labelledby="daily-preferences-heading"
     aria-describedby={errorMessage ? 'daily-error' : undefined}
   >
-    <h2 id="daily-preferences-heading">Daily preferences</h2>
+    <h2 id="daily-preferences-heading" tabindex="-1">Daily preferences</h2>
 
     <fieldset>
       <legend>Body focus</legend>

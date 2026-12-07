@@ -218,8 +218,21 @@ visitor's local calendar date, the canonical preference key and the routine id.
 On the same local date with the same preference key, the stored routine is
 revalidated and kept when it is still published and available. Changed
 preferences never retain a routine that violates them, and a missing match
-shows an explicit no-match explanation and clears the stored selection instead
-of silently substituting another routine.
+shows an explicit no-match explanation, an Adjust preferences control that moves
+focus to the preferences form, and clears the stored selection instead of
+silently substituting another routine.
+
+The daily endpoint returns the deterministic ordered list of every eligible
+routine with full details. The browser applies that order locally: it keeps the
+stored routine when it still matches, otherwise picks the first candidate
+outside the 30-entry recent-history window, and reuses the first candidate when
+every candidate is recent. `freeflow:recommendation-history` records each shown
+routine newest first with duplicates removed and at most 30 entries. The
+Show another routine control refetches on demand and replaces the stored
+selection with a different candidate, preferring one outside that history; when
+only one candidate exists it keeps the routine and announces that no different
+match exists. Exactly one routine is displayed at a time. Recommendation
+history stays in the browser and is never sent in a request, URL or body.
 
 When the visitor has no preferences, selection uses only the admin-curated
 general pool. Administrators mark published routines eligible for that general

@@ -21,6 +21,7 @@ interface RoutineRow {
 }
 
 interface TagRow {
+  routine_id: string;
   id: string;
   kind: TagKind;
   name: string;
@@ -55,8 +56,9 @@ function resultFor(
   preferences: VisitorPreferences,
   key: string,
   routine: CatalogRoutineDetail | null,
+  candidates: CatalogRoutineDetail[] = [],
 ): DailyResult {
-  return { status, date, preferences, preferencesKey: key, routine };
+  return { status, date, preferences, preferencesKey: key, routine, candidates };
 }
 
 export async function selectDailyRoutine(
@@ -158,48 +160,55 @@ export async function selectDailyRoutine(
       return resultFor(unfiltered ? 'pool_empty' : 'no_match', input.date, preferences, key, null);
     }
 
-    const currentId = input.currentRoutineId ?? null;
-    const selectedId =
-      currentId !== null && candidateIds.includes(currentId)
-        ? currentId
-        : candidateIds[stableHash(`${input.date}|${key}`) % candidateIds.length];
+    const start = stableHash(`${input.date}|${key}`) % candidateIds.length;
+    const orderedIds = [...candidateIds.slice(start), ...candidateIds.slice(0, start)];
 
     const routineRows = await pool.query<RoutineRow>(
       `SELECT r.id, r.title, c.display_name AS channel, r.duration_seconds,
               r.source_status, r.youtube_video_id
          FROM routines r
          JOIN channels c ON c.id = r.channel_id
-        WHERE r.id = $1`,
-      [selectedId],
+        WHERE r.id = ANY($1::uuid[])`,
+      [orderedIds],
     );
-    const routine = routineRows.rows[0];
-    if (!routine) {
+    const routineById = new Map(routineRows.rows.map((routine) => [routine.id, routine]));
+    if (routineById.size !== orderedIds.length) {
       throw new CatalogUnavailableError();
     }
+
     const tagRows = await pool.query<TagRow>(
-      `SELECT t.id, t.kind, t.name, t.slug
+      `SELECT rt.routine_id, t.id, t.kind, t.name, t.slug
          FROM routine_tags rt
          JOIN tags t ON t.id = rt.tag_id
-        WHERE rt.routine_id = $1
-        ORDER BY t.kind, lower(t.name), t.id`,
-      [selectedId],
+        WHERE rt.routine_id = ANY($1::uuid[])
+        ORDER BY rt.routine_id, t.kind, lower(t.name), t.id`,
+      [orderedIds],
     );
-    const tags: RoutineTag[] = tagRows.rows.map((tag) => ({
-      id: tag.id,
-      kind: tag.kind,
-      name: tag.name,
-      slug: tag.slug,
-    }));
-    const detail: CatalogRoutineDetail = {
-      id: routine.id,
-      title: routine.title,
-      channel: routine.channel,
-      durationSeconds: routine.duration_seconds,
-      sourceStatus: routine.source_status as CatalogRoutineDetail['sourceStatus'],
-      youtubeVideoId: routine.youtube_video_id,
-      tags,
-    };
-    return resultFor('selected', input.date, preferences, key, detail);
+    const tagsByRoutine = new Map<string, RoutineTag[]>();
+    for (const tag of tagRows.rows) {
+      const tags = tagsByRoutine.get(tag.routine_id) ?? [];
+      tags.push({ id: tag.id, kind: tag.kind, name: tag.name, slug: tag.slug });
+      tagsByRoutine.set(tag.routine_id, tags);
+    }
+
+    const candidates = orderedIds.map((id) => {
+      const routine = routineById.get(id) as RoutineRow;
+      return {
+        id: routine.id,
+        title: routine.title,
+        channel: routine.channel,
+        durationSeconds: routine.duration_seconds,
+        sourceStatus: routine.source_status as CatalogRoutineDetail['sourceStatus'],
+        youtubeVideoId: routine.youtube_video_id,
+        tags: tagsByRoutine.get(id) ?? [],
+      };
+    });
+
+    const currentId = input.currentRoutineId ?? null;
+    const selectedId =
+      currentId !== null && orderedIds.includes(currentId) ? currentId : orderedIds[0];
+    const detail = candidates.find((candidate) => candidate.id === selectedId) ?? candidates[0];
+    return resultFor('selected', input.date, preferences, key, detail, candidates);
   } catch (error) {
     if (error instanceof CatalogUnavailableError) {
       throw error;
