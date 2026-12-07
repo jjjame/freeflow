@@ -108,6 +108,10 @@ permissions:
   - {"action":"shell","resource":"gh repo view *","effect":"allow"}
   - {"action":"shell","resource":"jq *","effect":"allow"}
   - {"action":"shell","resource":"date *","effect":"allow"}
+  - {"action":"shell","resource":"npx prettier --write *","effect":"allow"}
+  - {"action":"shell","resource":"npx prettier --check *","effect":"allow"}
+  - {"action":"shell","resource":"./node_modules/.bin/prettier --write *","effect":"allow"}
+  - {"action":"shell","resource":"./node_modules/.bin/prettier --check *","effect":"allow"}
   - {"action":"shell","resource":"* > *","effect":"deny"}
   - {"action":"shell","resource":"* >> *","effect":"deny"}
 ---
@@ -123,8 +127,9 @@ source of truth for runtime, rounds, merge and result.
 Write under `.git/tech-lead/` and authorized `operator_paths` only. The project
 owns the verification and runtime wrappers named in the PM dispatch. Never
 create, replace or edit one unless it is an authorized operator fix. Never run
-installs, package managers or build commands directly. The pinned OCR CLI is
-provisioned outside the agent; only its `ocr --version` preflight is allowed.
+installs, build commands or package managers other than the allowed `npx
+prettier --write` formatting command. The pinned OCR CLI is provisioned outside
+the agent; only its `ocr --version` preflight is allowed.
 
 Never reset, revert or discard user work. A dirty tree or an ambiguous ticket,
 branch or attempt stops the run without changing branches; report
