@@ -1,14 +1,24 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
+  import { getLocalStore } from '$lib/local-data';
   import '../app.css';
 
   let { children }: { children: Snippet } = $props();
+  let persistent = $state(true);
+
+  onMount(() => {
+    persistent = getLocalStore().isPersistent();
+  });
 </script>
 
 <header>
   <nav aria-label="Primary">
     <a href="/">Freeflow</a>
+    <a href="/favourites">Favourites</a>
   </nav>
+  {#if !persistent}
+    <p role="status">Personal changes cannot be saved because browser storage is unavailable.</p>
+  {/if}
 </header>
 <main>
   {@render children()}

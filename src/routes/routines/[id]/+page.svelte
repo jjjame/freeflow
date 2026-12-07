@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { formatDuration } from '$lib/catalog';
+  import { getLocalStore } from '$lib/local-data';
   import { buildEmbedUrl, buildWatchUrl, hasPlaybackStarted, parsePlayerEvent } from '$lib/player';
   import { buildRoutineShareUrl, groupRoutineTags } from '$lib/routine-detail';
   import type { PageData } from './$types';
@@ -15,6 +16,8 @@
   let playerFrame = $state<HTMLIFrameElement | undefined>(undefined);
   let shareMessage = $state('');
   let fallbackShareUrl = $state('');
+  let favourite = $state(false);
+  let favouriteMessage = $state('');
 
   const available = $derived(data.routine.sourceStatus === 'available');
   const tagGroups = $derived(groupRoutineTags(data.routine.tags));
@@ -87,7 +90,27 @@
     }
   }
 
+  function toggleFavourite() {
+    const store = getLocalStore();
+    if (favourite) {
+      store.removeFavourite(data.routine.id);
+      favourite = false;
+      favouriteMessage = 'Removed from favourites.';
+      return;
+    }
+    store.addFavourite({
+      id: data.routine.id,
+      title: data.routine.title,
+      channel: data.routine.channel,
+    });
+    favourite = true;
+    favouriteMessage = 'Added to favourites.';
+  }
+
   onMount(() => {
+    favourite = getLocalStore()
+      .readFavourites()
+      .some((entry) => entry.id === data.routine.id);
     window.addEventListener('message', handlePlayerMessage);
     return () => {
       clearLoadTimer();
@@ -121,9 +144,14 @@
 {/each}
 
 <div class="actions">
+  <button type="button" aria-pressed={favourite} onclick={toggleFavourite}>
+    {favourite ? 'Remove from favourites' : 'Add to favourites'}
+  </button>
   <button type="button" onclick={shareRoutine}>Share routine</button>
   <a href={watchUrl}>View original on YouTube</a>
 </div>
+
+<p role="status">{favouriteMessage}</p>
 
 {#if fallbackShareUrl}
   <label for="routine-share-url">Routine link</label>
