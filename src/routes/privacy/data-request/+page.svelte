@@ -1,12 +1,10 @@
 <script lang="ts">
+  import { getLocalStore } from '$lib/local-data';
+
   let message = $state('');
 
   function clearBrowserData(): void {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith('freeflow:')) {
-        localStorage.removeItem(key);
-      }
-    }
+    getLocalStore().clearProductData();
     message = 'Cleared your Freeflow browser data.';
   }
 </script>

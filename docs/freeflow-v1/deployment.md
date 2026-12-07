@@ -215,6 +215,31 @@ A published source-unavailable routine keeps its stable URL and replaces
 playback with the unavailable explanation; drafts, unpublished routines and
 disabled channels still return not-found.
 
+## Browser-local favourites and visitor data
+
+Visitors add and remove favourites without an account, and each routine is
+stored only once. A favourite keeps an `id`, `title` and `channel` snapshot so
+an entry that later becomes unpublished or source-unavailable remains
+identifiable, shows an `Unavailable` marker and can be removed. The snapshot is
+kept when the routine becomes unavailable.
+
+Favourites, preferences and recommendation history are versioned browser-local
+values in `window.localStorage` under the `freeflow:` prefix, and every read is
+validated. Invalid entries are discarded with valid entries retained, and
+invalid preferences fall back to safe defaults. When local storage is blocked
+or full, the app falls back to in-memory state for the session and tells the
+visitor that personal changes cannot be saved. Catalog browsing, routine details
+and playback continue.
+
+No favourites, preferences or recommendation history are synchronised to the
+server or uploaded. The namespaced `freeflow:recommendation-history` key keeps
+the recent suggestion identifiers in the browser only.
+
+Clear my data removes every product-owned `freeflow:` key, including
+`freeflow:favourites`, `freeflow:preferences` and
+`freeflow:recommendation-history`, while leaving unrelated keys and other
+applications' storage untouched. It sends no request to the server.
+
 ## Administrator sessions and recovery
 
 Administrators sign in at `/admin/login` with email and password. Public
