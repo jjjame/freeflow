@@ -196,7 +196,7 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
       writeEnvelope(HISTORY_KEY, { version: 1, entries: ids });
     },
     clearProductData() {
-      if (persistent && target) {
+      if (target) {
         try {
           const keys: string[] = [];
           for (let index = 0; index < target.length; index += 1) {
@@ -208,7 +208,6 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
           for (const key of keys) {
             target.removeItem(key);
           }
-          return;
         } catch {
           persistent = false;
         }
