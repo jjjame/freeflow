@@ -103,6 +103,29 @@
   {/if}
 </section>
 
+<section aria-labelledby="general-pool-heading">
+  <h2 id="general-pool-heading">General pool</h2>
+  <p>General pool: {data.routine.generalDaily ? 'Yes' : 'No'}</p>
+</section>
+
+<form method="post" action="?/generalPool" aria-labelledby="general-pool-form-heading">
+  <h2 id="general-pool-form-heading">General pool membership</h2>
+  <input type="hidden" name="version" value={data.routine.version} />
+  <div class="checkbox">
+    <input
+      id="general-daily"
+      name="generalDaily"
+      type="checkbox"
+      value="true"
+      checked={data.routine.generalDaily}
+    />
+    <label for="general-daily">Include in general pool</label>
+  </div>
+  <div class="actions">
+    <button type="submit">Save general pool</button>
+  </div>
+</form>
+
 <section aria-labelledby="publication-requirements-heading">
   <h2 id="publication-requirements-heading">Publication requirements</h2>
   {#if data.routine.publicationIssues.length === 0}

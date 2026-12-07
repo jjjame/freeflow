@@ -14,6 +14,7 @@
 <header>
   <nav aria-label="Primary">
     <a href="/">Freeflow</a>
+    <a href="/daily">Daily</a>
     <a href="/favourites">Favourites</a>
   </nav>
   {#if !persistent}

@@ -16,7 +16,7 @@
 <h1>Privacy and data requests</h1>
 
 <p>Freeflow does not store public-user favourites on the server.</p>
-<p>Preferences and recommendation history stay in your browser only.</p>
+<p>Preferences, the daily selection and recommendation history stay in your browser only.</p>
 <p>Use the Clear my data button below to remove only this browser's Freeflow keys.</p>
 <p>The button sends no request to the server.</p>
 <p>You can also use your browser's clear browsing data or clear site data controls.</p>

@@ -2,9 +2,17 @@ export const LOCAL_DATA_PREFIX = 'freeflow:';
 
 const FAVOURITES_KEY = `${LOCAL_DATA_PREFIX}favourites`;
 const PREFERENCES_KEY = `${LOCAL_DATA_PREFIX}preferences`;
+export const DAILY_SELECTION_KEY = `${LOCAL_DATA_PREFIX}daily-selection`;
 const HISTORY_KEY = `${LOCAL_DATA_PREFIX}recommendation-history`;
 const STORAGE_PROBE_KEY = `${LOCAL_DATA_PREFIX}storage-probe`;
-const PREFERENCE_FIELDS = ['body', 'discipline', 'level', 'equipment', 'duration'] as const;
+const PREFERENCE_FIELDS = [
+  'body',
+  'discipline',
+  'level',
+  'equipment',
+  'duration',
+  'channel',
+] as const;
 
 export interface FavouriteSnapshot {
   id: string;
@@ -59,6 +67,26 @@ function isNonBlankString(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+function isRealCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) {
+    return false;
+  }
+  const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthLengths = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= monthLengths[month - 1];
+}
+
+export function isLocalDateKey(value: unknown): value is string {
+  return typeof value === 'string' && isRealCalendarDate(value);
+}
+
 function readEnvelope(raw: string | null): Record<string, unknown> | null {
   if (raw === null) {
     return null;
@@ -111,6 +139,18 @@ function parsePreferences(raw: string | null): VisitorPreferences {
     }
   }
   return preferences;
+}
+
+function parseDailySelection(raw: string | null): DailySelectionState | null {
+  const envelope = readEnvelope(raw);
+  if (!envelope || !isRecord(envelope.value)) {
+    return null;
+  }
+  const { date, preferencesKey, routineId } = envelope.value;
+  if (!isLocalDateKey(date) || !isNonBlankString(preferencesKey) || !isNonBlankString(routineId)) {
+    return null;
+  }
+  return { date, preferencesKey, routineId };
 }
 
 function parseHistory(raw: string | null): string[] {
@@ -172,6 +212,17 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
     write(key, JSON.stringify(value));
   }
 
+  function remove(key: string): void {
+    if (target) {
+      try {
+        target.removeItem(key);
+      } catch {
+        persistent = false;
+      }
+    }
+    memory.delete(key);
+  }
+
   return {
     isPersistent: () => persistent,
     readFavourites: () => parseFavourites(read(FAVOURITES_KEY)),
@@ -202,14 +253,26 @@ export function createLocalStore(storage?: Storage | null): LocalStore {
       }
       writeEnvelope(PREFERENCES_KEY, { version: 1, value: normalized });
     },
-    readDailySelection() {
-      throw new Error('readDailySelection not implemented');
-    },
-    saveDailySelection() {
-      throw new Error('saveDailySelection not implemented');
+    readDailySelection: () => parseDailySelection(read(DAILY_SELECTION_KEY)),
+    saveDailySelection(state) {
+      if (
+        !isLocalDateKey(state.date) ||
+        !isNonBlankString(state.preferencesKey) ||
+        !isNonBlankString(state.routineId)
+      ) {
+        return;
+      }
+      writeEnvelope(DAILY_SELECTION_KEY, {
+        version: 1,
+        value: {
+          date: state.date,
+          preferencesKey: state.preferencesKey,
+          routineId: state.routineId,
+        },
+      });
     },
     clearDailySelection() {
-      throw new Error('clearDailySelection not implemented');
+      remove(DAILY_SELECTION_KEY);
     },
     readRecommendationHistory: () => parseHistory(read(HISTORY_KEY)),
     saveRecommendationHistory(ids) {

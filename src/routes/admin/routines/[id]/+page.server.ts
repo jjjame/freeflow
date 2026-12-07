@@ -8,6 +8,7 @@ import {
   getReviewRoutine,
   publishRoutine,
   saveReviewRoutine,
+  setGeneralDaily,
   unpublishRoutine,
 } from '$lib/server/review';
 import {
@@ -149,6 +150,26 @@ export const actions: Actions = {
         {
           routineId: params.id,
           expectedVersion: readVersion(form),
+          actorUserId: session.userId,
+        },
+        locals.databaseSsl,
+      );
+    } catch (error) {
+      return failure(error);
+    }
+    redirect(303, `/admin/routines/${params.id}`);
+  },
+
+  generalPool: async ({ request, cookies, locals, params }) => {
+    const session = await requireSession(cookies, locals.databaseUrl, locals.databaseSsl);
+    const form = await request.formData();
+    try {
+      await setGeneralDaily(
+        locals.databaseUrl,
+        {
+          routineId: params.id,
+          expectedVersion: readVersion(form),
+          generalDaily: form.get('generalDaily') === 'true',
           actorUserId: session.userId,
         },
         locals.databaseSsl,

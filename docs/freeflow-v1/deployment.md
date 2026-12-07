@@ -223,22 +223,44 @@ an entry that later becomes unpublished or source-unavailable remains
 identifiable, shows an `Unavailable` marker and can be removed. The snapshot is
 kept when the routine becomes unavailable.
 
-Favourites, preferences and recommendation history are versioned browser-local
-values in `window.localStorage` under the `freeflow:` prefix, and every read is
-validated. Invalid entries are discarded with valid entries retained, and
-invalid preferences fall back to safe defaults. When local storage is blocked
-or full, the app falls back to in-memory state for the session and tells the
-visitor that personal changes cannot be saved. Catalog browsing, routine details
-and playback continue.
+Daily preferences have six facets: body focus, duration, discipline, experience
+level, equipment and channel. Facet values are validated tag slugs, duration
+range identifiers or channel identifiers. There is no free-text preference.
+Saving preferences stores only validated browser-local values under
+`freeflow:preferences`.
 
-No favourites, preferences or recommendation history are synchronised to the
-server or uploaded. The namespaced `freeflow:recommendation-history` key keeps
-the recent suggestion identifiers in the browser only.
+`freeflow:daily-selection` stores one daily selection as the visitor's local
+calendar date, the canonical preference key and the selected routine id. On the
+same local date with the same preference key the stored routine is revalidated
+and kept only while it is still published and available. Changed preferences
+produce a new key, so a routine that violates them is never retained. A
+preference set with no matching routine returns an explicit no-match result,
+clears the stored selection and is never replaced by a general-pool routine.
+
+Favourites, preferences, the daily selection and recommendation history are
+versioned browser-local values in `window.localStorage` under the `freeflow:`
+prefix, and every read is validated. Invalid entries are discarded with valid
+entries retained, and invalid preferences fall back to safe defaults. When local
+storage is blocked or full, the app falls back to in-memory state for the
+session for every stored value, including the daily selection, and tells the
+visitor that personal changes cannot be saved. Catalog browsing, routine
+details and playback continue.
+
+No favourites, preferences, daily selection or recommendation history are
+synchronised to the server or uploaded, and the server keeps no visitor
+profile. The namespaced `freeflow:recommendation-history` key keeps the recent
+suggestion identifiers in the browser only.
 
 Clear my data removes every product-owned `freeflow:` key, including
-`freeflow:favourites`, `freeflow:preferences` and
+`freeflow:favourites`, `freeflow:preferences`, `freeflow:daily-selection` and
 `freeflow:recommendation-history`, while leaving unrelated keys and other
 applications' storage untouched. It sends no request to the server.
+
+When the visitor has no preferences, selection uses only the admin-curated
+general daily pool. Only published routines whose source is available can be
+selected from the pool, and every change to the pool state is audited. The pool
+is never used to substitute a routine for a preference set that matched
+nothing.
 
 ## Administrator sessions and recovery
 
@@ -309,9 +331,9 @@ retention tests; the audit writers omit passwords, tokens, cookies, DSNs and
 connection strings.
 
 The visitor data request is at `/privacy/data-request`. The server stores no
-public-user favourites, preferences or recommendation history; those live only
-in the browser. Visitors use the Clear my data control or browser clear site
-data controls.
+public-user favourites, preferences, daily selection or recommendation history;
+those live only in the browser. Visitors use the Clear my data control or
+browser clear site data controls.
 
 ## Channel removal operations
 

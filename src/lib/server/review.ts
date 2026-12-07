@@ -49,6 +49,7 @@ interface ReviewSummaryRow {
   youtube_video_id: string;
   channel_name: string;
   duration_seconds: number;
+  general_daily: boolean;
 }
 
 interface ReviewRow extends ReviewSummaryRow {
@@ -70,6 +71,7 @@ interface LockedRoutineRow {
   channel_name: string;
   channel_youtube_id: string;
   duration_seconds: number;
+  general_daily: boolean;
 }
 
 interface TagRow {
@@ -89,6 +91,7 @@ function toSummary(row: ReviewSummaryRow): ReviewRoutineSummary {
     youtubeVideoId: row.youtube_video_id,
     channelName: row.channel_name,
     durationSeconds: row.duration_seconds,
+    generalDaily: row.general_daily,
   };
 }
 
@@ -149,7 +152,7 @@ async function lockRoutine(client: PoolClient, routineId: string): Promise<Locke
   const result = await client.query<LockedRoutineRow>(
     `SELECT r.id, r.title, r.version, r.youtube_video_id,
             c.display_name AS channel_name, c.youtube_channel_id AS channel_youtube_id,
-            r.duration_seconds
+            r.duration_seconds, r.general_daily
        FROM routines r
        JOIN channels c ON c.id = r.channel_id
       WHERE r.id = $1
@@ -198,7 +201,7 @@ export async function listReviewRoutines(
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<ReviewSummaryRow>(
     `SELECT r.id, r.title, r.status, r.version, r.youtube_video_id,
-            c.display_name AS channel_name, r.duration_seconds
+            c.display_name AS channel_name, r.duration_seconds, r.general_daily
        FROM routines r
        JOIN channels c ON c.id = r.channel_id
       ORDER BY r.updated_at DESC, r.id ASC`,
@@ -221,7 +224,7 @@ export async function getReviewRoutine(
             c.id AS channel_id, c.display_name AS channel_name,
             c.youtube_channel_id AS channel_youtube_id,
             r.source_title, r.source_description, r.source_status, r.classification,
-            r.duration_seconds,
+            r.duration_seconds, r.general_daily,
             a.action AS last_audit_action, a.created_at AS last_audit_at
        FROM routines r
        JOIN channels c ON c.id = r.channel_id
@@ -420,8 +423,41 @@ export async function setGeneralDaily(
   input: SetGeneralDailyInput,
   databaseSsl: DatabaseSslMode = 'disable',
 ): Promise<ReviewRoutine> {
-  void databaseUrl;
-  void input;
-  void databaseSsl;
-  throw new Error('setGeneralDaily not implemented');
+  const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await requireEnabledActor(client, input.actorUserId);
+    const routine = await lockRoutine(client, input.routineId.trim());
+    if (Number(routine.version) !== input.expectedVersion) {
+      throw new ReviewError('conflict');
+    }
+    await client.query(
+      `UPDATE routines
+          SET general_daily = $2, version = version + 1, updated_at = now()
+        WHERE id = $1`,
+      [routine.id, input.generalDaily],
+    );
+    await writeAuditEvent(client, {
+      action: 'routine.general_pool.updated',
+      actorUserId: input.actorUserId,
+      entity: 'routine',
+      metadata: {
+        routineId: routine.id,
+        generalDaily: input.generalDaily,
+        previousGeneralDaily: routine.general_daily,
+      },
+    });
+    await client.query('COMMIT');
+    const saved = await getReviewRoutine(databaseUrl, routine.id, databaseSsl);
+    if (!saved) {
+      throw new ReviewError('not_found');
+    }
+    return saved;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw translateError(error);
+  } finally {
+    client.release();
+  }
 }

@@ -139,6 +139,7 @@ export async function seedCatalog(
       sourceTitle: routine.sourceTitle ?? '',
       sourceDescription: routine.sourceDescription ?? '',
       classification: routine.classification ?? 'uncertain',
+      generalDaily: routine.generalDaily ?? false,
     };
     await db
       .insert(routines)
@@ -155,6 +156,7 @@ export async function seedCatalog(
           sourceTitle: values.sourceTitle,
           sourceDescription: values.sourceDescription,
           classification: values.classification,
+          generalDaily: values.generalDaily,
         },
       });
   }
