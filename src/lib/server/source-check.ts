@@ -326,6 +326,7 @@ export async function checkRoutineSource(
 export async function countSourceStatuses(
   databaseUrl: string,
   databaseSsl: DatabaseSslMode = 'disable',
+  logger?: Logger,
 ): Promise<SourceStatusCounts> {
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<SourceStatusRow>(
@@ -335,6 +336,7 @@ export async function countSourceStatuses(
   for (const row of result.rows) {
     counts[row.source_status] = Number(row.count);
   }
+  logger?.info('source.status.counted', { ...counts });
   return counts;
 }
 

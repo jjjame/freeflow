@@ -57,18 +57,30 @@ describe('retention and data-request documentation', () => {
     expect(docs).toMatch(/dashboard/i);
   });
 
-  it('records the actual Sentry state and the recommended enablement retention', () => {
+  it('records active server-side Sentry error reporting and factual plan wording', () => {
     const docs = operationalDocumentation();
 
     expect(docs).toContain('SENTRY_DSN');
-    expect(docs).toMatch(/SENTRY_DSN[^.]{0,80}(not set|is not set|absent)/i);
-    expect(docs).toMatch(/Sentry[^.]{0,120}(not active|inactive|not enabled)/i);
+    expect(docs).toMatch(
+      /Sentry[^.]{0,160}(?:error reporting|error tracking)[^.]{0,160}(?:active|enabled|on)/i,
+    );
+    expect(docs).toMatch(/server[- ]side/i);
+    expect(docs).toMatch(/errors?[- ]only|exceptions?[- ]only/i);
+    expect(docs).toMatch(/unhandled (?:exception|error)s?/i);
+    expect(docs).toMatch(/admin (?:action )?failures?/i);
+    expect(docs).toMatch(/sync[\s\S]{0,120}failures?/i);
+    expect(docs).toMatch(/readiness[\s\S]{0,120}failures?|startup[\s\S]{0,120}failures?/i);
+    expect(docs).toMatch(/SENTRY_DSN[^.]{0,120}(?:present|set|configured)/i);
+    expect(docs).toMatch(
+      /(?:plan|retention)[^.]{0,160}(?:Sentry settings|Sentry dashboard|Sentry plan|operator)/i,
+    );
     expect(docs).toMatch(/#24/);
-    expect(docs).toMatch(/Developer[^.]{0,30}30[- ]day/i);
-    expect(docs).toMatch(/Team[^.]{0,30}90[- ]day/i);
     expect(docs).toMatch(/secret/i);
-    expect(docs).toMatch(/(never|do not)[^.]{0,80}(add|commit|store)/i);
-    expect(docs).toMatch(/(DSN|SENTRY_DSN)[^.]{0,80}(repository|repo)/i);
+    expect(docs).toMatch(/(never|do not|must not)[^.]{0,100}(add|commit|store)/i);
+    expect(docs).toMatch(/(DSN|SENTRY_DSN)[^.]{0,100}(repository|repo|source control)/i);
+    expect(docs).not.toMatch(/SENTRY_DSN[^.]{0,80}(not set|is not set|absent)/i);
+    expect(docs).not.toMatch(/Sentry[^.]{0,120}(not active|inactive|not enabled)/i);
+    expect(docs).not.toMatch(/(?:Developer|Team)[^.]{0,40}(?:30|90)[- ]day/i);
   });
 
   it('documents the secret-redaction checks over logs, audit and exports', () => {

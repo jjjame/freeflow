@@ -44,7 +44,13 @@
 
 <section>
   <h2>Analytics and telemetry</h2>
-  <p>Freeflow uses no custom product analytics or telemetry.</p>
+  <p>
+    Freeflow uses no custom product analytics. Server-side operational error reporting to Sentry
+    records only error diagnostics. It excludes preferences, favourites, daily selection,
+    recommendation history, search text, cookies, account details, admin request bodies, passwords,
+    API keys and DSNs. Freeflow has no session replay, no user feedback, no profiling, no custom
+    analytics events and no client breadcrumbs containing DOM or interaction data.
+  </p>
 </section>
 
 <section>

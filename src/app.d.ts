@@ -11,6 +11,7 @@ declare global {
       clientAddress: string;
       databaseUrl: string;
       databaseSsl: DatabaseSslMode;
+      requestId: string;
     }
   }
 }

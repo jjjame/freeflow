@@ -56,6 +56,8 @@ export default defineConfig({
       BETTER_AUTH_SECRET: 'freeflow-e2e-better-auth-secret',
       ORIGIN: 'http://127.0.0.1:4173',
       PORT: '4173',
+      SENTRY_DSN: 'http://public@192.0.2.1:9000/1',
+      SENTRY_ENVIRONMENT: 'test',
       YOUTUBE_SOURCE_CHECK_FIXTURES: JSON.stringify({
         'e2e-source-check-withdraw': ['unavailable', 'unavailable', 'unavailable'],
         'e2e-source-check-restore': ['available', 'available', 'available'],

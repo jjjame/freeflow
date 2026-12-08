@@ -50,6 +50,14 @@ the ticket open.
    `railway_get-logs` and `railway_list-automation-runs`.
    `railway_get-service-config` lists variable names without values; use that and
    never request or echo a value. Never call a mutating Railway tool.
+   When a criterion or a failure needs captured server errors, logs or traces,
+   inspect them with the read-only Sentry MCP tools: `sentry_find_projects`,
+   `sentry_search_issues`, `sentry_search_errors`, `sentry_get_issue_details`,
+   `sentry_get_event_stacktrace`, `sentry_search_logs`, `sentry_search_traces`
+   and `sentry_get_trace_details`. Run `sentry_whoami` first when the connection
+   or account is uncertain. Record only sanitised error names, identifiers and
+   counts; never copy event payloads, personal data or secret values. Never call
+   a mutating Sentry tool.
 4. If any deferred criterion is user-visible, write
    `.git/tech-lead/qa-staging-manifest.json` and run acceptance QA against
    `staging_url`. Gate exit 0 is required.
