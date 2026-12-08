@@ -290,9 +290,9 @@ and startup and readiness failures. It records error diagnostics and stack
 frames with the deployment revision, route id, method, status and request id.
 It does not collect preferences, favourites, daily selection, recommendation
 history, search text, cookies, Authorization headers, admin request bodies,
-passwords, API keys or DSNs. Before capture, the logger and Sentry sanitise the
-error name and message, strip query strings and query parameters and keep only
-a pathname; database URLs, Sentry DSNs and bearer tokens are redacted. Sentry
+passwords, API keys or DSNs. Before capture, the Sentry error transport sanitises
+the error name and message, strips query strings and query parameters so only a
+pathname is kept, and redacts database URLs, Sentry DSNs and bearer tokens. Sentry
 runs server-side only: there is no session replay, no user feedback, no
 profiling, no custom analytics events and no client breadcrumbs with DOM or
 interaction data. Delivery is time-bounded, events are dropped when the

@@ -44,6 +44,7 @@ export interface SentryClient {
 interface ParsedDsn {
   dsn: string;
   endpoint: string;
+  publicKey: string;
 }
 
 interface StackFrame {
@@ -71,6 +72,9 @@ function parseDsn(value: string | undefined): ParsedDsn | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return null;
   }
+  if (!url.username) {
+    return null;
+  }
   const segments = url.pathname.split('/').filter((segment) => segment.length > 0);
   const project = segments.pop();
   if (!project) {
@@ -78,7 +82,7 @@ function parseDsn(value: string | undefined): ParsedDsn | null {
   }
   const prefix = segments.join('/');
   const endpoint = `${url.protocol}//${url.host}${prefix ? `/${prefix}` : ''}/api/${project}/envelope/`;
-  return { dsn, endpoint };
+  return { dsn, endpoint, publicKey: url.username };
 }
 
 function sanitiseText(value: string): string {
@@ -263,7 +267,10 @@ export function createSentryClient(options: SentryClientOptions): SentryClient {
     try {
       attempt = fetchImpl(parsed.endpoint, {
         method: 'POST',
-        headers: { 'content-type': envelopeContentType },
+        headers: {
+          'content-type': envelopeContentType,
+          'x-sentry-auth': `Sentry sentry_version=7, sentry_key=${parsed.publicKey}, sentry_client=freeflow/1.0`,
+        },
         body,
         signal: controller.signal,
       });
