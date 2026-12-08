@@ -47,7 +47,7 @@ test('browse and playback stay responsive while error telemetry is unreachable',
     data: '{"probe":"synthetic"}',
   });
   const elapsed = performance.now() - started;
-  expect(errorResponse.status()).toBe(500);
+  expect(errorResponse.status()).toBe(415);
   const errorBody = await errorResponse.text();
   expect(errorBody).not.toContain('synthetic');
   expect(elapsed).toBeLessThan(3000);
