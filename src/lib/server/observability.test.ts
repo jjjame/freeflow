@@ -1,4 +1,4 @@
-import { HttpError, Redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
 import {
   buildRequestLog,
@@ -7,6 +7,24 @@ import {
   shouldCaptureException,
   type RequestLogInput,
 } from './observability';
+
+function thrownHttpError(status: number, message: string): unknown {
+  try {
+    error(status, message);
+  } catch (thrown) {
+    return thrown;
+  }
+  throw new Error('Expected the HttpError helper to throw');
+}
+
+function thrownRedirect(location: string): unknown {
+  try {
+    redirect(303, location);
+  } catch (thrown) {
+    return thrown;
+  }
+  throw new Error('Expected the redirect helper to throw');
+}
 
 describe('request identifiers', () => {
   it('creates a canonical UUID request identifier', () => {
@@ -71,22 +89,22 @@ describe('request log records', () => {
 
 describe('exception capture decisions', () => {
   it.each([
-    { name: 'a 400 HttpError', status: 400, error: new HttpError(400, 'Bad Request') },
-    { name: 'a 404 HttpError', status: 404, error: new HttpError(404, 'Not Found') },
-    { name: 'a 403 HttpError', status: 403, error: new HttpError(403, 'Forbidden') },
+    { name: 'a 400 HttpError', status: 400, error: thrownHttpError(400, 'Bad Request') },
+    { name: 'a 404 HttpError', status: 404, error: thrownHttpError(404, 'Not Found') },
+    { name: 'a 403 HttpError', status: 403, error: thrownHttpError(403, 'Forbidden') },
   ])('does not capture $name', ({ status, error }) => {
     expect(shouldCaptureException({ status, error })).toBe(false);
   });
 
   it('does not capture an expected redirect', () => {
-    expect(shouldCaptureException({ status: 303, error: new Redirect(303, '/admin/login') })).toBe(
-      false,
-    );
+    expect(
+      shouldCaptureException({ status: 303, error: thrownRedirect('/admin/login') }),
+    ).toBe(false);
   });
 
   it.each([
-    { name: 'a 500 HttpError', status: 500, error: new HttpError(500, 'Server Error') },
-    { name: 'a 503 HttpError', status: 503, error: new HttpError(503, 'Unavailable') },
+    { name: 'a 500 HttpError', status: 500, error: thrownHttpError(500, 'Server Error') },
+    { name: 'a 503 HttpError', status: 503, error: thrownHttpError(503, 'Unavailable') },
     { name: 'a 500 unexpected error', status: 500, error: new Error('database failed') },
     { name: 'a 404 unexpected error', status: 404, error: new Error('unexpected routing failure') },
   ])('captures $name', ({ status, error }) => {
