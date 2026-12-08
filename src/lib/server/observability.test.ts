@@ -97,9 +97,9 @@ describe('exception capture decisions', () => {
   });
 
   it('does not capture an expected redirect', () => {
-    expect(
-      shouldCaptureException({ status: 303, error: thrownRedirect('/admin/login') }),
-    ).toBe(false);
+    expect(shouldCaptureException({ status: 303, error: thrownRedirect('/admin/login') })).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -131,7 +131,12 @@ describe('admin authorization denials', () => {
 
   it.each([
     { name: 'a GET request', method: 'GET', routeId: '/admin/routines', status: 303 },
-    { name: 'a different redirect target', method: 'POST', routeId: '/admin/routines', status: 303 },
+    {
+      name: 'a different redirect target',
+      method: 'POST',
+      routeId: '/admin/routines',
+      status: 303,
+    },
     { name: 'a forbidden response', method: 'POST', routeId: '/admin/routines', status: 403 },
     { name: 'a public request', method: 'POST', routeId: '/routines', status: 303 },
   ])('ignores $name', ({ method, routeId, status }) => {

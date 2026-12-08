@@ -36,7 +36,9 @@ describe('observability runbook', () => {
     expect(docs).toMatch(/no session replay|does not (?:record|collect) session replay/i);
     expect(docs).toMatch(/no user feedback|does not (?:collect|accept) (?:user )?feedback/i);
     expect(docs).toMatch(/no profiling|does not profile/i);
-    expect(docs).toMatch(/no custom (?:analytics )?events?|does not (?:send|record) custom events?/i);
+    expect(docs).toMatch(
+      /no custom (?:analytics )?events?|does not (?:send|record) custom events?/i,
+    );
     expect(docs).toMatch(/no (?:client )?breadcrumbs?|does not (?:send|record) breadcrumbs?/i);
     expect(docs).toMatch(/DOM|interaction data/i);
   });
@@ -65,7 +67,9 @@ describe('observability runbook', () => {
     const docs = operationalDocumentation();
 
     expect(docs).not.toMatch(/\b9{2,3}(?:\.\d+)?\s*%\s*(?:uptime|availability)/i);
-    expect(docs).not.toMatch(/\b(?:uptime|availability)\s+(?:guarantee|guaranteed|target|commitment)\b/i);
+    expect(docs).not.toMatch(
+      /\b(?:uptime|availability)\s+(?:guarantee|guaranteed|target|commitment)\b/i,
+    );
     expect(docs).not.toMatch(
       /\b(?:guarantee|guarantees|guaranteed|promise|promises|commits?|commitment)\b[^.]{0,80}\b(?:SLA|uptime|availability)\b/i,
     );

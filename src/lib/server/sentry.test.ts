@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLogger } from './logger';
-import {
-  createSentryClient,
-  type SentryClientOptions,
-  type SentryErrorContext,
-} from './sentry';
+import { createSentryClient, type SentryClientOptions, type SentryErrorContext } from './sentry';
 
 const dsn = 'https://public-key-marker@telemetry.invalid/42';
 const environment = 'test';
