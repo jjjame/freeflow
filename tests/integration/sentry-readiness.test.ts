@@ -5,7 +5,7 @@ const sentryCapture = vi.hoisted(() => ({
   captureException: vi.fn(),
 }));
 
-vi.mock('$lib/server/sentry', () => ({
+vi.mock('../../src/lib/server/sentry', () => ({
   createSentryClient: () => ({
     enabled: true,
     captureException: sentryCapture.captureException,

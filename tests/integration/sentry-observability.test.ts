@@ -3,7 +3,6 @@ import { createServer, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { REVIEW_SEED_CHANNELS, SEEDED_CHANNELS } from '../../src/lib/catalog-fixture';
 import { registerChannel } from '../../src/lib/server/channels';
 import { runSync } from '../../src/lib/server/import';
 import { createLogger } from '../../src/lib/server/logger';
@@ -30,7 +29,7 @@ import {
 const { Pool } = pg;
 
 const pool = new Pool({ connectionString: TEST_DATABASE_URL });
-const seededChannels = [...SEEDED_CHANNELS, ...REVIEW_SEED_CHANNELS];
+const channelStates: Array<{ id: string; enabled: boolean }> = [];
 const createdChannelIds = new Set<string>();
 const createdRunIds = new Set<string>();
 
@@ -260,9 +259,11 @@ function parseEnvelope(body: string): {
 }
 
 beforeAll(async () => {
-  await query('UPDATE channels SET enabled = false WHERE id = ANY($1::uuid[])', [
-    seededChannels.map((channel) => channel.id),
-  ]);
+  const rows = await query('SELECT id, enabled FROM channels');
+  for (const row of rows) {
+    channelStates.push({ id: String(row.id), enabled: Boolean(row.enabled) });
+  }
+  await query('UPDATE channels SET enabled = false');
 });
 
 afterEach(async () => {
@@ -289,11 +290,8 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  for (const channel of seededChannels) {
-    await query('UPDATE channels SET enabled = $2 WHERE id = $1', [
-      channel.id,
-      channel.enabled ?? true,
-    ]);
+  for (const channel of channelStates) {
+    await query('UPDATE channels SET enabled = $2 WHERE id = $1', [channel.id, channel.enabled]);
   }
   await pool.end();
 });
