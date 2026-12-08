@@ -108,6 +108,37 @@ test('states that no custom product analytics or telemetry is used', async ({ pa
   await expect(main).toContainText(/telemetry/i);
 });
 
+test('discloses server-side operational error reporting and its exclusions', async ({ page }) => {
+  const response = await page.goto(PRIVACY_PATH);
+  expect(response?.status()).toBe(200);
+
+  const section = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: /analytics and telemetry/i }) });
+  await expect(section).toBeVisible();
+  await expect(section).toContainText(/Sentry|error reporting/i);
+  await expect(section).toContainText(/server[- ]side/i);
+  await expect(section).toContainText(/errors?/i);
+  for (const excluded of [
+    /preferences/i,
+    /favourites/i,
+    /daily selection/i,
+    /recommendation history/i,
+    /search (?:text|terms?|queries)/i,
+    /cookies?/i,
+    /account details?|admin (?:account|details)/i,
+  ]) {
+    await expect(section).toContainText(excluded);
+  }
+  await expect(section).toContainText(
+    /no session replay|does not (?:record|collect) session replay/i,
+  );
+  await expect(section).toContainText(/no profiling|does not profile/i);
+  await expect(section).toContainText(
+    /no custom (?:product )?analytics|does not (?:use|include) custom (?:product )?analytics/i,
+  );
+});
+
 test('states that installation adds no offline catalog or offline video', async ({ page }) => {
   const response = await page.goto(PRIVACY_PATH);
   expect(response?.status()).toBe(200);
