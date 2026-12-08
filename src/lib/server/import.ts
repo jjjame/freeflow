@@ -13,6 +13,7 @@ import {
   type TagCandidate,
 } from './import-rules';
 import type { Logger } from './logger';
+import type { SentryClient } from './sentry';
 import { classifySourceAvailability } from './source-check';
 import {
   YoutubeRequestError,
@@ -29,6 +30,7 @@ export interface SyncOptions {
   client: YoutubeClient;
   logger?: Logger;
   retryDelayMs?: number;
+  sentry?: SentryClient;
 }
 
 export interface SyncResult {
@@ -434,6 +436,18 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     if (!runId) {
       throw new Error('Failed to create import run');
     }
+    const checkInId = options.sentry?.beginCheckIn('freeflow-sync');
+    const checkInStartedAt = Date.now();
+    const finishCheckIn = (status: 'ok' | 'error') => {
+      if (options.sentry && checkInId !== undefined) {
+        options.sentry.finishCheckIn(
+          checkInId,
+          'freeflow-sync',
+          status,
+          Math.max(0, Date.now() - checkInStartedAt),
+        );
+      }
+    };
 
     try {
       const channels = await pool.query<ChannelRow>(
@@ -458,6 +472,12 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             }
             failed = true;
             await recordIssue(pool, runId, channel.youtube_channel_id, 'request_failed');
+            options.sentry?.captureException(error, {
+              requestId: runId,
+              job: 'sync',
+              channelId: channel.youtube_channel_id,
+              reason: 'request_failed',
+            });
             options.logger?.warn('import.channel.failed', {
               runId,
               channelId: channel.youtube_channel_id,
@@ -470,6 +490,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       }
       if (failed) {
         await markRunFailed(pool, runId);
+        finishCheckIn('error');
         options.logger?.warn('import.run.failed', { runId, status: 'failed' });
         return { runId, status: 'failed' };
       }
@@ -477,6 +498,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
         `UPDATE import_runs SET status = 'completed', finished_at = now() WHERE id = $1`,
         [runId],
       );
+      finishCheckIn('ok');
       options.logger?.info('import.run.completed', { runId, status: 'completed' });
       return { runId, status: 'completed' };
     } catch (error) {
@@ -485,6 +507,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       } catch {
         options.logger?.warn('import.run.failure_not_recorded', { runId });
       }
+      finishCheckIn('error');
       options.logger?.error('import.run.failed', error, { runId, status: 'failed' });
       return { runId, status: 'failed' };
     }

@@ -64,6 +64,7 @@ forwarded host or protocol disagrees.
 | `BETTER_AUTH_SECRET` | Empty; per-process development fallback | Set | Set | Required in staging and production `web` | Secret | None |
 | `YOUTUBE_API_KEY` | Empty | Sync worker; optional web | Sync worker; optional web | Required for `sync`; optional for web source checks | Secret | None |
 | `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
+| `SENTRY_ENVIRONMENT` | Empty | `staging` | `production` | Optional | Server-only | None |
 | Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
 | Pool connect timeout | `5000 ms` | `5000 ms` | `5000 ms` | Required (fixed) | Server-only | `5000 ms` |
 | Pool idle timeout | `30000 ms` | `30000 ms` | `30000 ms` | Required (fixed) | Server-only | `30000 ms` |
@@ -220,7 +221,7 @@ connectivity shows a retryable online-required state and fabricates no results.
 Playback uses the privacy-enhanced YouTube embed from
 `https://www.youtube-nocookie.com/embed/`. Google and YouTube may receive
 browser and network information and video requests when a visitor starts
-playback. Freeflow adds no custom product analytics or telemetry.
+playback. Freeflow adds no custom product analytics or user-tracking telemetry.
 
 ## Daily routine and preferences
 
@@ -279,14 +280,29 @@ page re-checks the authenticated session before every action, and unauthorised
 actions redirect with 303 to `/admin/login` without changing data.
 
 Railway Hobby platform-log retention is 7 days. That is the operator answer
-recorded for #23 and can be re-checked in the Railway dashboard. Error
-reporting is inert in this release: `SENTRY_DSN` is not set and Sentry
-retention is not active. Ticket #24 recommends enabling Sentry later with
-Developer plan 30-day retention or Team plan 90-day retention, using a secret
-environment setting only. Never add a DSN or Sentry secret to the repository.
-`scripts/secrets` scans the repository for committed secrets. Runtime logs,
-audit metadata and exports are redacted by the logger and retention tests; the
-audit writers omit passwords, tokens, cookies, DSNs and connection strings.
+recorded for #23 and can be re-checked in the Railway dashboard.
+
+Sentry server-side error reporting is active in ticket #24 for errors only.
+`SENTRY_DSN` is set by the operator in the platform secret store;
+`SENTRY_ENVIRONMENT` names the environment and is optional. Sentry captures
+unhandled exceptions, admin action failures, sync failures, retention failures,
+and startup and readiness failures. It records error diagnostics and stack
+frames with the deployment revision, route id, method, status and request id.
+It does not collect preferences, favourites, daily selection, recommendation
+history, search text, cookies, Authorization headers, admin request bodies,
+passwords, API keys or DSNs. Before capture, the logger and Sentry sanitise the
+error name and message, strip query strings and query parameters and keep only
+a pathname; database URLs, Sentry DSNs and bearer tokens are redacted. Sentry
+runs server-side only: there is no session replay, no user feedback, no
+profiling, no custom analytics events and no client breadcrumbs with DOM or
+interaction data. Delivery is time-bounded, events are dropped when the
+transport is slow or unavailable, and there are no retries. The Sentry plan and
+retention are confirmed by the operator in Sentry settings; this runbook does
+not invent a plan or number. Never add a DSN or Sentry secret to the repository
+or source control. `scripts/secrets` scans the repository for committed
+secrets. No SLA is claimed. There is no user tracking. Runtime logs, audit
+metadata and exports are redacted by the logger and retention tests; the audit
+writers omit passwords, tokens, cookies, DSNs and connection strings.
 
 Privacy and data requests live at `/privacy/data-request`. The server stores no
 public-user favourites, preferences or recommendation history; these live only

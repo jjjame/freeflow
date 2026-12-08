@@ -113,6 +113,8 @@ connection string and is never echoed into documentation or logs.
 | `DATABASE_SSL` | `require` when the connection leaves Railway private networking, otherwise `disable` |
 | `ORIGIN` | `https://freeflow-staging.up.railway.app` |
 | `BETTER_AUTH_SECRET` | Staging auth secret (secret) |
+| `SENTRY_DSN` | Staging Sentry DSN (secret, operator-managed) |
+| `SENTRY_ENVIRONMENT` | `staging` |
 | `PORT` | Platform-provided port |
 | `XFF_DEPTH` | `1` |
 | `PROTOCOL_HEADER` | `x-forwarded-proto` |
@@ -139,10 +141,15 @@ runs the compiled `build/sync.js` artifact emitted by `npm run build` and
 included in the image; the manual `make sync` target invokes the same npm script
 after building.
 
-Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and
-`YOUTUBE_API_BASE_URL` on the sync service. `YOUTUBE_API_KEY` is required on
-the sync service. The web service starts without it; setting it there
-optionally enables the admin manual source check. The key remains server-only.
+Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY`,
+`YOUTUBE_API_BASE_URL`, `SENTRY_DSN` and `SENTRY_ENVIRONMENT` on the sync
+service. `YOUTUBE_API_KEY` is required on the sync service. The web service
+starts without it; setting it there optionally enables the admin manual source
+check. The key remains server-only. The sync service requires `SENTRY_DSN` and
+`SENTRY_ENVIRONMENT=staging` for `freeflow-sync` check-ins and correct alert
+environment identification; both are operator-managed and carry no stored
+value in the repository. The cron monitor slug is `freeflow-sync`, matching the
+six-hour schedule above.
 
 The sync uses a PostgreSQL advisory lock. An overlapping run skips immediately
 instead of waiting, records a `skipped` run with reason `already_running`, and
@@ -162,6 +169,20 @@ run and `scripts/verify-sync-failure` to prove bounded retries, a recorded faile
 run, an unchanged public catalog and reconciliation of the same source identity.
 Both build the application, migrate a disposable database and never call the
 live YouTube API.
+
+## Observability, Sentry and alerting
+
+Sentry server-side error reporting is active in ticket #24. It is errors-only and server-side only: it captures unhandled exceptions, admin action failures, sync failures, retention failures, and startup and readiness failures. Each event carries the deployment revision as `release`, the environment as `environment`, and route id, method, status and request id tags. It never collects preferences, favourites, daily selection, recommendation history, search text, cookies, Authorization headers, admin request bodies, passwords, API keys or DSNs, and it attaches no user, request body, header, breadcrumb or URL field. Before capture, the server sanitises the error name and message, strips query strings and query parameters so only a pathname is kept, and redacts database URLs, Sentry DSNs and bearer tokens. There is no session replay, no user feedback, no profiling, no custom analytics events and no client breadcrumbs with DOM or interaction data. Delivery is server-side only with a short bounded timeout; a slow or unavailable transport drops events after one attempt, with no retry. Release is `RAILWAY_GIT_COMMIT_SHA` and environment is `SENTRY_ENVIRONMENT`. No SLA is claimed. There is no user tracking.
+
+The `freeflow-sync` cron monitor uses the six-hour schedule `0 */6 * * *` in UTC. The sync service sends start, success and failure check-ins to monitor slug `freeflow-sync`, so a failed import reports a failed check-in instead of silence. The `freeflow-uptime` readiness monitor watches `/health/ready` and reports readiness failures. The operator alert destination is `ejieg.codew@allmail.net`; confirm the alert environment, monitor slug and notification destination in the Sentry dashboard.
+
+Railway remains the source for request and run ids, latency, failures, import outcomes and unavailable-source counts. Do not duplicate those metrics into Sentry. Railway dashboards show the observed staging baselines from 2026-12-08. They are observations, not targets, and cover the stated windows:
+
+- Last 24 hours: 370 requests (352 2xx, 4 3xx, 14 4xx, 0 5xx errors); the slowest bucket p95 latency is 341 ms.
+- Web over 24 hours: CPU max 0.0219 cores and average 0.0001 cores; memory current 0.0595 GB, average 0.0703 GB and max 0.1240 GB. These are resource usage observations, not capacity targets.
+- Sync over 168 hours: CPU max 0.1025 cores and memory max 0.1190 GB.
+
+The Sentry plan and retention are confirmed by the operator in Sentry settings; this runbook does not invent a plan or retention number.
 
 ## Source availability operations
 
@@ -229,7 +250,7 @@ connectivity shows a retryable online-required state and fabricates no results.
 Playback uses the privacy-enhanced YouTube embed from
 `https://www.youtube-nocookie.com/embed/`. Google and YouTube may receive
 browser and network information and video requests when a visitor starts
-playback. Freeflow adds no custom product analytics or telemetry.
+playback. Freeflow adds no custom product analytics or user-tracking telemetry.
 
 ## Browser-local favourites and visitor data
 
@@ -350,15 +371,9 @@ tokens or secrets are written to audit metadata or exports. The page re-checks
 the authenticated session before every action, and unauthorised actions
 redirect with 303 to `/admin/login` without a mutation.
 
-Railway Hobby platform-log retention is 7 days, as supplied by the operator
-answer for #23; it must be re-checked in the Railway dashboard before release.
-`SENTRY_DSN` is not set and Sentry retention is not active. Ticket #24
-recommends later Sentry enablement with Developer plan 30-day retention or Team
-plan 90-day retention through a secret environment setting. Never add a DSN or Sentry secret to the
-repository. `scripts/secrets` scans the repository for committed secrets.
-Runtime logs, audit metadata and exports are redacted by the logger and
-retention tests; the audit writers omit passwords, tokens, cookies, DSNs and
-connection strings.
+Railway Hobby platform-log retention is 7 days, as supplied by the operator answer for #23; it must be re-checked in the Railway dashboard before release.
+
+Sentry server-side error reporting is active in ticket #24 for errors only. `SENTRY_DSN` is set by the operator as a platform secret; `SENTRY_ENVIRONMENT` identifies the environment. Set both for the web and sync services. Sentry captures unhandled exceptions, admin action failures, sync failures, retention failures, and startup and readiness failures. It excludes visitor preferences, favourites, daily selection, recommendation history, search text, cookies, Authorization headers, admin request bodies, passwords, API keys and DSNs. Query strings are stripped so only a pathname remains. The Sentry plan and retention are confirmed by the operator in Sentry settings; no fixed plan or number is invented here. Secret handling: never add a DSN or SENTRY_DSN to the repository or source control. `scripts/secrets` scans the repository for committed secrets. Runtime logs, audit metadata and exports are redacted by the logger and retention tests; the audit writers omit passwords, tokens, cookies, DSNs and connection strings.
 
 The visitor data request is at `/privacy/data-request`. The server stores no
 public-user favourites, preferences, daily selection or recommendation history;

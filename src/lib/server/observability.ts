@@ -1,3 +1,6 @@
+import { isHttpError, isRedirect } from '@sveltejs/kit';
+import { randomUUID } from 'node:crypto';
+
 export interface RequestLogInput {
   requestId: string;
   method: string;
@@ -28,20 +31,39 @@ export interface AdminAuthorizationDenialInput {
 }
 
 export function createRequestId(): string {
-  throw new Error('not implemented');
+  return randomUUID();
 }
 
 export function buildRequestLog(input: RequestLogInput): RequestLog {
-  void input;
-  throw new Error('not implemented');
+  return {
+    event: 'http.request',
+    requestId: input.requestId,
+    method: input.method,
+    routeId: input.routeId,
+    status: input.status,
+    durationMs: input.durationMs,
+  };
 }
 
 export function shouldCaptureException(input: ExceptionDecisionInput): boolean {
-  void input;
-  throw new Error('not implemented');
+  if (isRedirect(input.error)) {
+    return false;
+  }
+  if (isHttpError(input.error)) {
+    return input.error.status >= 500;
+  }
+  return true;
 }
 
 export function isAdminAuthorizationDenial(input: AdminAuthorizationDenialInput): boolean {
-  void input;
-  throw new Error('not implemented');
+  if (input.method.toUpperCase() === 'GET') {
+    return false;
+  }
+  if (input.status !== 303) {
+    return false;
+  }
+  if (input.location !== '/admin/login') {
+    return false;
+  }
+  return /(?:^|\/)admin(?:\/|$)/.test(input.routeId);
 }
