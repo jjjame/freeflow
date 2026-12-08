@@ -45,6 +45,10 @@
         ],
         "environment": { "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1" },
         "codemode": false
+      },
+      "sentry": {
+        "type": "remote",
+        "url": "https://mcp.sentry.dev/mcp"
       }
     }
   }
