@@ -4,7 +4,6 @@ import { createLogger } from './logger';
 import { runRetentionPurge } from './retention';
 import { createSentryClient } from './sentry';
 
-const config = loadConfig('jobs', process.env);
 const logger = createLogger({ role: 'jobs', identifier: 'retention' });
 const sentry = createSentryClient({
   dsn: process.env.SENTRY_DSN,
@@ -13,6 +12,7 @@ const sentry = createSentryClient({
 });
 
 try {
+  const config = loadConfig('jobs', process.env);
   const result = await runRetentionPurge(
     config.databaseUrl,
     { now: new Date(), actorUserId: null, trigger: 'scheduled' },

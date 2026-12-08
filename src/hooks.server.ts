@@ -113,6 +113,7 @@ export const handleError: HandleServerError = ({ error, event, status, message }
         method: event.request.method,
         status,
         requestId: event.locals.requestId,
+        path: event.url.pathname,
       });
     }
   }
