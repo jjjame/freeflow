@@ -18,6 +18,8 @@
   let fallbackShareUrl = $state('');
   let favourite = $state(false);
   let favouriteMessage = $state('');
+  let online = $state(true);
+  let playbackMessage = $state('');
 
   const available = $derived(data.routine.sourceStatus === 'available');
   const tagGroups = $derived(groupRoutineTags(data.routine.tags));
@@ -39,6 +41,15 @@
       loadTimer = undefined;
       playerState = 'error';
     }, 5000);
+  }
+
+  function retryPlayback() {
+    if (!navigator.onLine) {
+      playbackMessage = 'You are still offline. Reconnect before retrying playback.';
+      return;
+    }
+    playbackMessage = '';
+    play();
   }
 
   function handlePlayerLoad() {
@@ -111,10 +122,23 @@
     favourite = getLocalStore()
       .readFavourites()
       .some((entry) => entry.id === data.routine.id);
+    online = navigator.onLine;
+    const updateConnection = () => {
+      online = navigator.onLine;
+      if (online) {
+        playbackMessage = '';
+      }
+    };
     window.addEventListener('message', handlePlayerMessage);
+    window.addEventListener('online', updateConnection);
+    window.addEventListener('offline', updateConnection);
+    const connectionCheck = setInterval(updateConnection, 1000);
     return () => {
       clearLoadTimer();
+      clearInterval(connectionCheck);
       window.removeEventListener('message', handlePlayerMessage);
+      window.removeEventListener('online', updateConnection);
+      window.removeEventListener('offline', updateConnection);
     };
   });
 </script>
@@ -175,11 +199,20 @@
           onload={handlePlayerLoad}
         ></iframe>
       {/key}
+      {#if !online}
+        <div role="alert">
+          <p>The video player lost its internet connection. Playback is not available offline.</p>
+          <button type="button" onclick={retryPlayback}>Retry playback</button>
+        </div>
+      {/if}
     {:else}
       <div role="alert">
         <p>The video player could not start.</p>
-        <button type="button" onclick={play}>Retry playback</button>
+        <button type="button" onclick={retryPlayback}>Retry playback</button>
       </div>
+    {/if}
+    {#if playbackMessage}
+      <p role="status">{playbackMessage}</p>
     {/if}
   {:else}
     <p role="status">The source is currently unavailable.</p>

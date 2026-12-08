@@ -215,6 +215,22 @@ A published source-unavailable routine keeps its stable URL and replaces
 playback with the unavailable explanation; drafts, unpublished routines and
 disabled channels still return not-found.
 
+## Installable web app and connectivity
+
+Freeflow ships a web app manifest at `/manifest.webmanifest` with the name
+`Freeflow`, `standalone` display, theme and background colours, and 192x192 and
+512x512 SVG icons under `/icons/`. Installation is browser-controlled, and
+Freeflow registers no offline service worker.
+
+Installation adds no offline catalog or offline video. The catalog and YouTube
+playback are online experiences that need an internet connection. Lost
+connectivity shows a retryable online-required state and fabricates no results.
+
+Playback uses the privacy-enhanced YouTube embed from
+`https://www.youtube-nocookie.com/embed/`. Google and YouTube may receive
+browser and network information and video requests when a visitor starts
+playback. Freeflow adds no custom product analytics or telemetry.
+
 ## Browser-local favourites and visitor data
 
 Visitors add and remove favourites without an account, and each routine is
