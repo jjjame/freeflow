@@ -81,6 +81,14 @@ async function channelCount(youtubeChannelId: string): Promise<number> {
   return Number(rows[0]?.count);
 }
 
+async function channelCountForDisplayName(displayName: string): Promise<number> {
+  const rows = await queryRows(
+    'SELECT count(*)::int AS count FROM channels WHERE display_name = $1',
+    [displayName],
+  );
+  return Number(rows[0]?.count);
+}
+
 async function channelIdFor(youtubeChannelId: string): Promise<string> {
   const rows = await queryRows('SELECT id FROM channels WHERE youtube_channel_id = $1', [
     youtubeChannelId,
@@ -609,7 +617,7 @@ test('shows a validation message for empty input and preserves the display name'
   expect(html).toContain('id="channels-error"');
   expect(html).toContain('role="alert"');
   expect(html).toContain(`value="${displayName}"`);
-  expect(await channelCount('')).toBe(0);
+  expect(await channelCountForDisplayName(displayName)).toBe(0);
 });
 
 test('rejects a whitespace-only channel URL and preserves the submitted values', async ({
