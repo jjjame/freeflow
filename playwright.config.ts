@@ -63,6 +63,68 @@ export default defineConfig({
         'e2e-source-check-restore': ['available', 'available', 'available'],
         'e2e-source-check-fail': ['error', 'error', 'error'],
       }),
+      YOUTUBE_CHANNEL_LOOKUP_FIXTURES: JSON.stringify({
+        'handle:e2e-resolved': {
+          status: 'resolved',
+          candidates: [
+            {
+              channelId: 'UCe2eResolvedChannel0001',
+              displayName: 'Resolved Fixture Channel',
+              handle: 'e2e-resolved',
+            },
+          ],
+        },
+        'handle:e2e-custom': { status: 'no_match' },
+        'username:e2e-custom': {
+          status: 'resolved',
+          candidates: [
+            {
+              channelId: 'UCe2eCustomChannel000001',
+              displayName: 'Custom Fixture Channel',
+              handle: null,
+            },
+          ],
+        },
+        'username:e2e-username': {
+          status: 'resolved',
+          candidates: [
+            {
+              channelId: 'UCe2eUsernameChannel0001',
+              displayName: 'Username Fixture Channel',
+              handle: null,
+            },
+          ],
+        },
+        'handle:e2e-none': { status: 'no_match' },
+        'username:e2e-none': { status: 'no_match' },
+        'handle:e2e-failed': { status: 'unavailable', reason: 'request_failed' },
+        'handle:e2e-malformed': { status: 'unavailable', reason: 'invalid_response' },
+        'handle:e2e-multi': {
+          status: 'resolved',
+          candidates: [
+            {
+              channelId: 'UCe2eMultiFirstChannel01',
+              displayName: '<img src=x onerror="alert(\'candidate\')"> First Candidate',
+              handle: 'e2e-multi',
+            },
+            {
+              channelId: 'UCe2eMultiSecondChannel1',
+              displayName: 'Second Candidate',
+              handle: 'e2e-multi',
+            },
+          ],
+        },
+        'handle:e2e-encoded': {
+          status: 'resolved',
+          candidates: [
+            {
+              channelId: 'UCe2eEncodedChannel00001',
+              displayName: '<img src=x onerror="alert(\'encoded\')"> Encoded Fixture',
+              handle: 'e2e-encoded',
+            },
+          ],
+        },
+      }),
     },
   },
 });
