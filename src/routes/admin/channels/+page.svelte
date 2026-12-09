@@ -197,6 +197,7 @@
     border: 1px solid;
     display: grid;
     gap: 1rem;
+    min-inline-size: 0;
     padding: 1rem;
   }
 
@@ -211,10 +212,12 @@
     display: flex;
     gap: 0.5rem;
     justify-content: flex-start;
+    min-inline-size: 0;
   }
 
   label {
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
   input,
