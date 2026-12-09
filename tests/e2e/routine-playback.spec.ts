@@ -496,7 +496,14 @@ test('play, share and source controls are keyboard reachable with visible focus'
 test('the player error retry control is keyboard reachable with visible focus and activates with Space', async ({
   page,
 }) => {
-  await openRoutine(page, playerErrorDocument(150));
+  let embedRequests = 0;
+  await page.route('https://www.youtube-nocookie.com/**', (route) => {
+    embedRequests += 1;
+    const body = embedRequests === 1 ? playerErrorDocument(150) : blankPlayerDocument;
+    return route.fulfill({ status: 200, contentType: 'text/html', body });
+  });
+  const response = await page.goto(routinePath);
+  expect(response?.status()).toBe(200);
   await clickPlay(page);
   await expect(playerAlert(page)).toBeVisible();
   const retry = retryControl(page);
