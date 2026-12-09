@@ -65,10 +65,10 @@ These defects are visible in the source and are independent of the unproven root
   accepted only from `https://www.youtube-nocookie.com`
   (`src/routes/routines/[id]/+page.svelte:55-60`, `src/lib/player.ts:12,19-33`).
 
-## Existing browser tests that assert the wrong timeout behaviour
+## Pre-fix browser tests that asserted the wrong timeout behaviour
 
-`tests/e2e/routine-playback.spec.ts` contains these tests, which assert the timeout error that
-ticket 03 must replace:
+The pre-fix suite contained these tests in `tests/e2e/routine-playback.spec.ts`, which asserted
+the timeout error that ticket 03 replaced:
 
 - `shows a bounded playback error when the player does not load`
 - `shows a bounded error when the player reports ready but never starts playing`
@@ -80,14 +80,16 @@ corresponding behaviour documentation update.
 
 ## After fix
 
-App-side after result. The locked browser suite reproduces the following behaviour with a stubbed
-player in Chromium and Firefox on the local host; the WebKit variants run in CI only. This record
-claims no real-source after result, no staging run and no local WebKit run for the fix.
+App-side after result. The locked Playwright suite defines and asserts the following app-side
+behaviour with a stubbed player, and the Chromium, Firefox and WebKit projects run in CI on the
+merge commit. This record claims no real-source after result, no staging run and no local browser
+run for the fix.
 
 - Before the facade click the routine page still renders no iframe and makes no YouTube request.
 - After the click the embed URL carries `enablejsapi=1`, `origin` equal to the canonical app origin
   (`http://127.0.0.1:4173` in the e2e run) and `playsinline=1`, and it carries no `autoplay`
-  parameter. Media starts only through the player control.
+  parameter. The stubbed suite does not observe media start; media-start behaviour is exercised
+  only by the real-source staging record.
 - The fixed five-second timeout is removed. A never-ready player and a ready-but-idle player stay
   in the player area with no timeout error; the never-ready player shows a visible loading status
   and keeps the source link.
