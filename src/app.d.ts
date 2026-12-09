@@ -11,6 +11,8 @@ declare global {
       clientAddress: string;
       databaseUrl: string;
       databaseSsl: DatabaseSslMode;
+      youtubeApiKey?: string;
+      youtubeApiBaseUrl?: string;
       requestId: string;
     }
   }

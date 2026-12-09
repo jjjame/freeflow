@@ -53,6 +53,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.clientAddress = context.clientAddress;
   event.locals.databaseUrl = config.databaseUrl;
   event.locals.databaseSsl = config.databaseSsl;
+  event.locals.youtubeApiKey = config.youtubeApiKey;
+  event.locals.youtubeApiBaseUrl = config.youtubeApiBaseUrl;
 
   const requestId = createRequestId();
   event.locals.requestId = requestId;

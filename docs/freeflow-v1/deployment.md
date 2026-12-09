@@ -113,6 +113,8 @@ connection string and is never echoed into documentation or logs.
 | `DATABASE_SSL` | `require` when the connection leaves Railway private networking, otherwise `disable` |
 | `ORIGIN` | `https://freeflow-staging.up.railway.app` |
 | `BETTER_AUTH_SECRET` | Staging auth secret (secret) |
+| `YOUTUBE_API_KEY` | Optional staging lookup key (secret); missing or blank keeps manual fallback |
+| `YOUTUBE_API_BASE_URL` | Optional; defaults to `https://www.googleapis.com/youtube/v3` |
 | `SENTRY_DSN` | Staging Sentry DSN (secret, operator-managed) |
 | `SENTRY_ENVIRONMENT` | `staging` |
 | `PORT` | Platform-provided port |
@@ -144,12 +146,16 @@ after building.
 Set `DATABASE_URL`, `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY`,
 `YOUTUBE_API_BASE_URL`, `SENTRY_DSN` and `SENTRY_ENVIRONMENT` on the sync
 service. `YOUTUBE_API_KEY` is required on the sync service. The web service
-starts without it; setting it there optionally enables the admin manual source
-check. The key remains server-only. The sync service requires `SENTRY_DSN` and
-`SENTRY_ENVIRONMENT=staging` for `freeflow-sync` check-ins and correct alert
-environment identification; both are operator-managed and carry no stored
-value in the repository. The cron monitor slug is `freeflow-sync`, matching the
-six-hour schedule above.
+starts without it; setting it there optionally enables admin channel lookup and
+the manual source check. A missing, blank or invalid web key keeps manual
+channel-ID entry available and never blocks startup. The key remains server-only.
+`YOUTUBE_API_BASE_URL` is optional for web and sync, defaults to the official
+`https://www.googleapis.com/youtube/v3`, may be overridden outside production,
+and must be the official endpoint in production. The sync service requires
+`SENTRY_DSN` and `SENTRY_ENVIRONMENT=staging` for `freeflow-sync` check-ins and
+correct alert environment identification; both are operator-managed and carry no
+stored value in the repository. The cron monitor slug is `freeflow-sync`,
+matching the six-hour schedule above.
 
 The sync uses a PostgreSQL advisory lock. An overlapping run skips immediately
 instead of waiting, records a `skipped` run with reason `already_running`, and
@@ -204,10 +210,12 @@ counts, and can run a manual source check on a routine. Each successful manual
 check writes a `routine.source.checked` audit event with the previous and new
 source status.
 
-The admin manual source check uses the optional web-service `YOUTUBE_API_KEY`.
-Production always calls the official `https://www.googleapis.com/youtube/v3`
-base and ignores any non-official override. Without the key the manual check is
-unavailable, and the scheduled sync remains the refresh path.
+The admin manual source check and channel-handle lookup use the optional
+web-service `YOUTUBE_API_KEY`. Production always calls the official
+`https://www.googleapis.com/youtube/v3` base and rejects any non-official
+override. Without the key the manual source check is unavailable and channel
+handles fall back to manual channel-ID registration, and the scheduled sync
+remains the refresh path.
 
 ## Routine playback and privacy
 

@@ -29,6 +29,7 @@ export const tagKind = pgEnum('tag_kind', [
 export const channels = pgTable('channels', {
   id: uuid('id').defaultRandom().primaryKey(),
   youtubeChannelId: text('youtube_channel_id').notNull().unique(),
+  youtubeHandle: text('youtube_handle'),
   displayName: text('display_name').notNull(),
   enabled: boolean('enabled').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

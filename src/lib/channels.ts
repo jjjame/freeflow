@@ -3,6 +3,7 @@ import type { TagKind } from './taxonomy';
 export interface ChannelRecord {
   id: string;
   youtubeChannelId: string;
+  youtubeHandle: string | null;
   displayName: string;
   enabled: boolean;
   createdAt: string;
