@@ -313,17 +313,6 @@ async function openManualEntry(page: Page): Promise<Locator> {
   return manualInput;
 }
 
-async function fillManualRegistration(
-  page: Page,
-  youtubeChannelId: string,
-  displayName: string,
-): Promise<void> {
-  const form = registerForm(page);
-  const manualInput = await openManualEntry(page);
-  await manualInput.fill(youtubeChannelId);
-  await form.getByLabel('Display name', { exact: true }).fill(displayName);
-}
-
 async function expectValidationAlert(page: Page): Promise<Locator> {
   const alert = page.locator('#channels-error');
   await expect(alert).toHaveAttribute('role', 'alert');
