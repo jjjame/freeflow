@@ -191,9 +191,10 @@ until the visitor activates the control. Activation embeds the official player
 from `https://www.youtube-nocookie.com/embed/`, and the original source link
 stays available as an alternative.
 
-A player error or a player that does not start playback within five seconds shows
-an alert with a Retry playback button; the routine metadata and source link stay
-visible.
+A real player error, including the 101 and 150 embedding-blocked codes, shows an
+alert with a Retry playback button; the routine metadata and source link stay
+visible. A slow or not-yet-ready player stays in the loading state and is not
+replaced by an error on elapsed time alone.
 Only messages from the exact `https://www.youtube-nocookie.com` origin affect
 the player, and no video is downloaded or rehosted. The Share routine control
 uses the native share sheet when the device provides it and sends only the

@@ -15,7 +15,9 @@ import {
 const routinePath = `/routines/${PUBLISHED_ROUTINE_ID}`;
 const sourceUrl = `https://www.youtube.com/watch?v=${PUBLISHED_YOUTUBE_ID}`;
 const embedOrigin = 'https://www.youtube-nocookie.com';
+const appOrigin = 'http://127.0.0.1:4173';
 const embedPath = `/embed/${PUBLISHED_YOUTUBE_ID}`;
+const legacyTimeoutWait = 6000;
 
 const blankPlayerDocument = '<!doctype html><html><body>Player</body></html>';
 
@@ -33,10 +35,16 @@ async function stubPlayer(page: Page, body = blankPlayerDocument): Promise<void>
   );
 }
 
-async function openRoutine(page: Page): Promise<void> {
-  await stubPlayer(page);
+async function openRoutine(page: Page, body = blankPlayerDocument): Promise<void> {
+  await stubPlayer(page, body);
   const response = await page.goto(routinePath);
   expect(response?.status()).toBe(200);
+}
+
+function collectPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
 }
 
 function playControl(page: Page): Locator {
@@ -56,7 +64,19 @@ function playerFrame(page: Page): Locator {
 }
 
 function playerAlert(page: Page): Locator {
-  return page.getByRole('alert').filter({ hasText: /player|playback|video/i });
+  return page
+    .getByRole('alert')
+    .filter({ hasText: /player|playback|video|embedding|youtube/i });
+}
+
+function loadingStatus(page: Page): Locator {
+  return page.getByRole('status').filter({ hasText: /loading/i });
+}
+
+function sourceUnavailableStatus(page: Page): Locator {
+  return page
+    .getByRole('status')
+    .filter({ hasText: /source (?:is )?(?:currently )?unavailable/i });
 }
 
 function editorialGroup(page: Page, label: string): Locator {
@@ -71,6 +91,27 @@ async function clickPlay(page: Page): Promise<void> {
 async function clickShare(page: Page): Promise<void> {
   await expect(shareControl(page)).toBeVisible();
   await shareControl(page).click();
+}
+
+async function expectEmbedConfiguration(frame: Locator): Promise<void> {
+  const source = (await frame.getAttribute('src')) ?? '';
+  const url = new URL(source);
+  expect(url.origin).toBe(embedOrigin);
+  expect(url.pathname).toBe(embedPath);
+  expect(url.searchParams.get('enablejsapi')).toBe('1');
+  expect(url.searchParams.get('origin')).toBe(appOrigin);
+  expect(url.searchParams.get('playsinline')).toBe('1');
+  expect(url.searchParams.has('autoplay')).toBe(false);
+  expect(source).not.toContain('autoplay');
+}
+
+async function expectRoutineMetadata(page: Page): Promise<void> {
+  const main = page.getByRole('main');
+  await expect(main).toContainText(PUBLISHED_ROUTINE_TITLE);
+  await expect(main).toContainText(PUBLISHED_ROUTINE_CHANNEL);
+  await expect(main).toContainText(PUBLISHED_ROUTINE_DURATION_LABEL);
+  await expect(main).toContainText(UPPER_BODY_TAG.name);
+  await expect(page.locator(`a[href="${sourceUrl}"]`)).toBeVisible();
 }
 
 async function tabUntilFocused(page: Page, target: Locator, maximumSteps = 200): Promise<void> {
@@ -135,21 +176,21 @@ test('shows editorial detail, source link, share action and a click-to-play faca
   expect(youtubeRequests).toEqual([]);
 });
 
-test('loads the privacy-enhanced player after activation with accessible frame semantics', async ({
+test('loads exactly one configured player after activation with accessible frame semantics', async ({
   page,
 }) => {
+  const pageErrors = collectPageErrors(page);
   await openRoutine(page);
   await clickPlay(page);
   const frame = playerFrame(page);
   await expect(frame).toHaveCount(1);
-  const source = (await frame.getAttribute('src')) ?? '';
-  const url = new URL(source);
-  expect(url.origin).toBe(embedOrigin);
-  expect(url.pathname).toBe(embedPath);
+  await expectEmbedConfiguration(frame);
   const title = (await frame.getAttribute('title')) ?? '';
   expect(title.trim()).not.toBe('');
   expect(await frame.getAttribute('allowfullscreen')).not.toBeNull();
   await expect(page.locator('video')).toHaveCount(0);
+  await expect(loadingStatus(page)).toBeVisible();
+  expect(pageErrors).toEqual([]);
 });
 
 test('shares the absolute routine URL through the native share sheet when available', async ({
@@ -216,9 +257,62 @@ test('exposes a selectable routine URL when clipboard writing fails', async ({ p
   await expect(selectable).toHaveValue(absoluteUrl);
 });
 
-test('shows a player error with metadata, a working retry and the source action', async ({
+const couldNotStartCodes = [2, 5, 100, 42];
+const embeddingBlockedCodes = [101, 150];
+
+for (const code of couldNotStartCodes) {
+  test(`shows a player-could-not-start error with retry, metadata and no page error for code ${code}`, async ({
+    page,
+  }) => {
+    const pageErrors = collectPageErrors(page);
+    let embedRequests = 0;
+    await page.route('https://www.youtube-nocookie.com/**', (route) => {
+      embedRequests += 1;
+      const body = embedRequests === 1 ? playerErrorDocument(code) : blankPlayerDocument;
+      return route.fulfill({ status: 200, contentType: 'text/html', body });
+    });
+    const response = await page.goto(routinePath);
+    expect(response?.status()).toBe(200);
+    await clickPlay(page);
+    const alert = playerAlert(page);
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText(/could not start/i);
+    await expect(retryControl(page)).toBeVisible();
+    await expectRoutineMetadata(page);
+    await expect(sourceUnavailableStatus(page)).toHaveCount(0);
+    await retryControl(page).click();
+    await expect(alert).toHaveCount(0);
+    await expect(loadingStatus(page)).toBeVisible();
+    expect(embedRequests).toBeGreaterThanOrEqual(2);
+    expect(pageErrors).toEqual([]);
+  });
+}
+
+for (const code of embeddingBlockedCodes) {
+  test(`explains blocked embedding and directs the visitor to YouTube for code ${code}`, async ({
+    page,
+  }) => {
+    const pageErrors = collectPageErrors(page);
+    await openRoutine(page, playerErrorDocument(code));
+    await clickPlay(page);
+    const alert = playerAlert(page);
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText(/embedding/i);
+    await expect(alert).toContainText(/youtube/i);
+    await expect(retryControl(page)).toBeVisible();
+    await expectRoutineMetadata(page);
+    await expect(page.locator(`a[href="${sourceUrl}"]`)).toHaveText(
+      'View original on YouTube',
+    );
+    await expect(sourceUnavailableStatus(page)).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+}
+
+test('retry returns to loading, reinitialises the player without autoplay and does not reload the page', async ({
   page,
 }) => {
+  const pageErrors = collectPageErrors(page);
   let embedRequests = 0;
   await page.route('https://www.youtube-nocookie.com/**', (route) => {
     embedRequests += 1;
@@ -228,22 +322,26 @@ test('shows a player error with metadata, a working retry and the source action'
   const response = await page.goto(routinePath);
   expect(response?.status()).toBe(200);
   await clickPlay(page);
-  const alert = playerAlert(page);
-  await expect(alert).toBeVisible();
-  const main = page.getByRole('main');
-  await expect(main).toContainText(PUBLISHED_ROUTINE_TITLE);
-  await expect(main).toContainText(PUBLISHED_ROUTINE_CHANNEL);
-  await expect(main).toContainText(PUBLISHED_ROUTINE_DURATION_LABEL);
-  await expect(main).toContainText(UPPER_BODY_TAG.name);
-  await expect(page.locator(`a[href="${sourceUrl}"]`)).toBeVisible();
-  const retry = retryControl(page);
-  await tabUntilFocused(page, retry);
-  await expect(retry).toBeFocused();
-  await expectVisibleFocus(retry);
-  await page.keyboard.press('Space');
+  await expect(playerAlert(page)).toBeVisible();
+  await page.evaluate(() => {
+    (window as unknown as { __playbackRetryMarker?: string }).__playbackRetryMarker =
+      'same-document';
+  });
+  await retryControl(page).click();
   await expect(playerAlert(page)).toHaveCount(0);
-  await expect(playerFrame(page)).toHaveCount(1);
+  const frame = playerFrame(page);
+  await expect(frame).toHaveCount(1);
+  await expectEmbedConfiguration(frame);
   expect(embedRequests).toBeGreaterThanOrEqual(2);
+  const marker = await page.evaluate(
+    () => (window as unknown as { __playbackRetryMarker?: string }).__playbackRetryMarker,
+  );
+  expect(marker).toBe('same-document');
+  await expect(loadingStatus(page)).toBeVisible();
+  await page.waitForTimeout(legacyTimeoutWait);
+  await expect(loadingStatus(page)).toBeVisible();
+  await expect(playerAlert(page)).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
 });
 
 test('ignores player messages from an untrusted origin', async ({ page }) => {
@@ -255,43 +353,33 @@ test('ignores player messages from an untrusted origin', async ({ page }) => {
   await expect(playerAlert(page)).toHaveCount(0);
 });
 
-test('shows a bounded playback error when the player does not load', async ({ page }) => {
-  let release: () => void = () => {};
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route('https://www.youtube-nocookie.com/**', async (route) => {
-    await gate;
-    await route.fulfill({ status: 200, contentType: 'text/html', body: blankPlayerDocument });
-  });
-  try {
-    const response = await page.goto(routinePath);
-    expect(response?.status()).toBe(200);
-    await clickPlay(page);
-    await expect(playerAlert(page)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByRole('main')).toContainText(PUBLISHED_ROUTINE_TITLE);
-  } finally {
-    release();
-  }
-});
-
-test('shows a bounded error when the player reports ready but never starts playing', async ({
+test('keeps a never-ready player loading beyond five seconds without a timeout error', async ({
   page,
 }) => {
-  await stubPlayer(page, playerReadyWithoutPlaybackDocument());
-  const response = await page.goto(routinePath);
-  expect(response?.status()).toBe(200);
+  const pageErrors = collectPageErrors(page);
+  await openRoutine(page);
   await clickPlay(page);
   await expect(playerFrame(page)).toHaveCount(1);
-  const alert = playerAlert(page);
-  await expect(alert).toBeVisible({ timeout: 15000 });
-  await expect(retryControl(page)).toBeVisible();
-  await expect(page.locator(`a[href="${sourceUrl}"]`)).toBeVisible();
-  const main = page.getByRole('main');
-  await expect(main).toContainText(PUBLISHED_ROUTINE_TITLE);
-  await expect(main).toContainText(PUBLISHED_ROUTINE_CHANNEL);
-  await expect(main).toContainText(PUBLISHED_ROUTINE_DURATION_LABEL);
-  await expect(main).toContainText(UPPER_BODY_TAG.name);
+  await page.waitForTimeout(legacyTimeoutWait);
+  await expect(playerAlert(page)).toHaveCount(0);
+  await expect(loadingStatus(page)).toBeVisible();
+  await expect(playerFrame(page)).toHaveCount(1);
+  await expectRoutineMetadata(page);
+  expect(pageErrors).toEqual([]);
+});
+
+test('keeps a ready player that has not started playing free of a timeout error', async ({
+  page,
+}) => {
+  const pageErrors = collectPageErrors(page);
+  await openRoutine(page, playerReadyWithoutPlaybackDocument());
+  await clickPlay(page);
+  await expect(playerFrame(page)).toHaveCount(1);
+  await page.waitForTimeout(legacyTimeoutWait);
+  await expect(playerAlert(page)).toHaveCount(0);
+  await expect(playerFrame(page)).toHaveCount(1);
+  await expectRoutineMetadata(page);
+  expect(pageErrors).toEqual([]);
 });
 
 test('a slow embed does not block catalog navigation', async ({ page }) => {
@@ -352,7 +440,9 @@ test('limits the CSP to the required YouTube frame origins and no rehosted media
   await expect(page.locator('video')).toHaveCount(0);
   await clickPlay(page);
   const source = (await playerFrame(page).getAttribute('src')) ?? '';
-  expect(new URL(source).origin).toBe(embedOrigin);
+  const embedUrl = new URL(source);
+  expect(embedUrl.origin).toBe(embedOrigin);
+  expect(embedUrl.searchParams.has('autoplay')).toBe(false);
   expect(mediaRequests).toEqual([]);
 });
 
@@ -364,12 +454,20 @@ test('the click-to-play facade has no axe accessibility violations', async ({ pa
   expect(results.violations).toEqual([]);
 });
 
-test('the player error state has no axe accessibility violations', async ({ page }) => {
-  await stubPlayer(page, playerErrorDocument(150));
-  const response = await page.goto(routinePath);
-  expect(response?.status()).toBe(200);
+test('the player loading state has no axe accessibility violations', async ({ page }) => {
+  await openRoutine(page);
   await clickPlay(page);
-  await expect(playerAlert(page)).toBeVisible();
+  await expect(loadingStatus(page)).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test('the player error state has no axe accessibility violations', async ({ page }) => {
+  await openRoutine(page, playerErrorDocument(150));
+  await clickPlay(page);
+  const alert = playerAlert(page);
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(/embedding/i);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
@@ -393,6 +491,52 @@ test('play, share and source controls are keyboard reachable with visible focus'
   await expectVisibleFocus(play);
   await page.keyboard.press('Enter');
   await expect(playerFrame(page)).toHaveCount(1);
+});
+
+test('the player error retry control is keyboard reachable with visible focus and activates with Space', async ({
+  page,
+}) => {
+  let embedRequests = 0;
+  await page.route('https://www.youtube-nocookie.com/**', (route) => {
+    embedRequests += 1;
+    const body = embedRequests === 1 ? playerErrorDocument(150) : blankPlayerDocument;
+    return route.fulfill({ status: 200, contentType: 'text/html', body });
+  });
+  const response = await page.goto(routinePath);
+  expect(response?.status()).toBe(200);
+  await clickPlay(page);
+  await expect(playerAlert(page)).toBeVisible();
+  const retry = retryControl(page);
+  await tabUntilFocused(page, retry);
+  await expect(retry).toBeFocused();
+  await expectVisibleFocus(retry);
+  await page.keyboard.press('Space');
+  await expect(playerAlert(page)).toHaveCount(0);
+  await expect(playerFrame(page)).toHaveCount(1);
+  await expect(loadingStatus(page)).toBeVisible();
+});
+
+test('keeps the player error and fallback controls usable at a narrow touch viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openRoutine(page, playerErrorDocument(150));
+  await clickPlay(page);
+  const alert = playerAlert(page);
+  await expect(alert).toBeVisible();
+  await expect(alert).toContainText(/embedding/i);
+  const controls = [retryControl(page), page.locator(`a[href="${sourceUrl}"]`)];
+  for (const control of controls) {
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  const overflowsHorizontally = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  );
+  expect(overflowsHorizontally).toBe(false);
 });
 
 test('avoids horizontal overflow and keeps controls at touch size on a narrow viewport', async ({

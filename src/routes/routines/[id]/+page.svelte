@@ -2,18 +2,18 @@
   import { onMount } from 'svelte';
   import { formatDuration } from '$lib/catalog';
   import { getLocalStore } from '$lib/local-data';
-  import { buildEmbedUrl, buildWatchUrl, hasPlaybackStarted, parsePlayerEvent } from '$lib/player';
+  import { buildEmbedUrl, buildWatchUrl, describePlayerError, parsePlayerEvent } from '$lib/player';
   import { buildRoutineShareUrl, groupRoutineTags } from '$lib/routine-detail';
   import type { PageData } from './$types';
 
-  type PlayerState = 'idle' | 'playing' | 'error';
+  type PlayerState = 'idle' | 'loading' | 'ready' | 'playing' | 'error';
 
   let { data }: { data: PageData } = $props();
 
   let playerState = $state<PlayerState>('idle');
   let playerAttempt = $state(0);
-  let loadTimer: ReturnType<typeof setTimeout> | undefined;
   let playerFrame = $state<HTMLIFrameElement | undefined>(undefined);
+  let playerErrorMessage = $state('');
   let shareMessage = $state('');
   let fallbackShareUrl = $state('');
   let favourite = $state(false);
@@ -24,23 +24,11 @@
   const available = $derived(data.routine.sourceStatus === 'available');
   const tagGroups = $derived(groupRoutineTags(data.routine.tags));
   const watchUrl = $derived(buildWatchUrl(data.routine.youtubeVideoId));
-  const embedUrl = $derived(buildEmbedUrl(data.routine.youtubeVideoId));
-
-  function clearLoadTimer() {
-    if (loadTimer !== undefined) {
-      clearTimeout(loadTimer);
-      loadTimer = undefined;
-    }
-  }
+  const embedUrl = $derived(buildEmbedUrl(data.routine.youtubeVideoId, data.origin));
 
   function play() {
-    clearLoadTimer();
     playerAttempt += 1;
-    playerState = 'playing';
-    loadTimer = setTimeout(() => {
-      loadTimer = undefined;
-      playerState = 'error';
-    }, 5000);
+    playerState = 'loading';
   }
 
   function retryPlayback() {
@@ -60,16 +48,25 @@
   }
 
   function handlePlayerMessage(event: MessageEvent) {
-    if (playerFrame && event.source !== playerFrame.contentWindow) {
-      return;
-    }
-    if (hasPlaybackStarted(event.origin, event.data)) {
-      clearLoadTimer();
+    if (!playerFrame || event.source !== playerFrame.contentWindow) {
       return;
     }
     const playerEvent = parsePlayerEvent(event.origin, event.data);
-    if (playerEvent?.type === 'error') {
-      clearLoadTimer();
+    if (!playerEvent) {
+      return;
+    }
+    if (playerEvent.type === 'playing') {
+      playerState = 'playing';
+      return;
+    }
+    if (playerEvent.type === 'ready') {
+      if (playerState === 'loading') {
+        playerState = 'ready';
+      }
+      return;
+    }
+    if (playerEvent.type === 'error') {
+      playerErrorMessage = describePlayerError(playerEvent.code ?? 0).message;
       playerState = 'error';
     }
   }
@@ -134,7 +131,6 @@
     window.addEventListener('offline', updateConnection);
     const connectionCheck = setInterval(updateConnection, 1000);
     return () => {
-      clearLoadTimer();
       clearInterval(connectionCheck);
       window.removeEventListener('message', handlePlayerMessage);
       window.removeEventListener('online', updateConnection);
@@ -188,7 +184,12 @@
   {#if available}
     {#if playerState === 'idle'}
       <button type="button" class="play" onclick={play}>Play video</button>
-    {:else if playerState === 'playing'}
+    {:else if playerState === 'error'}
+      <div role="alert">
+        <p>{playerErrorMessage}</p>
+        <button type="button" onclick={retryPlayback}>Retry playback</button>
+      </div>
+    {:else}
       {#key playerAttempt}
         <iframe
           bind:this={playerFrame}
@@ -199,17 +200,15 @@
           onload={handlePlayerLoad}
         ></iframe>
       {/key}
+      {#if playerState === 'loading'}
+        <p role="status">Loading player…</p>
+      {/if}
       {#if !online}
         <div role="alert">
           <p>The video player lost its internet connection. Playback is not available offline.</p>
           <button type="button" onclick={retryPlayback}>Retry playback</button>
         </div>
       {/if}
-    {:else}
-      <div role="alert">
-        <p>The video player could not start.</p>
-        <button type="button" onclick={retryPlayback}>Retry playback</button>
-      </div>
     {/if}
     {#if playbackMessage}
       <p role="status">{playbackMessage}</p>

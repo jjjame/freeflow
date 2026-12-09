@@ -2,12 +2,34 @@ export interface PlayerReadyEvent {
   type: 'ready';
 }
 
+export interface PlayerPlayingEvent {
+  type: 'playing';
+}
+
 export interface PlayerErrorEvent {
   type: 'error';
   code: number | null;
 }
 
-export type PlayerEvent = PlayerReadyEvent | PlayerErrorEvent;
+export type PlayerEvent = PlayerReadyEvent | PlayerPlayingEvent | PlayerErrorEvent;
+
+export interface PlayerErrorDescription {
+  kind: 'embedding-blocked' | 'could-not-start';
+  message: string;
+}
+
+export function describePlayerError(code: number): PlayerErrorDescription {
+  if (code === 101 || code === 150) {
+    return {
+      kind: 'embedding-blocked',
+      message: 'Embedding is blocked for this video. Watch it on YouTube through the source link.',
+    };
+  }
+  return {
+    kind: 'could-not-start',
+    message: 'The video player could not start. Retry playback or watch it on YouTube.',
+  };
+}
 
 const embedOrigin = 'https://www.youtube-nocookie.com';
 
@@ -38,8 +60,12 @@ export function buildWatchUrl(videoId: string): string {
   return url.toString();
 }
 
-export function buildEmbedUrl(videoId: string): string {
-  return `${embedOrigin}/embed/${encodeURIComponent(videoId)}?enablejsapi=1&autoplay=1`;
+export function buildEmbedUrl(videoId: string, origin: string): string {
+  const url = new URL(`${embedOrigin}/embed/${encodeURIComponent(videoId)}`);
+  url.searchParams.set('enablejsapi', '1');
+  url.searchParams.set('origin', origin);
+  url.searchParams.set('playsinline', '1');
+  return url.toString();
 }
 
 export function parsePlayerEvent(origin: string, data: unknown): PlayerEvent | null {
@@ -50,13 +76,11 @@ export function parsePlayerEvent(origin: string, data: unknown): PlayerEvent | n
   if (message.event === 'onReady') {
     return { type: 'ready' };
   }
+  if (message.event === 'onStateChange' && message.info === 1) {
+    return { type: 'playing' };
+  }
   if (message.event === 'onError' && typeof message.info === 'number') {
     return { type: 'error', code: message.info };
   }
   return null;
-}
-
-export function hasPlaybackStarted(origin: string, data: unknown): boolean {
-  const message = parsePlayerMessage(origin, data);
-  return message?.event === 'onStateChange' && message.info === 1;
 }

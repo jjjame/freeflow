@@ -12,6 +12,7 @@ import {
 const routinePath = `/routines/${PUBLISHED_ROUTINE_ID}`;
 const sourceUrl = `https://www.youtube.com/watch?v=${PUBLISHED_YOUTUBE_ID}`;
 const neverReadyPlayerDocument = '<!doctype html><html><body>Player</body></html>';
+const legacyTimeoutWait = 6000;
 
 function playControl(page: Page): Locator {
   return page.getByRole('button', { name: 'Play video' });
@@ -25,8 +26,18 @@ function playerFrame(page: Page): Locator {
   return page.locator('iframe');
 }
 
+function loadingStatus(page: Page): Locator {
+  return page.getByRole('status').filter({ hasText: /loading/i });
+}
+
 function playbackError(page: Page): Locator {
   return page.getByRole('alert').filter({ hasText: 'The video player could not start.' });
+}
+
+function collectPageErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return errors;
 }
 
 async function openNeverReadyRoutine(page: Page): Promise<void> {
@@ -38,23 +49,20 @@ async function openNeverReadyRoutine(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle');
 }
 
-async function triggerBoundedPlaybackError(page: Page): Promise<void> {
+test('keeps the never-ready player loading after the facade click without a timeout error', async ({
+  page,
+}) => {
+  const pageErrors = collectPageErrors(page);
   await openNeverReadyRoutine(page);
   await expect(playerFrame(page)).toHaveCount(0);
   await expect(playControl(page)).toBeVisible();
   await playControl(page).click();
-  await expect(playerFrame(page)).toHaveCount(1, { timeout: 10000 });
-  await expect(playbackError(page)).toBeVisible({ timeout: 15000 });
-}
-
-test('characterises the never-ready player as a bounded error after the facade click', async ({
-  page,
-}) => {
-  await triggerBoundedPlaybackError(page);
-
-  await expect(playbackError(page)).toBeVisible();
-  await expect(retryControl(page)).toBeVisible();
-  await expect(playerFrame(page)).toHaveCount(0);
+  await expect(playerFrame(page)).toHaveCount(1);
+  await page.waitForTimeout(legacyTimeoutWait);
+  await expect(loadingStatus(page)).toBeVisible();
+  await expect(playbackError(page)).toHaveCount(0);
+  await expect(retryControl(page)).toHaveCount(0);
+  await expect(playerFrame(page)).toHaveCount(1);
 
   const main = page.getByRole('main');
   await expect(main).toContainText(PUBLISHED_ROUTINE_TITLE);
@@ -66,13 +74,19 @@ test('characterises the never-ready player as a bounded error after the facade c
   const sourceLink = page.locator(`a[href="${sourceUrl}"]`);
   await expect(sourceLink).toBeVisible();
   await expect(sourceLink).toHaveText('View original on YouTube');
+  expect(pageErrors).toEqual([]);
 });
 
-test('keeps discovery, routine detail and daily selection usable while the player is stuck and errored', async ({
+test('keeps discovery, routine detail and daily selection usable while the player is stuck and loading', async ({
   page,
 }) => {
-  await triggerBoundedPlaybackError(page);
-  await expect(playbackError(page)).toBeVisible();
+  const pageErrors = collectPageErrors(page);
+  await openNeverReadyRoutine(page);
+  await playControl(page).click();
+  await expect(playerFrame(page)).toHaveCount(1);
+  await page.waitForTimeout(legacyTimeoutWait);
+  await expect(loadingStatus(page)).toBeVisible();
+  await expect(playbackError(page)).toHaveCount(0);
 
   const primaryNavigation = page.getByRole('navigation', { name: 'Primary' });
   await primaryNavigation.getByRole('link', { name: 'Freeflow' }).click();
@@ -88,4 +102,5 @@ test('keeps discovery, routine detail and daily selection usable while the playe
   await expect(
     page.getByText(/page not found|internal server error|something went wrong/i),
   ).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
 });

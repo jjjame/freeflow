@@ -65,10 +65,10 @@ These defects are visible in the source and are independent of the unproven root
   accepted only from `https://www.youtube-nocookie.com`
   (`src/routes/routines/[id]/+page.svelte:55-60`, `src/lib/player.ts:12,19-33`).
 
-## Existing browser tests that assert the wrong timeout behaviour
+## Pre-fix browser tests that asserted the wrong timeout behaviour
 
-`tests/e2e/routine-playback.spec.ts` contains these tests, which assert the timeout error that
-ticket 03 must replace:
+The pre-fix suite contained these tests in `tests/e2e/routine-playback.spec.ts`, which asserted
+the timeout error that ticket 03 replaced:
 
 - `shows a bounded playback error when the player does not load`
 - `shows a bounded error when the player reports ready but never starts playing`
@@ -77,3 +77,28 @@ ticket 03 must replace:
 
 Ticket 03 (`#80`, https://github.com/jjjame/freeflow/issues/80) owns the playback fix and the
 corresponding behaviour documentation update.
+
+## After fix
+
+App-side after result. The locked Playwright suite defines and asserts the following app-side
+behaviour with a stubbed player, and the Chromium, Firefox and WebKit projects run in CI on the
+merge commit. This record claims no real-source after result, no staging run and no local browser
+run for the fix.
+
+- Before the facade click the routine page still renders no iframe and makes no YouTube request.
+- After the click the embed URL carries `enablejsapi=1`, `origin` equal to the canonical app origin
+  (`http://127.0.0.1:4173` in the e2e run) and `playsinline=1`, and it carries no `autoplay`
+  parameter. The stubbed suite does not observe media start; media-start behaviour is exercised
+  only by the real-source staging record.
+- The fixed five-second timeout is removed. A never-ready player and a ready-but-idle player stay
+  in the player area with no timeout error; the never-ready player shows a visible loading status
+  and keeps the source link.
+- Player error 101 and 150 show an embedding-blocked explanation that directs the visitor to
+  YouTube, with the routine metadata, the "View original on YouTube" source link and a Retry
+  action remaining visible.
+- Player errors 2, 5, 100 and unknown codes show the mapped "The video player could not start."
+  error with Retry, the routine metadata and the source link.
+- Retry returns to loading, reinitialises the player without an autoplay parameter and does not
+  reload the page.
+- The source-unavailable lifecycle is unchanged and a client-only playback failure changes neither
+  publication nor source status.
