@@ -288,13 +288,13 @@ describe('channel lookup unavailable outcomes', () => {
   );
 
   it('maps a thrown network error to request_failed without throwing', async () => {
-    const fetch = (async () => {
+    const injectedFetch = (async () => {
       throw new Error('network down');
     }) as typeof fetch;
 
     const result = await resolveChannelLookup(
       { target: 'handle', handle },
-      lookupOptions({ fetch }),
+      lookupOptions({ fetch: injectedFetch }),
     );
 
     expect(result).toEqual({
@@ -305,7 +305,7 @@ describe('channel lookup unavailable outcomes', () => {
   });
 
   it('maps malformed JSON to invalid_response', async () => {
-    const fetch = (async () =>
+    const injectedFetch = (async () =>
       new Response('not json', {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -313,7 +313,7 @@ describe('channel lookup unavailable outcomes', () => {
 
     const result = await resolveChannelLookup(
       { target: 'handle', handle },
-      lookupOptions({ fetch }),
+      lookupOptions({ fetch: injectedFetch }),
     );
 
     expect(result).toEqual({
@@ -346,7 +346,7 @@ describe('channel lookup unavailable outcomes', () => {
 
 describe('channel lookup logging', () => {
   it('logs only the failure reason and source kind without the submitted values or key', async () => {
-    const fetch = (async () => {
+    const injectedFetch = (async () => {
       throw new Error('network down');
     }) as typeof fetch;
     const logs: unknown[] = [];
@@ -364,7 +364,7 @@ describe('channel lookup logging', () => {
 
     const result = await resolveChannelLookup(
       { target: 'handle', handle },
-      lookupOptions({ fetch, logger: isolatedLogger }),
+      lookupOptions({ fetch: injectedFetch, logger: isolatedLogger }),
     );
 
     expect(result).toEqual({
@@ -453,14 +453,14 @@ describe('channel lookup fixtures', () => {
       );
       process.chdir(temporaryDirectory);
       const requested: string[] = [];
-      const fetch = (async (input: RequestInfo | URL) => {
+      const injectedFetch = (async (input: RequestInfo | URL) => {
         requested.push(String(input));
         throw new Error('fetch must not run for fixtures');
       }) as typeof fetch;
 
       const result = await resolveChannelLookup(
         { target: 'handle', handle: 'e2e-resolved' },
-        { baseUrl, fetch, env: { NODE_ENV: 'test' } },
+        { baseUrl, fetch: injectedFetch, env: { NODE_ENV: 'test' } },
       );
 
       expect(result).toEqual({
