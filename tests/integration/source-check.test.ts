@@ -74,10 +74,11 @@ async function createFreshActor(): Promise<{ id: string; email: string }> {
 
 async function createChannel() {
   const channel = await registerChannel(TEST_DATABASE_URL, {
-    youtubeChannelId: `UC-${randomUUID()}`,
+    youtubeChannelId: `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`,
     displayName: `Source Check Channel ${randomUUID()}`,
     defaults: [],
     actorUserId: await seededAdminId(),
+    method: 'manual',
   });
   createdChannelIds.add(channel.id);
   return channel;

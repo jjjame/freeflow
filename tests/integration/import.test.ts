@@ -65,7 +65,7 @@ function uniqueToken(): string {
 }
 
 function uniqueChannelId(): string {
-  return `UC-${randomUUID()}`;
+  return `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`;
 }
 
 function uniqueVideoId(): string {
@@ -106,6 +106,7 @@ async function registerFixtureChannel(
     displayName: `Import Channel ${uniqueToken()}`,
     defaults,
     actorUserId: await seededAdminId(),
+    method: 'manual',
   });
   createdChannelIds.add(channel.id);
   return channel;

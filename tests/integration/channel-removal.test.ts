@@ -67,7 +67,7 @@ function uniqueToken(): string {
 }
 
 function uniqueYoutubeChannelId(): string {
-  return `UC-${randomUUID()}`;
+  return `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`;
 }
 
 function uniqueVideoId(): string {
@@ -106,6 +106,7 @@ async function createChannelFixture(): Promise<ChannelFixture> {
     displayName: `Channel Removal ${uniqueToken()}`,
     defaults: [],
     actorUserId: await seededAdminId(),
+    method: 'manual',
   });
   createdChannelIds.add(channel.id);
   return {

@@ -109,7 +109,7 @@ function uniqueVideoId(): string {
 }
 
 function uniqueYoutubeChannelId(): string {
-  return `UC-${randomUUID()}`;
+  return `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`;
 }
 
 async function seededAdminId(): Promise<string> {
@@ -146,6 +146,7 @@ async function createReviewChannel(youtubeChannelId = uniqueYoutubeChannelId()) 
     displayName: `Review Channel ${randomUUID()}`,
     defaults: [],
     actorUserId: await seededAdminId(),
+    method: 'manual',
   });
   createdChannelIds.add(channel.id);
   return channel;

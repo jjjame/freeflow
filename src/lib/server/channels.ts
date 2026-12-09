@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { isCanonicalChannelId } from '../channel-identity';
 import {
   isValidYoutubeChannelId,
   normalizeChannelDisplayName,
@@ -19,6 +20,7 @@ export interface RegisterChannelInput {
   displayName: string;
   defaults: ChannelDefaultInput[];
   actorUserId: string;
+  method: 'lookup-single' | 'manual';
 }
 
 export interface UpdateChannelDefaultsInput {
@@ -44,11 +46,13 @@ export type ChannelErrorCode = 'invalid' | 'duplicate' | 'not_found' | 'conflict
 
 export class ChannelError extends Error {
   readonly code: ChannelErrorCode;
+  readonly displayName?: string;
 
-  constructor(code: ChannelErrorCode) {
+  constructor(code: ChannelErrorCode, displayName?: string) {
     super(code);
     this.name = 'ChannelError';
     this.code = code;
+    this.displayName = displayName;
   }
 }
 
@@ -216,7 +220,7 @@ export async function registerChannel(
 ): Promise<ChannelWithDefaults> {
   const youtubeChannelId = normalizeYoutubeChannelId(input.youtubeChannelId);
   const displayName = normalizeChannelDisplayName(input.displayName);
-  if (!isValidYoutubeChannelId(youtubeChannelId) || !displayName) {
+  if (!isCanonicalChannelId(youtubeChannelId) || !displayName) {
     throw new ChannelError('invalid');
   }
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
@@ -224,12 +228,12 @@ export async function registerChannel(
   try {
     await client.query('BEGIN');
     const defaults = await validateDefaultTags(client, input.defaults);
-    const existing = await client.query(
-      'SELECT 1 FROM channels WHERE youtube_channel_id = $1 LIMIT 1',
+    const existing = await client.query<{ display_name: string }>(
+      'SELECT display_name FROM channels WHERE youtube_channel_id = $1 LIMIT 1',
       [youtubeChannelId],
     );
     if (existing.rowCount) {
-      throw new ChannelError('duplicate');
+      throw new ChannelError('duplicate', existing.rows[0]?.display_name);
     }
     const inserted = await client.query<ChannelRow>(
       `INSERT INTO channels (youtube_channel_id, display_name) VALUES ($1, $2)
@@ -253,6 +257,7 @@ export async function registerChannel(
       metadata: {
         channelId: row.id,
         youtubeChannelId: row.youtube_channel_id,
+        method: input.method,
         defaults,
       },
     });
@@ -260,6 +265,13 @@ export async function registerChannel(
     return { ...toChannel(row), defaults };
   } catch (error) {
     await client.query('ROLLBACK');
+    if (!(error instanceof ChannelError) && databaseErrorCode(error) === '23505') {
+      const existing = await client.query<{ display_name: string }>(
+        'SELECT display_name FROM channels WHERE youtube_channel_id = $1 LIMIT 1',
+        [youtubeChannelId],
+      );
+      throw new ChannelError('duplicate', existing.rows[0]?.display_name);
+    }
     throw translateError(error, 'duplicate');
   } finally {
     client.release();
