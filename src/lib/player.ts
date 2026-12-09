@@ -9,6 +9,15 @@ export interface PlayerErrorEvent {
 
 export type PlayerEvent = PlayerReadyEvent | PlayerErrorEvent;
 
+export interface PlayerErrorDescription {
+  kind: 'embedding-blocked' | 'could-not-start';
+  message: string;
+}
+
+export function describePlayerError(code: number): PlayerErrorDescription {
+  throw new Error('not implemented');
+}
+
 const embedOrigin = 'https://www.youtube-nocookie.com';
 
 interface PlayerMessage {
