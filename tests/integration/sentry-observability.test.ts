@@ -66,7 +66,7 @@ async function query(text: string, values: unknown[] = []): Promise<Record<strin
 }
 
 function uniqueChannelId(): string {
-  return `UC-${randomUUID()}`;
+  return `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`;
 }
 
 function uniqueVideoId(): string {
@@ -88,6 +88,7 @@ async function registerFixtureChannel() {
     displayName: `Observability Channel ${randomUUID()}`,
     defaults: [],
     actorUserId: await seededAdminId(),
+    method: 'manual',
   });
   createdChannelIds.add(channel.id);
   return channel;

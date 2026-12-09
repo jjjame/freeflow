@@ -7,9 +7,10 @@ import {
   ChannelError,
   getChannelImportProfile,
   listChannels,
-  registerChannel,
+  registerChannel as registerChannelBase,
   updateChannelDefaults,
 } from '../../src/lib/server/channels';
+import type { RegisterChannelInput } from '../../src/lib/server/channels';
 import { TaxonomyError, createTag, deleteTag } from '../../src/lib/server/taxonomy';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 
@@ -31,8 +32,21 @@ interface DatabaseFailure {
 interface ChannelAuditMetadata {
   channelId: string;
   youtubeChannelId: string;
+  method?: string;
   defaults: Array<{ kind: string; tagId: string; tagName: string }>;
   previousDefaults?: Array<{ kind: string; tagId: string; tagName: string }>;
+}
+
+type RegisterChannelMethod = 'manual' | 'lookup-single';
+type RegisterChannelTestInput = Omit<RegisterChannelInput, 'method'> & {
+  method?: RegisterChannelMethod;
+};
+
+async function registerChannel(databaseUrl: string, input: RegisterChannelTestInput) {
+  return registerChannelBase(databaseUrl, {
+    ...input,
+    method: input.method ?? 'manual',
+  } as RegisterChannelInput);
 }
 
 async function query(text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
@@ -63,7 +77,12 @@ function uniqueSuffix(): string {
 }
 
 function uniqueYoutubeChannelId(): string {
-  return `UC-${randomUUID()}`;
+  return `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`;
+}
+
+async function tableCount(table: 'routines' | 'import_runs' | 'import_issues'): Promise<number> {
+  const rows = await query(`SELECT count(*)::int AS count FROM ${table}`);
+  return Number(rows[0]?.count);
 }
 
 async function createChannelTag(
@@ -875,6 +894,7 @@ describe('channel audit events', () => {
     expect(metadata).toMatchObject({
       channelId: channel.id,
       youtubeChannelId: channel.youtubeChannelId,
+      method: 'manual',
       defaults: [{ kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name }],
     });
     const serialised = JSON.stringify(metadata);
@@ -1023,5 +1043,166 @@ describe('channel audit events', () => {
     expect(await channelDefaultsRows(channel.id)).toEqual([
       { tag_id: bodyTag.id, kind: 'body_focus' },
     ]);
+  });
+});
+
+describe('channel registration identity and method', () => {
+  it('registers a strict canonical id and audits the manual method without the raw input', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+    const submittedChannelId = `  ${youtubeChannelId}  `;
+    const displayName = `Strict Manual ${uniqueSuffix()}`;
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: submittedChannelId,
+      displayName,
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'manual',
+    });
+
+    expect(channel.youtubeChannelId).toBe(youtubeChannelId);
+    expect(channel.displayName).toBe(displayName);
+    expect(await countChannels(youtubeChannelId)).toBe(1);
+
+    const events = await query(
+      "SELECT metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'channel.registered'",
+      [actor.id],
+    );
+    expect(events).toHaveLength(1);
+    const metadata = events[0]?.metadata as ChannelAuditMetadata;
+    expect(metadata).toMatchObject({
+      channelId: channel.id,
+      youtubeChannelId,
+      method: 'manual',
+      defaults: [],
+    });
+    const serialised = JSON.stringify(metadata);
+    expect(serialised).not.toContain(submittedChannelId);
+    expect(serialised).not.toContain('https://');
+    expect(serialised).not.toContain('http://');
+    expect(serialised).not.toContain('YOUTUBE_API_KEY');
+    expect(serialised).not.toContain(actor.password);
+  });
+
+  it('audits the lookup-single method for a URL registration', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId,
+      displayName: `Strict Url ${uniqueSuffix()}`,
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+    });
+
+    const events = await query(
+      "SELECT metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'channel.registered'",
+      [actor.id],
+    );
+    expect(events).toHaveLength(1);
+    const metadata = events[0]?.metadata as ChannelAuditMetadata;
+    expect(metadata).toMatchObject({
+      channelId: channel.id,
+      youtubeChannelId,
+      method: 'lookup-single',
+      defaults: [],
+    });
+    const serialised = JSON.stringify(metadata);
+    expect(serialised).not.toContain('youtube.com');
+    expect(serialised).not.toContain('https://');
+  });
+
+  it.each([
+    ['a 23-character', `UC${'a'.repeat(21)}`],
+    ['a 25-character', `UC${'a'.repeat(23)}`],
+  ])(
+    'rejects %s channel id without creating a channel or audit',
+    async (_label, youtubeChannelId) => {
+      const actor = await createFreshActor();
+
+      const error = await captureChannelError(
+        registerChannel(TEST_DATABASE_URL, {
+          youtubeChannelId,
+          displayName: `Wrong Length ${uniqueSuffix()}`,
+          defaults: [],
+          actorUserId: actor.id,
+        }),
+      );
+
+      expect(error.code).toBe('invalid');
+      expect(await countChannels(youtubeChannelId)).toBe(0);
+      expect(await auditCount(actor.id, 'channel.registered')).toBe(0);
+    },
+  );
+
+  it('rejects a legacy non-strict channel id without creating a channel or audit', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = `UC-${randomUUID()}`;
+
+    const error = await captureChannelError(
+      registerChannel(TEST_DATABASE_URL, {
+        youtubeChannelId,
+        displayName: `Legacy ${uniqueSuffix()}`,
+        defaults: [],
+        actorUserId: actor.id,
+      }),
+    );
+
+    expect(error.code).toBe('invalid');
+    expect(await countChannels(youtubeChannelId)).toBe(0);
+    expect(await auditCount(actor.id, 'channel.registered')).toBe(0);
+  });
+
+  it('creates no routines or import history when a channel is registered', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+    const before = {
+      routines: await tableCount('routines'),
+      importRuns: await tableCount('import_runs'),
+      importIssues: await tableCount('import_issues'),
+    };
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId,
+      displayName: `No Import ${uniqueSuffix()}`,
+      defaults: [],
+      actorUserId: actor.id,
+    });
+
+    expect(await tableCount('routines')).toBe(before.routines);
+    expect(await tableCount('import_runs')).toBe(before.importRuns);
+    expect(await tableCount('import_issues')).toBe(before.importIssues);
+    expect(await query('SELECT id FROM routines WHERE channel_id = $1', [channel.id])).toEqual([]);
+    expect(
+      await query('SELECT id FROM import_issues WHERE source_item_id = $1', [youtubeChannelId]),
+    ).toEqual([]);
+  });
+
+  it('creates one channel and one audit for concurrent duplicate submissions', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+    const input = {
+      youtubeChannelId,
+      displayName: `Concurrent ${uniqueSuffix()}`,
+      defaults: [],
+      actorUserId: actor.id,
+    };
+
+    const results = await Promise.allSettled([
+      registerChannel(TEST_DATABASE_URL, input),
+      registerChannel(TEST_DATABASE_URL, input),
+    ]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const rejected = results.find((result) => result.status === 'rejected');
+    if (rejected?.status !== 'rejected') {
+      throw new Error('Expected a rejected concurrent registration');
+    }
+    expect(rejected.reason).toBeInstanceOf(ChannelError);
+    expect((rejected.reason as ChannelError).code).toBe('duplicate');
+    expect(await countChannels(youtubeChannelId)).toBe(1);
+    expect(await auditCount(actor.id, 'channel.registered')).toBe(1);
   });
 });

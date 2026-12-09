@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
-import { CHANNEL_YOUTUBE_ID } from '../../src/lib/catalog-fixture';
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { createAdminAccount, setAdminDisabled } from '../../src/lib/server/admin';
 import { createTag } from '../../src/lib/server/taxonomy';
@@ -15,9 +14,6 @@ test.describe.configure({ mode: 'serial' });
 const seededAdmin = { email: 'admin@freeflow.test', password: 'freeflow-test-admin-password' };
 const e2eAdminPassword = 'freeflow-channels-e2e-password';
 const appOrigin = 'http://127.0.0.1:4173';
-const duplicateMessage = 'That YouTube channel is already allowlisted.';
-const invalidChannelIdMessage = 'Enter a valid YouTube channel ID.';
-const missingDisplayNameMessage = 'Enter a display name.';
 const invalidDefaultMessage = 'Choose valid default tags for each kind.';
 const unknownChannelMessage = 'The channel could not be found.';
 const disableChangedMessage = 'Channel disabled. Its published routines were unpublished.';
@@ -33,7 +29,11 @@ function uniqueSuffix(): string {
 }
 
 function uniqueYoutubeChannelId(): string {
-  return `UC-${randomUUID()}`;
+  return `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`;
+}
+
+function channelUrl(youtubeChannelId: string): string {
+  return `https://www.youtube.com/channel/${youtubeChannelId}`;
 }
 
 function uniqueEmail(label: string): string {
@@ -98,6 +98,33 @@ async function auditCountForYoutube(youtubeChannelId: string, action: string): P
     [action, youtubeChannelId],
   );
   return Number(rows[0]?.count);
+}
+
+async function routineCountForChannel(channelId: string): Promise<number> {
+  const rows = await queryRows(
+    'SELECT count(*)::int AS count FROM routines WHERE channel_id = $1',
+    [channelId],
+  );
+  return Number(rows[0]?.count);
+}
+
+async function importIssueCountForSource(sourceItemId: string): Promise<number> {
+  const rows = await queryRows(
+    'SELECT count(*)::int AS count FROM import_issues WHERE source_item_id = $1',
+    [sourceItemId],
+  );
+  return Number(rows[0]?.count);
+}
+
+async function registrationAuditMetadata(
+  youtubeChannelId: string,
+): Promise<Record<string, unknown>> {
+  const rows = await queryRows(
+    "SELECT metadata FROM audit_events WHERE action = 'channel.registered' AND metadata->>'youtubeChannelId' = $1",
+    [youtubeChannelId],
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0]?.metadata as Record<string, unknown>;
 }
 
 interface E2eChannelFixture {
@@ -266,14 +293,56 @@ async function submitAndWait(page: Page, button: Locator): Promise<number> {
   return response.status();
 }
 
-async function fillRegisterFields(
+async function fillUrlRegistration(
   page: Page,
   youtubeChannelId: string,
   displayName: string,
 ): Promise<void> {
   const form = registerForm(page);
-  await form.getByLabel('YouTube channel ID', { exact: true }).fill(youtubeChannelId);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(channelUrl(youtubeChannelId));
   await form.getByLabel('Display name', { exact: true }).fill(displayName);
+}
+
+async function openManualEntry(page: Page): Promise<Locator> {
+  const form = registerForm(page);
+  const manualInput = form.getByLabel('YouTube channel ID', { exact: true });
+  if (!(await manualInput.isVisible())) {
+    await form.getByText('Register with a channel ID', { exact: true }).click();
+  }
+  await expect(manualInput).toBeVisible();
+  return manualInput;
+}
+
+async function fillManualRegistration(
+  page: Page,
+  youtubeChannelId: string,
+  displayName: string,
+): Promise<void> {
+  const form = registerForm(page);
+  const manualInput = await openManualEntry(page);
+  await manualInput.fill(youtubeChannelId);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+}
+
+async function expectValidationAlert(page: Page): Promise<Locator> {
+  const alert = page.locator('#channels-error');
+  await expect(alert).toHaveAttribute('role', 'alert');
+  await expect(alert).toHaveAttribute('tabindex', '-1');
+  await expect(alert).toBeFocused();
+  await expect(alert).not.toHaveText('');
+  return alert;
+}
+
+async function postRegister(
+  page: Page,
+  form: Record<string, string>,
+  origin = appOrigin,
+): Promise<APIResponse> {
+  return page.request.post('/admin/channels?/register', {
+    form,
+    headers: { accept: 'text/html', origin },
+    maxRedirects: 0,
+  });
 }
 
 async function checkDefault(form: Locator, groupName: string, tagName: string): Promise<void> {
@@ -314,8 +383,16 @@ test('renders the channel allowlist form with labelled default groups and tag ch
 
   await openChannels(page);
   const form = registerForm(page);
-  await expect(form.getByLabel('YouTube channel ID', { exact: true })).toBeVisible();
-  await expect(form.getByLabel('Display name', { exact: true })).toBeVisible();
+  const urlInput = form.getByLabel('YouTube channel URL', { exact: true });
+  const displayNameInput = form.getByLabel('Display name', { exact: true });
+  await expect(urlInput).toBeVisible();
+  await expect(urlInput).toHaveAttribute('name', 'channelInput');
+  await expect(displayNameInput).toBeVisible();
+  await expect(displayNameInput).toHaveAttribute('name', 'displayName');
+  await expect(displayNameInput).toHaveJSProperty('required', true);
+  await expect(form.getByText('Register with a channel ID', { exact: true })).toBeVisible();
+  const manualInput = await openManualEntry(page);
+  await expect(manualInput).toHaveAttribute('name', 'manualChannelId');
   await expect(defaultGroup(form, 'Body focus defaults')).toBeVisible();
   await expect(defaultGroup(form, 'Discipline defaults')).toBeVisible();
   await expect(defaultGroup(form, 'Experience level defaults')).toBeVisible();
@@ -347,7 +424,7 @@ test('registers an allowlisted channel with defaults and audits the result', asy
 
   await openChannels(page);
   const form = registerForm(page);
-  await fillRegisterFields(page, youtubeChannelId, displayName);
+  await fillUrlRegistration(page, youtubeChannelId, displayName);
   await checkDefault(form, 'Body focus defaults', bodyTag.name);
   await checkDefault(form, 'Equipment defaults', equipmentTag.name);
   const status = await submitAndWait(
@@ -359,6 +436,13 @@ test('registers an allowlisted channel with defaults and audits the result', asy
   await expect(page.getByRole('heading', { name: displayName, exact: true })).toBeVisible();
   const item = channelItem(page, displayName);
   await expect(item).toHaveCount(1);
+  await expect(
+    item.getByText(`YouTube channel ID: ${youtubeChannelId}`, { exact: true }),
+  ).toBeVisible();
+  await expect(item.getByText('Status: Enabled', { exact: true })).toBeVisible();
+  await expect(
+    item.locator('input[name="channelInput"], input[name="manualChannelId"]'),
+  ).toHaveCount(0);
   await expect(item.getByText(/Last audited: channel\.registered/)).toBeVisible();
   const updateForm = updateFormFor(page, displayName);
   await expect(updateForm).toBeVisible();
@@ -404,9 +488,11 @@ test('registers an allowlisted channel with defaults and audits the result', asy
   expect(events).toHaveLength(1);
   const metadata = events[0]?.metadata as {
     youtubeChannelId: string;
+    method: string;
     defaults: Array<{ kind: string; tagId: string; tagName: string }>;
   };
   expect(metadata.youtubeChannelId).toBe(youtubeChannelId);
+  expect(metadata.method).toBe('lookup-single');
   expect(metadata.defaults).toEqual(
     expect.arrayContaining([
       { kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name },
@@ -414,46 +500,59 @@ test('registers an allowlisted channel with defaults and audits the result', asy
     ]),
   );
   const serialised = JSON.stringify(metadata);
+  expect(serialised).not.toContain(channelUrl(youtubeChannelId));
   expect(serialised).not.toContain(TEST_DATABASE_URL);
   expect(serialised).not.toContain(seededAdmin.password);
+  expect(await routineCountForChannel(channelId)).toBe(0);
+  expect(await importIssueCountForSource(youtubeChannelId)).toBe(0);
 });
 
-test('rejects a duplicate channel id and focuses the error alert', async ({ page }) => {
-  const suffix = uniqueSuffix();
-  const disciplineTag = await createFixtureTag('discipline', 'Duplicate Discipline', suffix);
-
-  await openChannels(page);
-  const form = registerForm(page);
-  await fillRegisterFields(page, CHANNEL_YOUTUBE_ID, `Duplicate Channel ${suffix}`);
-  await checkDefault(form, 'Discipline defaults', disciplineTag.name);
-  const status = await submitAndWait(
-    page,
-    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
-  );
-
-  expect(status).toBeGreaterThanOrEqual(400);
-  expect(status).toBeLessThan(500);
-  const alert = page.locator('#channels-error');
-  await expect(alert).toHaveAttribute('role', 'alert');
-  await expect(alert).toHaveAttribute('tabindex', '-1');
-  await expect(alert).toHaveText(duplicateMessage);
-  await expect(alert).toBeFocused();
-  const channelIdInput = registerForm(page).getByLabel('YouTube channel ID', { exact: true });
-  await expect(channelIdInput).toHaveAttribute('aria-invalid', 'true');
-  await expect(channelIdInput).toHaveAttribute('aria-describedby', /channels-error/);
-  expect(await channelCount(CHANNEL_YOUTUBE_ID)).toBe(1);
-  expect(await auditCountForYoutube(CHANNEL_YOUTUBE_ID, 'channel.registered')).toBe(0);
-});
-
-test('rejects a channel id outside the allowed pattern and focuses the error alert', async ({
+test('rejects a duplicate channel id, names the existing channel and creates nothing', async ({
   page,
 }) => {
   const suffix = uniqueSuffix();
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const existingDisplayName = `Duplicate Existing ${suffix}`;
+  const secondDisplayName = `Duplicate Second ${suffix}`;
+
+  await openChannels(page);
+  const firstForm = registerForm(page);
+  await fillUrlRegistration(page, youtubeChannelId, existingDisplayName);
+  const firstStatus = await submitAndWait(
+    page,
+    firstForm.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+  expect(firstStatus).toBeLessThan(400);
+  await expect(page.getByRole('heading', { name: existingDisplayName, exact: true })).toBeVisible();
+
+  const secondForm = registerForm(page);
+  await fillUrlRegistration(page, youtubeChannelId, secondDisplayName);
+  const duplicateStatus = await submitAndWait(
+    page,
+    secondForm.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(duplicateStatus).toBeGreaterThanOrEqual(400);
+  expect(duplicateStatus).toBeLessThan(500);
+  const alert = await expectValidationAlert(page);
+  await expect(alert).toContainText(existingDisplayName);
+  const channelIdInput = registerForm(page).getByLabel('YouTube channel URL', { exact: true });
+  await expect(channelIdInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(channelIdInput).toHaveAttribute('aria-describedby', /channels-error/);
+  await expect(channelIdInput).toHaveValue(channelUrl(youtubeChannelId));
+  expect(await channelCount(youtubeChannelId)).toBe(1);
+  expect(await auditCountForYoutube(youtubeChannelId, 'channel.registered')).toBe(1);
+});
+
+test('rejects a malformed channel id URL and focuses the error alert', async ({ page }) => {
+  const suffix = uniqueSuffix();
   const bodyTag = await createFixtureTag('body_focus', 'Invalid Id Body', suffix);
+  const submittedUrl = 'https://youtube.com/channel/UCshort';
 
   await openChannels(page);
   const form = registerForm(page);
-  await fillRegisterFields(page, 'ab', `Invalid Channel ${suffix}`);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(submittedUrl);
+  await form.getByLabel('Display name', { exact: true }).fill(`Invalid Channel ${suffix}`);
   await checkDefault(form, 'Body focus defaults', bodyTag.name);
   const status = await submitAndWait(
     page,
@@ -462,24 +561,159 @@ test('rejects a channel id outside the allowed pattern and focuses the error ale
 
   expect(status).toBeGreaterThanOrEqual(400);
   expect(status).toBeLessThan(500);
-  const alert = page.locator('#channels-error');
-  await expect(alert).toHaveText(invalidChannelIdMessage);
-  await expect(alert).toBeFocused();
-  const channelIdInput = registerForm(page).getByLabel('YouTube channel ID', { exact: true });
+  await expectValidationAlert(page);
+  const channelIdInput = registerForm(page).getByLabel('YouTube channel URL', { exact: true });
   await expect(channelIdInput).toHaveAttribute('aria-invalid', 'true');
   await expect(channelIdInput).toHaveAttribute('aria-describedby', /channels-error/);
-  expect(await channelCount('ab')).toBe(0);
+  await expect(channelIdInput).toHaveValue(submittedUrl);
+  expect(await channelCount('UCshort')).toBe(0);
 });
 
-test('rejects a whitespace-only display name and focuses the error alert', async ({ page }) => {
+test('rejects a whitespace-only display name and preserves the submitted values', async ({
+  page,
+}) => {
   const suffix = uniqueSuffix();
   const bodyTag = await createFixtureTag('body_focus', 'Missing Name Body', suffix);
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const submittedUrl = channelUrl(youtubeChannelId);
+  const submittedDisplayName = '   ';
+
+  await openChannels(page);
+  const form = registerForm(page);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(submittedUrl);
+  await form.getByLabel('Display name', { exact: true }).fill(submittedDisplayName);
+  await checkDefault(form, 'Body focus defaults', bodyTag.name);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+  await expectValidationAlert(page);
+  const refreshedForm = registerForm(page);
+  const displayNameInput = refreshedForm.getByLabel('Display name', { exact: true });
+  await expect(displayNameInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(displayNameInput).toHaveAttribute('aria-describedby', /channels-error/);
+  await expect(displayNameInput).toHaveValue(submittedDisplayName);
+  await expect(refreshedForm.getByLabel('YouTube channel URL', { exact: true })).toHaveValue(
+    submittedUrl,
+  );
+  expect(await channelCount(youtubeChannelId)).toBe(0);
+});
+
+test('shows a validation message for empty input and preserves the display name', async ({
+  page,
+}) => {
+  const suffix = uniqueSuffix();
+  const displayName = `Empty Input ${suffix}`;
+  await openChannels(page);
+
+  const response = await postRegister(page, {
+    channelInput: '',
+    manualChannelId: '',
+    displayName,
+  });
+
+  expect(response.status()).toBe(400);
+  const html = await response.text();
+  expect(html).toContain('id="channels-error"');
+  expect(html).toContain('role="alert"');
+  expect(html).toContain(`value="${displayName}"`);
+  expect(await channelCount('')).toBe(0);
+});
+
+test('rejects a whitespace-only channel URL and preserves the submitted values', async ({
+  page,
+}) => {
+  const suffix = uniqueSuffix();
+  const displayName = `Whitespace Url ${suffix}`;
+  const submittedUrl = '   ';
+
+  await openChannels(page);
+  const form = registerForm(page);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(submittedUrl);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+  await expectValidationAlert(page);
+  const refreshedForm = registerForm(page);
+  await expect(refreshedForm.getByLabel('YouTube channel URL', { exact: true })).toHaveValue(
+    submittedUrl,
+  );
+  await expect(refreshedForm.getByLabel('Display name', { exact: true })).toHaveValue(displayName);
+});
+
+test('rejects an unsupported channel URL and preserves the submitted values', async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const displayName = `Unsupported Url ${suffix}`;
+  const submittedUrl = 'https://youtube.com/@some-handle';
+
+  await openChannels(page);
+  const form = registerForm(page);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(submittedUrl);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+  await expectValidationAlert(page);
+  const refreshedForm = registerForm(page);
+  const urlInput = refreshedForm.getByLabel('YouTube channel URL', { exact: true });
+  await expect(urlInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(urlInput).toHaveValue(submittedUrl);
+  await expect(refreshedForm.getByLabel('Display name', { exact: true })).toHaveValue(displayName);
+});
+
+test('rejects both channel fields when both are filled and preserves the values', async ({
+  page,
+}) => {
+  const suffix = uniqueSuffix();
+  const displayName = `Both Fields ${suffix}`;
+  const urlChannelId = uniqueYoutubeChannelId();
+  const manualChannelId = uniqueYoutubeChannelId();
+
+  await openChannels(page);
+  const form = registerForm(page);
+  const manualInput = await openManualEntry(page);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(channelUrl(urlChannelId));
+  await manualInput.fill(manualChannelId);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+  await expectValidationAlert(page);
+  const refreshedForm = registerForm(page);
+  await expect(refreshedForm.getByLabel('YouTube channel URL', { exact: true })).toHaveValue(
+    channelUrl(urlChannelId),
+  );
+  await expect(await openManualEntry(page)).toHaveValue(manualChannelId);
+  await expect(refreshedForm.getByLabel('Display name', { exact: true })).toHaveValue(displayName);
+  expect(await channelCount(urlChannelId)).toBe(0);
+  expect(await channelCount(manualChannelId)).toBe(0);
+});
+
+test('directs a bare channel id in the URL field to manual entry', async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const displayName = `Bare Id ${suffix}`;
   const youtubeChannelId = uniqueYoutubeChannelId();
 
   await openChannels(page);
   const form = registerForm(page);
-  await fillRegisterFields(page, youtubeChannelId, '   ');
-  await checkDefault(form, 'Body focus defaults', bodyTag.name);
+  await form.getByLabel('YouTube channel URL', { exact: true }).fill(youtubeChannelId);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
   const status = await submitAndWait(
     page,
     form.getByRole('button', { name: 'Allowlist channel', exact: true }),
@@ -487,13 +721,140 @@ test('rejects a whitespace-only display name and focuses the error alert', async
 
   expect(status).toBeGreaterThanOrEqual(400);
   expect(status).toBeLessThan(500);
-  const alert = page.locator('#channels-error');
-  await expect(alert).toHaveText(missingDisplayNameMessage);
-  await expect(alert).toBeFocused();
+  const alert = await expectValidationAlert(page);
+  await expect(alert).toHaveText(/channel id/i);
+  const refreshedForm = registerForm(page);
+  await expect(refreshedForm.getByLabel('YouTube channel URL', { exact: true })).toHaveValue(
+    youtubeChannelId,
+  );
+  await expect(
+    refreshedForm.getByText('Register with a channel ID', { exact: true }),
+  ).toBeVisible();
+  expect(await channelCount(youtubeChannelId)).toBe(0);
+});
+
+test('rejects a malformed manual channel id and preserves the submitted values', async ({
+  page,
+}) => {
+  const suffix = uniqueSuffix();
+  const displayName = `Manual Malformed ${suffix}`;
+  const submittedChannelId = 'UCshort';
+
+  await openChannels(page);
+  const form = registerForm(page);
+  const manualInput = await openManualEntry(page);
+  await manualInput.fill(submittedChannelId);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+  await expectValidationAlert(page);
+  const refreshedManualInput = await openManualEntry(page);
+  await expect(refreshedManualInput).toHaveAttribute('aria-invalid', 'true');
+  await expect(refreshedManualInput).toHaveValue(submittedChannelId);
+  await expect(registerForm(page).getByLabel('Display name', { exact: true })).toHaveValue(
+    displayName,
+  );
+  expect(await channelCount(submittedChannelId)).toBe(0);
+});
+
+test('rejects a manual channel id with a whitespace-only display name and preserves both values', async ({
+  page,
+}) => {
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const submittedDisplayName = '   ';
+
+  await openChannels(page);
+  const form = registerForm(page);
+  const manualInput = await openManualEntry(page);
+  await manualInput.fill(youtubeChannelId);
+  await form.getByLabel('Display name', { exact: true }).fill(submittedDisplayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeGreaterThanOrEqual(400);
+  expect(status).toBeLessThan(500);
+  await expectValidationAlert(page);
+  const refreshedManualInput = await openManualEntry(page);
+  await expect(refreshedManualInput).toHaveValue(youtubeChannelId);
   const displayNameInput = registerForm(page).getByLabel('Display name', { exact: true });
   await expect(displayNameInput).toHaveAttribute('aria-invalid', 'true');
   await expect(displayNameInput).toHaveAttribute('aria-describedby', /channels-error/);
+  await expect(displayNameInput).toHaveValue(submittedDisplayName);
   expect(await channelCount(youtubeChannelId)).toBe(0);
+  expect(await auditCountForYoutube(youtubeChannelId, 'channel.registered')).toBe(0);
+});
+
+test('registers a channel through the manual disclosure and audits the manual method', async ({
+  page,
+}) => {
+  const suffix = uniqueSuffix();
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const displayName = `Manual Registered ${suffix}`;
+
+  await openChannels(page);
+  const form = registerForm(page);
+  const manualInput = await openManualEntry(page);
+  await manualInput.fill(youtubeChannelId);
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Allowlist channel', exact: true }),
+  );
+
+  expect(status).toBeLessThan(400);
+  await expect(page.getByRole('heading', { name: displayName, exact: true })).toBeVisible();
+  const item = channelItem(page, displayName);
+  await expect(item).toHaveCount(1);
+  await expect(
+    item.getByText(`YouTube channel ID: ${youtubeChannelId}`, { exact: true }),
+  ).toBeVisible();
+  expect(await channelCount(youtubeChannelId)).toBe(1);
+  const metadata = await registrationAuditMetadata(youtubeChannelId);
+  expect(metadata.method).toBe('manual');
+  const channelId = await channelIdFor(youtubeChannelId);
+  expect(await routineCountForChannel(channelId)).toBe(0);
+  expect(await importIssueCountForSource(youtubeChannelId)).toBe(0);
+});
+
+test('rejects a foreign-origin registration post with 403 and creates nothing', async ({
+  page,
+}) => {
+  const suffix = uniqueSuffix();
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const displayName = `Foreign Origin ${suffix}`;
+
+  await openChannels(page);
+  const response = await postRegister(
+    page,
+    { channelInput: channelUrl(youtubeChannelId), displayName },
+    'https://evil.example',
+  );
+
+  expect(response.status()).toBe(403);
+  expect(await channelCount(youtubeChannelId)).toBe(0);
+  expect(await auditCountForYoutube(youtubeChannelId, 'channel.registered')).toBe(0);
+});
+
+test('creates one channel and one audit for a rapid repeated registration', async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const youtubeChannelId = uniqueYoutubeChannelId();
+  const displayName = `Rapid Repeat ${suffix}`;
+
+  await openChannels(page);
+  const form = { channelInput: channelUrl(youtubeChannelId), displayName };
+  const responses = await Promise.all([postRegister(page, form), postRegister(page, form)]);
+  const statuses = responses.map((response) => response.status()).sort((a, b) => a - b);
+
+  expect(statuses).toEqual([303, 400]);
+  expect(await channelCount(youtubeChannelId)).toBe(1);
+  expect(await auditCountForYoutube(youtubeChannelId, 'channel.registered')).toBe(1);
 });
 
 test('rejects a cross-kind default tag submitted through the register action', async ({ page }) => {
@@ -502,13 +863,10 @@ test('rejects a cross-kind default tag submitted through the register action', a
   const youtubeChannelId = uniqueYoutubeChannelId();
   await openChannels(page);
 
-  const response = await page.request.post('/admin/channels?/register', {
-    form: {
-      youtubeChannelId,
-      displayName: `Cross Kind Channel ${suffix}`,
-      body_focus: disciplineTag.id,
-    },
-    headers: { accept: 'text/html', origin: appOrigin },
+  const response = await postRegister(page, {
+    channelInput: channelUrl(youtubeChannelId),
+    displayName: `Cross Kind Channel ${suffix}`,
+    body_focus: disciplineTag.id,
   });
 
   const status = response.status();
@@ -540,7 +898,10 @@ test('redirects an unauthenticated register post to login without writing a chan
   const suffix = uniqueSuffix();
   const youtubeChannelId = uniqueYoutubeChannelId();
   const response = await request.post('/admin/channels?/register', {
-    form: { youtubeChannelId, displayName: `Anonymous Channel ${suffix}` },
+    form: {
+      channelInput: channelUrl(youtubeChannelId),
+      displayName: `Anonymous Channel ${suffix}`,
+    },
     headers: { accept: 'text/html', origin: appOrigin },
     maxRedirects: 0,
   });
@@ -566,7 +927,10 @@ test('redirects a disabled admin register post to login without writing a channe
   await expect(page).toHaveURL(/\/admin\/login/);
 
   const response = await page.request.post('/admin/channels?/register', {
-    form: { youtubeChannelId, displayName: `Disabled Admin Channel ${suffix}` },
+    form: {
+      channelInput: channelUrl(youtubeChannelId),
+      displayName: `Disabled Admin Channel ${suffix}`,
+    },
     headers: { accept: 'text/html', origin: appOrigin },
     maxRedirects: 0,
   });
@@ -574,6 +938,7 @@ test('redirects a disabled admin register post to login without writing a channe
   expect(response.status()).toBe(303);
   expect(response.headers()['location'] ?? '').toContain('/admin/login');
   expect(await channelCount(youtubeChannelId)).toBe(0);
+  expect(await auditCountForYoutube(youtubeChannelId, 'channel.registered')).toBe(0);
 });
 
 test('updates channel defaults through the channel update form', async ({ page }) => {
@@ -589,7 +954,7 @@ test('updates channel defaults through the channel update form', async ({ page }
 
   await openChannels(page);
   const form = registerForm(page);
-  await fillRegisterFields(page, youtubeChannelId, displayName);
+  await fillUrlRegistration(page, youtubeChannelId, displayName);
   await checkDefault(form, 'Body focus defaults', initialBody.name);
   const registerStatus = await submitAndWait(
     page,
@@ -658,7 +1023,7 @@ test('registers a channel with the keyboard only', async ({ page }) => {
 
   await openChannels(page);
   const form = registerForm(page);
-  const channelIdInput = form.getByLabel('YouTube channel ID', { exact: true });
+  const channelUrlInput = form.getByLabel('YouTube channel URL', { exact: true });
   const displayNameInput = form.getByLabel('Display name', { exact: true });
   const bodyCheckbox = defaultGroup(form, 'Body focus defaults').getByRole('checkbox', {
     name: bodyTag.name,
@@ -666,9 +1031,9 @@ test('registers a channel with the keyboard only', async ({ page }) => {
   });
   const submitButton = form.getByRole('button', { name: 'Allowlist channel', exact: true });
 
-  await tabUntilFocused(page, channelIdInput);
-  await expect(channelIdInput).toBeFocused();
-  await page.keyboard.type(youtubeChannelId);
+  await tabUntilFocused(page, channelUrlInput);
+  await expect(channelUrlInput).toBeFocused();
+  await page.keyboard.type(channelUrl(youtubeChannelId));
   await tabUntilFocused(page, displayNameInput);
   await expect(displayNameInput).toBeFocused();
   await page.keyboard.type(displayName);
@@ -686,11 +1051,21 @@ test('registers a channel with the keyboard only', async ({ page }) => {
   await page.keyboard.press('Enter');
   expect((await responsePromise).status()).toBeLessThan(400);
   await expect(page.getByRole('heading', { name: displayName, exact: true })).toBeVisible();
+  expect(await channelCount(youtubeChannelId)).toBe(1);
+  const metadata = await registrationAuditMetadata(youtubeChannelId);
+  expect(metadata.method).toBe('lookup-single');
 });
 
-test('channel allowlist page has no axe accessibility violations', async ({ page }) => {
+test('channel allowlist page with both registration forms has no axe violations', async ({
+  page,
+}) => {
   test.setTimeout(120_000);
   await openChannels(page);
+  const form = registerForm(page);
+  await expect(form.getByLabel('YouTube channel URL', { exact: true })).toBeVisible();
+  const manualInput = await openManualEntry(page);
+  await expect(manualInput).toBeVisible();
+  await expect(form.getByLabel('Display name', { exact: true })).toBeVisible();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });
@@ -708,7 +1083,7 @@ test('renders channel names as encoded text instead of markup', async ({ page })
 
   await openChannels(page);
   const form = registerForm(page);
-  await fillRegisterFields(page, youtubeChannelId, displayName);
+  await fillUrlRegistration(page, youtubeChannelId, displayName);
   await checkDefault(form, 'Equipment defaults', equipmentTag.name);
   const status = await submitAndWait(
     page,
@@ -730,10 +1105,19 @@ test('channel allowlist forms remain usable on a narrow viewport', async ({ page
   await page.setViewportSize({ width: 375, height: 667 });
   await openChannels(page);
   const form = registerForm(page);
-  await expect(form.getByLabel('YouTube channel ID', { exact: true })).toBeVisible();
-  await expect(form.getByLabel('Display name', { exact: true })).toBeVisible();
+  const urlInput = form.getByLabel('YouTube channel URL', { exact: true });
+  const displayNameInput = form.getByLabel('Display name', { exact: true });
+  const manualInput = await openManualEntry(page);
+  await expect(urlInput).toBeVisible();
+  await expect(manualInput).toBeVisible();
+  await expect(displayNameInput).toBeVisible();
   await expect(defaultGroup(form, 'Body focus defaults')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Allowlist channel', exact: true })).toBeVisible();
+  for (const control of [urlInput, manualInput, displayNameInput]) {
+    const box = await control.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375 + 1);
+  }
 });
 
 test('shows enabled status and disables a channel through its status form with a focused confirmation', async ({
