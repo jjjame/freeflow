@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { parseChannelUrlInput, parseManualChannelId } from '$lib/channel-identity';
 import type { ChannelDefaultInput } from '$lib/channels';
-import { isValidYoutubeChannelId, normalizeYoutubeChannelId } from '$lib/channels';
 import { resolveAdminSession } from '$lib/server/auth';
 import { SESSION_COOKIE_NAME } from '$lib/server/auth-policy';
 import {
@@ -15,7 +15,8 @@ import type { TagKind } from '$lib/taxonomy';
 import type { Actions, PageServerLoad } from './$types';
 
 const tagKinds: TagKind[] = ['body_focus', 'discipline', 'experience_level', 'equipment'];
-const youtubeChannelIdField = 'register-youtube-channel-id';
+const channelInputField = 'register-channel-input';
+const manualChannelIdField = 'register-manual-channel-id';
 const displayNameField = 'register-display-name';
 const notices: Record<string, string> = {
   disabled: 'Channel disabled. Its published routines were unpublished.',
@@ -53,45 +54,77 @@ export const actions: Actions = {
     }
 
     const form = await request.formData();
-    const youtubeChannelId = readString(form, 'youtubeChannelId');
+    const channelInput = readString(form, 'channelInput');
+    const manualChannelId = readString(form, 'manualChannelId');
     const displayName = readString(form, 'displayName');
     const defaults = readDefaults(form);
-    if (!isValidYoutubeChannelId(normalizeYoutubeChannelId(youtubeChannelId))) {
-      return fail(400, {
-        message: 'Enter a valid YouTube channel ID.',
-        fieldId: youtubeChannelIdField,
-      });
+
+    const invalid = (message: string, fieldId: string | null) =>
+      fail(400, { message, fieldId, channelInput, manualChannelId, displayName, defaults });
+
+    const hasUrl = channelInput.trim() !== '';
+    const hasManual = manualChannelId.trim() !== '';
+    if (hasUrl && hasManual) {
+      return invalid(
+        'Enter either a YouTube channel URL or a channel ID, not both.',
+        channelInputField,
+      );
     }
+
+    let youtubeChannelId: string;
+    let method: 'lookup-single' | 'manual';
+    if (hasUrl) {
+      const parsed = parseChannelUrlInput(channelInput);
+      if (parsed.status === 'manual-required') {
+        return invalid(
+          'That is a channel ID. Add it under Register with a channel ID.',
+          channelInputField,
+        );
+      }
+      if (parsed.status !== 'ok') {
+        return invalid(
+          parsed.reason === 'empty'
+            ? 'Enter a YouTube channel URL or channel ID.'
+            : 'Enter a supported YouTube channel URL.',
+          channelInputField,
+        );
+      }
+      youtubeChannelId = parsed.channelId;
+      method = 'lookup-single';
+    } else if (hasManual) {
+      const parsed = parseManualChannelId(manualChannelId);
+      if (parsed.status !== 'ok') {
+        return invalid('Enter a valid YouTube channel ID.', manualChannelIdField);
+      }
+      youtubeChannelId = parsed.channelId;
+      method = 'manual';
+    } else {
+      return invalid('Enter a YouTube channel URL or channel ID.', channelInputField);
+    }
+
     if (!displayName.trim()) {
-      return fail(400, {
-        message: 'Enter a display name.',
-        fieldId: displayNameField,
-      });
+      return invalid('Enter a display name.', displayNameField);
     }
 
     try {
       await registerChannel(
         locals.databaseUrl,
-        { youtubeChannelId, displayName, defaults, actorUserId: session.userId },
+        { youtubeChannelId, displayName, defaults, actorUserId: session.userId, method },
         locals.databaseSsl,
       );
     } catch (error) {
       if (error instanceof ChannelError && error.code === 'duplicate') {
-        return fail(400, {
-          message: 'That YouTube channel is already allowlisted.',
-          fieldId: youtubeChannelIdField,
-        });
+        return invalid(
+          error.displayName
+            ? `That YouTube channel is already allowlisted as ${error.displayName}.`
+            : 'That YouTube channel is already allowlisted.',
+          method === 'manual' ? manualChannelIdField : channelInputField,
+        );
       }
       if (error instanceof ChannelError) {
-        return fail(400, {
-          message: 'Choose valid default tags for each kind.',
-          fieldId: null,
-        });
+        return invalid('Choose valid default tags for each kind.', null);
       }
-      return fail(400, {
-        message: 'The channel could not be saved.',
-        fieldId: null,
-      });
+      return invalid('The channel could not be saved.', null);
     }
     redirect(303, '/admin/channels');
   },

@@ -22,6 +22,29 @@
     return form?.fieldId === fieldId ? 'channels-error' : undefined;
   }
 
+  let channelInputValue = $derived(form && 'channelInput' in form ? form.channelInput : '');
+  let manualChannelIdValue = $derived(
+    form && 'manualChannelId' in form ? form.manualChannelId : '',
+  );
+  let displayNameValue = $derived(form && 'displayName' in form ? form.displayName : '');
+
+  function defaultChecked(kind: (typeof groups)[number]['kind'], tagId: string): boolean {
+    if (!form || !('defaults' in form) || !form.defaults) {
+      return false;
+    }
+    return form.defaults.some((item) => item.kind === kind && item.tagId === tagId);
+  }
+
+  function manualIsOpen(): boolean {
+    if (!form) {
+      return false;
+    }
+    if ('manualChannelId' in form && form.manualChannelId !== '') {
+      return true;
+    }
+    return 'fieldId' in form && form.fieldId === 'register-manual-channel-id';
+  }
+
   $effect(() => {
     if (!form?.message) {
       return;
@@ -54,16 +77,30 @@
 <form method="post" action="?/register" aria-labelledby="allowlist-channel-heading">
   <h2 id="allowlist-channel-heading">Allowlist channel</h2>
   <div class="field">
-    <label for="register-youtube-channel-id">YouTube channel ID</label>
+    <label for="register-channel-input">YouTube channel URL</label>
     <input
-      id="register-youtube-channel-id"
-      name="youtubeChannelId"
+      id="register-channel-input"
+      name="channelInput"
       type="text"
-      required
-      aria-invalid={invalid('register-youtube-channel-id')}
-      aria-describedby={describedBy('register-youtube-channel-id')}
+      value={channelInputValue}
+      aria-invalid={invalid('register-channel-input')}
+      aria-describedby={describedBy('register-channel-input')}
     />
   </div>
+  <details open={manualIsOpen()}>
+    <summary>Register with a channel ID</summary>
+    <div class="field">
+      <label for="register-manual-channel-id">YouTube channel ID</label>
+      <input
+        id="register-manual-channel-id"
+        name="manualChannelId"
+        type="text"
+        value={manualChannelIdValue}
+        aria-invalid={invalid('register-manual-channel-id')}
+        aria-describedby={describedBy('register-manual-channel-id')}
+      />
+    </div>
+  </details>
   <div class="field">
     <label for="register-display-name">Display name</label>
     <input
@@ -71,6 +108,7 @@
       name="displayName"
       type="text"
       required
+      value={displayNameValue}
       aria-invalid={invalid('register-display-name')}
       aria-describedby={describedBy('register-display-name')}
     />
@@ -85,6 +123,7 @@
             name={group.kind}
             type="checkbox"
             value={tag.id}
+            checked={defaultChecked(group.kind, tag.id)}
           />
           <label for={`register-${group.kind}-${tag.id}`}>{tag.name}</label>
         </div>
