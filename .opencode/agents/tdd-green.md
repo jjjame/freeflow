@@ -43,11 +43,17 @@ permissions:
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs search *","effect":"allow"}
   - {"action":"shell","resource":"node .opencode/skills/modern-web-guidance/guide.mjs retrieve *","effect":"allow"}
   - {"action":"shell","resource":"git status *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager diff *","effect":"allow"}
+  - {"action":"shell","resource":"git --no-pager log *","effect":"allow"}
   - {"action":"shell","resource":"git diff *","effect":"allow"}
   - {"action":"shell","resource":"git log *","effect":"allow"}
   - {"action":"shell","resource":"git show *","effect":"allow"}
   - {"action":"shell","resource":"git rev-parse *","effect":"allow"}
   - {"action":"shell","resource":"git ls-files *","effect":"allow"}
+  - {"action":"shell","resource":"npx prettier --write *","effect":"allow"}
+  - {"action":"shell","resource":"npx prettier --check *","effect":"allow"}
+  - {"action":"shell","resource":"./node_modules/.bin/prettier --write *","effect":"allow"}
+  - {"action":"shell","resource":"./node_modules/.bin/prettier --check *","effect":"allow"}
   - {"action":"shell","resource":"* > *","effect":"deny"}
   - {"action":"shell","resource":"* >> *","effect":"deny"}
 ---
@@ -82,8 +88,9 @@ Write no code comments, including doc comments and TODOs. Never remove input
 validation at a trust boundary, error handling that prevents data loss, or
 security.
 
-Run only `scripts/verify-full` when it exists. Beyond the guidance launcher, do
-not run package managers, interpreters, build tools or arbitrary commands. Edit
+Run only `scripts/verify-full` when it exists. You may run `npx prettier --write`
+on the production files you changed. Beyond the guidance launcher, do not run
+other package managers, interpreters, build tools or arbitrary commands. Edit
 a dependency manifest only when the ticket genuinely needs it; installation
 happens through the operator-owned `scripts/runtime-setup` wrapper. Finish with
 the short summary the skill asks for.

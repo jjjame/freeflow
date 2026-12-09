@@ -1,207 +1,433 @@
-# Project starter
+# Freeflow
 
-A stack-neutral template for taking a new project from a rough idea to
-reviewed, accepted delivery. It contains the discovery skills, the delivery
-skills, review and security skills, the findings contract and the project
-conventions. It deliberately does not choose an application stack: the technical
-design chooses it.
+A reviewed catalog of mobility, stretching and yoga routines.
 
-## Quickstart
+## Prerequisites
 
-### 1. Check prerequisites
+- Node.js 24 LTS and npm
+- Docker with the Compose plugin
+- Make
 
-| Tool | Version | Needed for |
+## Local setup
+
+```sh
+make setup
+make dev
+```
+
+`make setup` installs the locked dependencies with `npm ci`, starts PostgreSQL
+with Docker Compose, applies the database migrations, seeds the synthetic
+catalog and installs the Playwright browsers. `make dev` serves the app at
+<http://localhost:5173>.
+
+Local Make targets that build, run, migrate, seed, format, lint, type-check or
+test the app, together with the `scripts/runtime-setup`,
+`scripts/runtime-qa-start` and `scripts/verify-*` wrappers, load
+`scripts/local-env`. It pins the local Docker database, development or test
+`NODE_ENV`, `DATABASE_SSL=disable` and the local `ORIGIN`, and clears platform
+secrets. Variables injected by a Railway shell therefore cannot point local
+development at Railway. Direct `npm` commands should be run after
+`source scripts/local-env`, or from a normal shell without Railway variables.
+Railway staging and production read their platform variables directly and do
+not use this file.
+
+The local database is created by `compose.yaml`. Seed data is synthetic and
+contains no real personal data.
+
+## Environment
+
+Configuration is validated at process start. The database URL falls back to
+`postgres://freeflow:freeflow@127.0.0.1:5432/freeflow` only when
+`NODE_ENV=development`; an unset URL under `NODE_ENV=test` is an error. Staging
+and production must set `NODE_ENV=production` and therefore require every
+production setting. `ORIGIN` is the single canonical origin; `APP_ORIGIN` is
+retired and ignored.
+
+Adapter-node trusts exactly three headers: `x-forwarded-proto`,
+`x-forwarded-host` and `x-forwarded-for`, selected by `PROTOCOL_HEADER`,
+`HOST_HEADER` and `ADDRESS_HEADER`. `XFF_DEPTH=1` selects the rightmost
+`x-forwarded-for` entry; every other forwarded or platform-specific header is
+ignored. The canonical origin remains the configured `ORIGIN` even when a
+forwarded host or protocol disagrees.
+
+| Setting | Local | Staging | Production | Required | Visibility | Default |
+|---|---|---|---|---|---|---|
+| `NODE_ENV` | `development` | `production` | `production` | Optional locally; required in staging and production | Server-only | `development` |
+| `DATABASE_URL` | Local PostgreSQL | Managed PostgreSQL | Managed PostgreSQL | Required except local development | Secret | `postgres://freeflow:freeflow@127.0.0.1:5432/freeflow` |
+| `DATABASE_SSL` | `disable` | `require` | `require` | Required in production | Server-only | `disable` |
+| `ORIGIN` | `http://localhost:5173` | `https://staging.example.com` | `https://app.example.com` | Required in production | Server-only | `http://localhost:5173` |
+| `PROTOCOL_HEADER` | `x-forwarded-proto` | `x-forwarded-proto` | `x-forwarded-proto` | Optional | Server-only | `x-forwarded-proto` |
+| `HOST_HEADER` | `x-forwarded-host` | `x-forwarded-host` | `x-forwarded-host` | Optional | Server-only | `x-forwarded-host` |
+| `ADDRESS_HEADER` | `x-forwarded-for` | `x-forwarded-for` | `x-forwarded-for` | Optional | Server-only | `x-forwarded-for` |
+| `XFF_DEPTH` | `1` | `1` | `1` | Required in production | Server-only | `1` |
+| `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
+| `BETTER_AUTH_SECRET` | Empty; per-process development fallback | Set | Set | Required in staging and production `web` | Secret | None |
+| `YOUTUBE_API_KEY` | Empty | Sync worker; optional web | Sync worker; optional web | Required for `sync`; optional for web source checks | Secret | None |
+| `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
+| `SENTRY_ENVIRONMENT` | Empty | `staging` | `production` | Optional | Server-only | None |
+| Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
+| Pool connect timeout | `5000 ms` | `5000 ms` | `5000 ms` | Required (fixed) | Server-only | `5000 ms` |
+| Pool idle timeout | `30000 ms` | `30000 ms` | `30000 ms` | Required (fixed) | Server-only | `30000 ms` |
+
+The seed command refuses to run unless `NODE_ENV` is exactly `development` or
+`test`, so it cannot touch a staging or production database. The Make targets
+and operator wrappers set `NODE_ENV=development` for local setup and `test` for
+verification through `scripts/local-env`. `.env.example` lists the complete
+local setting set and already points at the local Docker database.
+
+`DATABASE_SSL=disable` is permitted in staging or production only when the
+database connection stays on a documented private network with isolation, such
+as Railway private networking. Any connection that leaves that private network
+must use `DATABASE_SSL=require`. `rejectUnauthorized: false` is never permitted.
+
+Staging and production must set `BETTER_AUTH_SECRET` in the platform secret
+store. Local development and tests use a per-process fallback when it is absent,
+so sessions do not survive a restart. `ORIGIN` drives `baseURL`, trusted origins
+and the secure-cookie policy: cookies are `Secure` only when `ORIGIN` uses
+`https:`.
+
+## Administrator access
+
+Catalog administration uses a protected email/password sign-in. There is no
+public registration, self-service password reset or browser account recovery;
+operators create accounts and reset credentials from the server.
+
+The development and test seed creates these synthetic accounts:
+
+| Email | Password | State |
 |---|---|---|
-| OpenCode | 2.4.3 or newer | Discovery and delivery agents |
-| Node.js | 22.13 or newer | Acceptance QA and web guidance scripts |
-| Git | 2.41 or newer | Project history and the Alibaba review CLI |
-| GitHub CLI (`gh`) | 2.94 or newer | Publishing tickets and coordinating delivery on GitHub |
-| jq | installed | PM closeout evidence |
+| `admin@freeflow.test` | `freeflow-test-admin-password` | Enabled |
+| `disabled@freeflow.test` | `freeflow-test-admin-password` | Disabled |
+| `request-admin@freeflow.test` | `freeflow-test-admin-password` | Enabled |
 
-General review needs the external Alibaba CLI. Browser QA needs Chrome DevTools
-MCP on browser tickets. Setup is in the
-[review skill](.opencode/skills/open-code-review-delegate/SKILL.md) and the
-[QA runners](.opencode/skills/acceptance-qa/runners.md).
+Sessions are database-backed for a 12-hour absolute lifetime with no sliding
+refresh and no cookie cache. Each sign-in creates a new session identifier.
+Changing a password or disabling an administrator revokes every stored session
+for that account, so the next sign-in rotates the identifier. The cookie is
+`HttpOnly`, `SameSite=Lax`, scoped to `/`, and `Secure` on an `https:` origin.
+Signing out, changing a password or disabling an administrator revokes every
+stored session for that account. Sessions are revalidated against the database
+on every admin request. The admin area shows a session summary with the
+signed-in email, session start time and session expiry.
 
-### 2. Start a new project
+Sign-in failures return one generic message. The database allows five failed
+attempts per normalized email and client-address pair in a rolling 15-minute
+window; the sixth attempt returns the same generic message with an HTTP 429
+status. Only Railway's trusted forwarded address is used as the client address.
 
-On [GitHub](https://github.com/jjjame/project-starter), select **Use this
-template** and clone the resulting project. To start from a local checkout
-instead, clone the starter and export its committed files into a new directory:
+Audit events record successful, failed and throttled sign-ins, sign-out,
+password changes and enable/disable operations. They store the email and client
+address but never a password, session token, cookie value, auth secret or
+database URL.
 
-```sh
-gh repo clone jjjame/project-starter
-cd project-starter
-mkdir ../new-project
-git archive --format=tar HEAD | tar -xf - -C ../new-project
-cd ../new-project
-git init -b main
-```
+The channel allowlist stores each YouTube channel ID, display name and default
+body-focus, discipline, experience-level and equipment tags. Default tags apply
+only to future imports; changing them never rewrites existing routine titles,
+tags or publication state. Registering a channel and changing its defaults are
+both recorded in the audit log.
 
-The starter is private; authenticate with a GitHub account that has access.
-The export includes `.opencode/` and `.gitignore` and starts your project with
-its own Git history. Record your starting point with `git add .` and
-`git commit -m "Initialize project from starter"`.
+To disable a channel, use the status form on its allowlist entry. Disabling a
+channel unpublishes every published routine that belongs to it, so public
+listing, search and routine URLs stop serving them, and future syncs skip the
+disabled channel and import nothing from it. Re-enabling a channel resumes
+imports of new drafts, but its former routines stay unpublished until an
+administrator reviews and republishes them explicitly. Each effective channel
+disable or enable is recorded in the audit log with the acting administrator,
+the previous and new state, and how many routines were unpublished.
 
-### 3. Discovery: idea to GitHub epic
+The routines review list shows every draft, published and unpublished routine.
+Opening a routine shows the official source preview, its publication
+requirements, the current status, version and last audit action. Administrators
+can correct the editorial title and tags, then save, publish or unpublish.
+Publication is blocked while the source identity, editorial title, channel or
+positive duration is missing, and a blocked routine stays out of public search
+and detail pages. Saves and publication use optimistic concurrency: a stale
+version returns a conflict and asks for a reload instead of overwriting the
+first editor. Every save, publish and unpublish writes its audit event in the
+same transactional database operation as the routine change. Source refreshes
+keep the editorial title, tags, publication state and version while updating
+source-owned metadata.
 
-From the project root, run `opencode .`, connect a model provider if needed,
-and select the `discovery` agent. Give it a short description of what you want
-to build. Discovery runs each stage below in its own child session, in order.
-Answer questions and review drafts in the main Discovery session:
-
-1. **Interview** — clarify the problem, users, rules, failures, data,
-   operations and scope. Output: `docs/<feature-slug>/decisions.md`.
-2. **Spec** — write testable requirements, edge cases and the production
-   baseline. Output: `docs/<feature-slug>/spec.md`.
-3. **Design** — choose the stack, architecture, data model, environments,
-   delivery, testing, security and operations. Output:
-   `docs/<feature-slug>/design.md`.
-4. **Tickets** — slice the approved spec into ordered vertical slices, tracer
-   bullet first. Drafts and their index live in `docs/<feature-slug>/tickets/`.
-5. **Publish** — use [`publish-tickets`](.opencode/skills/publish-tickets/SKILL.md)
-   to upload the approved tickets as a GitHub epic and sub-issues with
-   dependencies and workflow labels.
-
-Approve each artifact before moving on. When you're ready to publish, configure
-your project's GitHub remote, sign in with `gh`, and commit and push the
-approved spec and design. Keep ticket drafts and their index local and
-uncommitted; the starter ignores new files in the ticket directory. Previously
-tracked files are unaffected by the ignore rule.
-
-Discovery shows the target repository and exact upload plan. Confirm that plan
-separately from ticket approval before the publish child makes any GitHub
-writes. After verifying publication, the publisher removes the local drafts.
-Discovery returns the epic URL: the GitHub epic and its sub-issues are now the
-source of truth for delivery.
-
-### 4. Project Manager: epic to delivery
-
-Start the `project-manager` agent in OpenCode, or run it non-interactively from
-the project root:
+Operator recovery uses the interactive commands, which read passwords from
+stdin without echoing:
 
 ```sh
-opencode run --agent project-manager "$(cat deliver.txt)"
+npm run admin:create -- admin@example.com
+npm run admin:password -- admin@example.com
+npm run admin:disable -- admin@example.com
 ```
 
-Create `plan.txt` and `deliver.txt` with the prompts for your project, using the
-example in the [PM skill](.opencode/skills/project-manager/SKILL.md). Include the epic URL,
-branch, verification wrappers, runtime wrappers, exact check names and the
-separate operator authorizations for commits, pushes, PR creation and merging.
+## Source availability
 
-Run a read-only plan first with `Mode: dry-run`. Resume after an interruption by
-running the same prompt with `Mode: resume`; the PM reconciles from GitHub, so
-no local checkpoint is needed.
+A routine whose YouTube source becomes private, deleted, non-embeddable or
+otherwise unavailable is withdrawn from public discovery: it is hidden from the
+catalog and search, while its existing stable public URL keeps returning a
+source-unavailable detail page that explains why the routine is unavailable.
+Recovery is automatic once a later sync or manual source check confirms the
+source again: the routine becomes eligible again without a new publication
+review, and its editorial title, tags, publication state and version are kept.
+Recovery requires no new publication review.
 
-PM hands one ticket at a time to the tech lead using the exact GitHub issue
-body. No local ticket files or index are needed. `tdd-red` writes the failing
-tests, and `tdd-green` implements against them. The tech lead coordinates
-general review with `open-code-review-delegate`, security review with
-`vibe-security`, and acceptance QA through the normal user entry point. The tech
-lead can escalate repeated review failures to `senior-dev`. PM verifies merge
-and CI evidence before closing a ticket. The closeout command also resumes a
-partially written close without duplicating comments. The PM helpers are bash
-and need `gh`, `git` and `jq`; they do not need Node.
+A failed check leaves the stored source availability unchanged and does not
+mass-withdraw the catalog. A slow or down YouTube API, quota exhaustion, a
+timeout or a malformed response is recorded as a request failure, not as
+unavailability. Administrators inspect routines and import runs at
+`/admin/routines` and `/admin/imports`, see the current source availability
+counts, and can run a manual source check on a routine. Each successful manual
+check writes a `routine.source.checked` audit event with the previous and new
+source status.
 
-### Project wrappers
+The admin manual source check uses the optional web-service `YOUTUBE_API_KEY`.
+Production always calls the official `https://www.googleapis.com/youtube/v3`
+base and ignores any non-official override. Without the key the manual check is
+unavailable, and the scheduled sync remains the refresh path.
 
-The tech lead runs no project package manager, test runner or build tool. The
-project owns these executables at its root:
+## Routine playback and sharing
 
-| Wrapper | Purpose |
+A published available routine page shows its title, channel, exact duration,
+editorial tags, original YouTube source link and a Play video control. Playback
+is click-to-play: the page loads no YouTube script, iframe or remote thumbnail
+until the visitor activates the control. Activation embeds the official player
+from `https://www.youtube-nocookie.com/embed/`, and the original source link
+stays available as an alternative.
+
+A player error or a player that does not start playback within five seconds shows
+an alert with a Retry playback button; the routine metadata and source link stay
+visible.
+Only messages from the exact `https://www.youtube-nocookie.com` origin affect
+the player, and no video is downloaded or rehosted. The Share routine control
+uses the native share sheet when the device provides it and sends only the
+routine title and canonical URL. Otherwise it copies the absolute routine URL
+and announces success through a live region. When clipboard access is denied or
+unavailable, the page keeps focus on Share, shows a selectable readonly routine
+link and explains in the same live region that automatic copying did not occur.
+
+A published source-unavailable routine keeps its stable URL and shows the
+unavailable explanation in place of playback, without a play control, iframe or
+video element. Draft, unpublished, disabled-channel and unknown routines still
+return not-found.
+
+## Installable web app and connectivity
+
+Freeflow ships a web app manifest at `/manifest.webmanifest` with the name
+`Freeflow`, `standalone` display, theme and background colours, and 192x192 and
+512x512 SVG icons under `/icons/`. Installation is browser-controlled, and
+Freeflow registers no offline service worker.
+
+Installation adds no offline catalog or offline video. The catalog and YouTube
+playback are online experiences that need an internet connection. Lost
+connectivity shows a retryable online-required state and fabricates no results.
+
+Playback uses the privacy-enhanced YouTube embed from
+`https://www.youtube-nocookie.com/embed/`. Google and YouTube may receive
+browser and network information and video requests when a visitor starts
+playback. Freeflow adds no custom product analytics or user-tracking telemetry.
+
+## Daily routine and preferences
+
+A visitor can save daily preferences for body focus, duration, discipline,
+experience level, equipment and channel. Saving preferences stores only
+validated browser-local values under `freeflow:preferences`; there is no
+free-text preference, no account and no server-side visitor profile.
+
+The selected daily routine is stored in `freeflow:daily-selection` as the
+visitor's local calendar date, the canonical preference key and the routine id.
+On the same local date with the same preference key, the stored routine is
+revalidated and kept when it is still published and available. Changed
+preferences never retain a routine that violates them, and a missing match
+shows an explicit no-match explanation, an Adjust preferences control that moves
+focus to the preferences form, and clears the stored selection instead of
+silently substituting another routine.
+
+The daily endpoint returns the deterministic ordered list of every eligible
+routine with full details. The browser applies that order locally: it keeps the
+stored routine when it still matches, otherwise picks the first candidate
+outside the 30-entry recent-history window, and reuses the first candidate when
+every candidate is recent. `freeflow:recommendation-history` records each shown
+routine newest first with duplicates removed and at most 30 entries. The
+Show another routine control refetches on demand and replaces the stored
+selection with a different candidate, preferring one outside that history; when
+only one candidate exists it keeps the routine and announces that no different
+match exists. Exactly one routine is displayed at a time. Recommendation
+history stays in the browser and is never sent in a request, URL or body.
+
+When the visitor has no preferences, selection uses only the admin-curated
+general pool. Administrators mark published routines eligible for that general
+pool from the routine review page; each change is audited, and an unavailable
+routine is never chosen. There is no synchronisation between browsers.
+
+## Retention and data requests
+
+Audit events are kept for a 90-day window. Retention uses an exact boundary:
+events older than the cutoff are deleted, events exactly at the boundary are
+retained, and newer events stay unchanged. Catalog rows stay untouched.
+Disabled administrators whose profile was last updated before the cutoff are
+anonymised and remain disabled without restoring access; active administrators
+stay intact.
+
+Retention is ticket #23, reviewed on 2026-12-06. Railway cron runs a daily
+retention job at `15 3 * * *` with `npm run jobs:retention`. That command runs
+the compiled `build/retention.js` artifact included in the image. Authorised
+operators can also run the manual admin trigger at `/admin/retention`.
+Admin app sign-in is email/password at `/admin/login`; GitHub and Railway
+access governs the repository and deployment, not app login. Authenticated
+administrators run the manual trigger, and the CLI or cron path runs the
+scheduled purge.
+
+Export and deletion requests require a request reference. No credentials,
+passwords, tokens or secrets are written to audit metadata or exports. The
+page re-checks the authenticated session before every action, and unauthorised
+actions redirect with 303 to `/admin/login` without changing data.
+
+Railway Hobby platform-log retention is 7 days. That is the operator answer
+recorded for #23 and can be re-checked in the Railway dashboard.
+
+Sentry server-side error reporting is active in ticket #24 for errors only.
+`SENTRY_DSN` is set by the operator in the platform secret store;
+`SENTRY_ENVIRONMENT` names the environment and is optional. Sentry captures
+unhandled exceptions, admin action failures, sync failures, retention failures,
+and startup and readiness failures. It records error diagnostics and stack
+frames with the deployment revision, route id, method, status and request id.
+It does not collect preferences, favourites, daily selection, recommendation
+history, search text, cookies, Authorization headers, admin request bodies,
+passwords, API keys or DSNs. Before capture, the Sentry error transport sanitises
+the error name and message, strips query strings and query parameters so only a
+pathname is kept, and redacts database URLs, Sentry DSNs and bearer tokens. Sentry
+runs server-side only: there is no session replay, no user feedback, no
+profiling, no custom analytics events and no client breadcrumbs with DOM or
+interaction data. Delivery is time-bounded, events are dropped when the
+transport is slow or unavailable, and there are no retries. The Sentry plan and
+retention are confirmed by the operator in Sentry settings; this runbook does
+not invent a plan or number. Never add a DSN or Sentry secret to the repository
+or source control. `scripts/secrets` scans the repository for committed
+secrets. No SLA is claimed. There is no user tracking. Runtime logs, audit
+metadata and exports are redacted by the logger and retention tests; the audit
+writers omit passwords, tokens, cookies, DSNs and connection strings.
+
+Privacy and data requests live at `/privacy/data-request`. The server stores no
+public-user favourites, preferences or recommendation history; these live only
+in the browser. Visitors use the Clear my data control or browser clear site
+data controls.
+
+## Commands
+
+| Command | Behavior |
 |---|---|
-| `scripts/verify-red` | The exact failing-test command |
-| `scripts/verify-full` | The exact test, type-check and lint commands |
-| `scripts/runtime-setup` | Install, build or scaffold bootstrap |
-| `scripts/runtime-qa-start` | Start the app for QA |
-| `scripts/runtime-cleanup` | Stop or remove the QA runtime |
-| `scripts/secrets` | The secrets scan |
+| `make setup` | Install dependencies, start PostgreSQL, migrate, seed and install browsers |
+| `make dev` | Start the development server at <http://localhost:5173> |
+| `make build` | Build the production application |
+| `make start` | Start the production build |
+| `make prod` | Build then run the production build with local development configuration |
+| `make test` | Run unit, integration and browser tests |
+| `make test-unit` | Run unit tests |
+| `make test-integration` | Run integration tests against the test database |
+| `make test-e2e` | Build and run the browser suite |
+| `make verify` | Run formatting, lint, type-check, tests and build |
+| `make format` | Format the codebase |
+| `make lint` | Run ESLint |
+| `make typecheck` | Run svelte-check |
+| `make db-start` / `make db-stop` | Start or stop the local PostgreSQL container |
+| `make db-migrate` / `make db-seed` | Apply migrations or seed the database |
+| `make sync` | Run the YouTube sync import once through `npm run jobs:sync` |
+| `make help` | List supported targets |
 
-A wrapper is verify-only, uses the public project interface, accepts no
-free-form target or credential arguments, and exits non-zero on failure. The
-operator adds the wrappers from the approved design before the first ticket; the
-tech lead and workers never create or edit them. The PM dispatch names the ones
-that exist. The canonical rules are in
-[`tech-lead/references/runtime.md`](.opencode/skills/tech-lead/references/runtime.md).
-
-Browser acceptance QA uses the preprovisioned Chrome DevTools MCP and Chrome
-from the [QA runners](.opencode/skills/acceptance-qa/runners.md).
-
-## Workflow references
-
-- [General review](.opencode/skills/open-code-review-delegate/SKILL.md) and
-  [security review](.opencode/skills/vibe-security/SOURCE.md): external pins and
-  read-only recipes.
-- [Acceptance QA report](.opencode/skills/acceptance-qa/report.md) and
-  [findings contract](.opencode/skills/tech-lead/references/findings-contract.md):
-  what a valid report contains.
-- [GitHub ticket workflow](.opencode/skills/publish-tickets/workflow.md):
-  ticket labels and transitions.
-- [Modern Web Guidance](.opencode/skills/modern-web-guidance/SKILL.md):
-  browser guidance for Red and Green.
-
-### Optional: prime the browser guidance cache
-
-An operator can run this once with npm registry access and the same writable
-npm cache used by the OpenCode service (including `NPM_CONFIG_CACHE` if set):
+The npm scripts remain canonical and every Make target delegates to them:
 
 ```sh
-npx --yes modern-web-guidance@1.0.3 --version
+npm run dev
+npm run build
+npm run start
+npm run test
+npm run verify
 ```
 
-The tech lead and `tdd-green` use only `search` and `retrieve` with
-`.opencode/skills/modern-web-guidance/guide.mjs`. The launcher uses the cached
-package offline, disables telemetry and runs outside the project so npm does not
-resolve a project-local executable.
+Integration and browser tests use `TEST_DATABASE_URL`, which defaults to
+`postgres://freeflow:freeflow@127.0.0.1:5432/freeflow_test`. The test setup
+migrates and seeds that database before running.
 
-## Checks
+## Deployment
 
-The starter has no application checks. Add the project's format, lint,
-type-check, test and build commands from the design, and run the same commands
-in CI. The delivery wrappers call those commands; the tech lead and PM never
-invent one.
+Railway runs the app on Node.js 24. The repository pins that version in
+`.nvmrc` and `.node-version`. A Node upgrade updates both pin files, `engines`,
+`@types/node`, the image base and the lockfile together.
 
-Validate a QA report directly:
+Staging tracks `feature/freeflow-v1` and deploys to
+<https://freeflow-staging.up.railway.app/>. Production builds `main` only after
+the approved feature release. Railway uses the root `Dockerfile` with the
+Dockerfile builder, not Railpack, for both environments; `railway.json` selects
+that builder so a merge does not need a manual service setting.
+
+The image uses Node 24 and the same contract in staging and production. The
+builder runs `npm ci` with devDependencies and `npm run build`. A separate
+production-dependencies stage runs `npm ci --omit=dev --ignore-scripts` and
+passes only production `node_modules` forward. Peer auto-install is disabled in
+that stage, so dev-only Vite tooling never enters the image. The runtime copies
+only `build/`, production `node_modules` and `package.json`, runs as the non-root
+`node` user with `NODE_ENV=production`, and starts with `npm run start`. `PORT`
+and secrets come from Railway platform variables.
+
+## Scheduled sync
+
+Railway runs the YouTube sync in a separate sync service built from the same
+repository and image. Configure its cron schedule to run every six hours, for
+example `0 */6 * * *`, with the command `npm run jobs:sync`. That command runs
+the compiled `build/sync.js` artifact emitted by `npm run build` and included in
+the image; the manual `make sync` target invokes the same npm script after
+building. Set `DATABASE_URL`,
+`DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and `YOUTUBE_API_BASE_URL` on the
+sync service. `YOUTUBE_API_KEY` is required on the sync service and stays
+server-only; the web service starts and serves without it, and an optional web
+value only enables the admin manual source check.
+
+An overlapping sync skips instead of waiting: the advisory lock makes the second
+run finish as `skipped` with reason `already_running` and it makes no YouTube
+requests. A channel request that still fails after three bounded attempts marks
+the run `failed` and records one source-item issue. Failed runs leave existing
+routines, editorial fields, tags and publication state untouched, so they do not
+mass-unpublish or duplicate routines, and a later successful run reconciles the
+same routine identity. Administrators inspect recent runs and source-item issues
+at `/admin/imports`.
+
+The repository documents this operator configuration but cannot prove the
+deployed Railway schedule. Confirm the cron setting and sync service variables
+in Railway after deployment.
+
+Build and run the image:
 
 ```sh
-node --experimental-strip-types .opencode/skills/acceptance-qa/qa.ts validate criteria.json report.json
-node --experimental-strip-types .opencode/skills/acceptance-qa/qa.ts gate criteria.json report.json
+docker build --tag freeflow:local .
+docker run --rm -e DATABASE_URL -e DATABASE_SSL -e ORIGIN freeflow:local npm run db:migrate
+docker run --rm -e DATABASE_URL -e DATABASE_SSL -e ORIGIN -e XFF_DEPTH -e BETTER_AUTH_SECRET -e PORT -p 3000:3000 freeflow:local npm run start
+curl --fail http://127.0.0.1:3000/health/live
 ```
 
-## What needs project-specific configuration
+Railway runs `npm run db:migrate` as the pre-deploy command and uses
+`/health/ready` as the readiness health check. The staging and production web
+roles require `BETTER_AUTH_SECRET`; startup fails before listening when it is
+missing. The full deployment and rollback runbook is in
+[`docs/freeflow-v1/deployment.md`](docs/freeflow-v1/deployment.md).
 
-Record these in `docs/<feature-slug>/design.md` and wire them into CI before
-delivery:
+The image contains `build/index.js`, `build/client`, `build/migrate.js`,
+`build/revision.js`, `build/sync.js`, `build/retention.js`, `build/drizzle`,
+`package.json` and production `node_modules`. It does not contain source,
+tests, docs, the lockfile or development tooling. The health gate uses
+`/health/live` for liveness and `/health/ready` for readiness. Readiness
+requires a reachable database whose applied revision is at least the build's
+expected revision: it returns `200` when healthy and `503` when the database is
+unreachable or behind. `/health/version` reports the non-secret build identity.
 
-- language, framework, package manager and runtime versions;
-- build, format, lint, type-check and test commands, including how to run one
-  test and the red command used before implementation;
-- the six project wrappers above, with their exact commands and exit rules;
-- test database, fixtures, seed data, migration commands, the locked test and
-  test-config paths, and the locked verification entry points;
-- CI provider, required checks, branch protection and deploy workflow, plus the
-  exact required check names used to verify a merge commit;
-- local, staging and production environments, configuration and secrets;
-- the feature branch and base branch, the explicit commit, merge, PR and push
-  authorizations in the tech lead brief;
-- browser QA base URL, synthetic accounts, fixtures, viewport and native
-  runners;
-- the QA criterion manifest and the fixed public runner wrapper, for example
-  `scripts/verify-api` or `scripts/verify-cli`;
-- observability, health checks, backups and restore drill;
-- the model or provider used by the discovery, reviewer and delivery agents,
-  if the default pins do not match your OpenCode setup;
-- dependency-audit and secrets-scan versions pinned in the CI image.
+Dependency updates keep the committed lockfile, install reproducibly with
+`npm ci`, and record a security review before deployment.
 
-## Layout
+## Continuous integration
 
-```
-AGENTS.md                         project conventions for agents
-README.md                         this file
-.opencode/agents/                 discovery, delivery and review agents
-.opencode/skills/                 discovery, delivery, review and third-party skills
-docs/<feature-slug>/              created by discovery: specs, designs and ticket drafts
-```
-
-Third-party skills keep their upstream `LICENSE` and a portable `SOURCE.md`
-with the original pin.
+GitHub Actions runs the `verify`, `e2e` and `production-smoke` jobs on every push
+and pull request with PostgreSQL 18. Workflows run with `contents: read`, pinned
+action commits, per-job timeouts and non-persisted checkout credentials;
+superseded pull-request runs are cancelled. `verify` reads the Node 24 pin file,
+runs `npm ci` and `npm run verify`; `e2e` runs `npm ci`, installs Chromium,
+Firefox and WebKit and runs `npm run test:e2e`. `production-smoke` builds the
+exact root Dockerfile image, checks its contents, runs the pre-deploy migration
+from an unrelated working directory, starts the container, checks
+`/health/live` and asserts the applied revision equals the build's expected
+revision.

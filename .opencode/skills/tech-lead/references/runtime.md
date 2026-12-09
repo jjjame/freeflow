@@ -13,6 +13,7 @@ file; do not restate it elsewhere.
 | Git | 2.41 or later | branch creation, diff ranges, merge-base |
 | gh | authenticated, repo write | push, one PR, merge, merge-commit checks |
 | jq | installed | PM closeout evidence |
+| `ocr` | `@alibaba-group/open-code-review@1.14.8`, provisioned outside the agent | General review file selection and rules only; security review and QA do not use it |
 | `opencode-go` | provider access | models below |
 
 Models: `opencode-go/deepseek-v4.1-flash` (tech lead, red, green, reviewers,
@@ -30,8 +31,9 @@ only the ones the PM dispatch names:
 | `scripts/verify-red` | Run the exact failing-test command |
 | `scripts/verify-full` | Run the exact test, type-check and lint commands |
 | `scripts/runtime-setup` | Install, build or scaffold bootstrap |
-| `scripts/runtime-qa-start` | Start the app for QA |
-| `scripts/runtime-cleanup` | Stop or remove the QA runtime |
+| `scripts/runtime-qa-start` | Start the QA app and a disposable database-failure instance |
+| `scripts/runtime-cleanup` | Stop both QA instances or remove the QA runtime |
+| `scripts/staging-verify` | Wait for and verify the deploy-triggered staging revision |
 | `scripts/secrets` | Run the secrets scan |
 
 A wrapper is verify-only, uses the public project interface, accepts no
@@ -45,11 +47,22 @@ create, replace or edit a wrapper. If a required wrapper is missing, return
   before a Red follow-up that finishes tests after a scaffold-first handoff.
   Repeat after Green if a dependency, lockfile, build or setup input changed.
 - `runtime-qa-start`: after the app exists and before every QA round, including
-  a recheck, on the current ticket branch. It must reach an observable readiness
-  check, or a current external runtime must already serve the base URL.
+  a recheck, on the current ticket branch. It starts the normal QA app and, when
+  a built app exists, a disposable instance whose `DATABASE_URL` is unreachable
+  at `http://localhost:5180/` for the database-failure criterion. It must reach
+  an observable readiness check for both, or a current external runtime must
+  already serve the base URL. It writes `.git/tech-lead/qa-endpoints.json` with
+  the normal and failure URLs; use those when present.
 - `runtime-cleanup`: after the final passing QA and review and before the merge,
-  while the ticket branch is active. It must be idempotent and own only this
-  attempt. Never let a cleanup failure replace the original reason.
+  while the ticket branch is active. It stops both QA instances. It must be
+  idempotent and own only this attempt. Never let a cleanup failure replace the
+  original reason.
+- `staging-verify`: after the merge that triggers deployment, before a
+  `staging_criteria` item is accepted. It takes the staging URL and merge SHA,
+  waits for the deployed branch and commit to match, checks `/health/live` and
+  `/health/ready`, and reports the builder and image digest when Railway
+  metadata is available. Exit 3 means still awaiting deployment and maps to
+  `staging-pending`; any other non-zero exit is a real staging failure.
 
 Classify a failure from the actual output: a correctable scaffold, setup or
 start gap goes to the owning Red or Green worker once; a missing approval or

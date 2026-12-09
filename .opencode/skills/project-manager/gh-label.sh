@@ -6,7 +6,7 @@ STATE_LABELS=(blocked ready-for-agent ready-for-human in-progress needs-info)
 usage() {
   cat <<'EOF'
 Usage: gh-label.sh --repo <owner/repo> --issue <n> [--remove <label>]...
-                   [--add <label>]... [--allow-none] [--dry-run]
+                   [--add <label>]... [--allow-none]
 
 Swap state labels on one issue. Exactly one state label must remain unless
 --allow-none is used on a closed issue or the epic. Requires gh and jq.
@@ -39,7 +39,6 @@ issue=""
 add=()
 remove=()
 allow_none=false
-dry_run=false
 
 while (($#)); do
   case "$1" in
@@ -65,10 +64,6 @@ while (($#)); do
       ;;
     --allow-none)
       allow_none=true
-      shift
-      ;;
-    --dry-run)
-      dry_run=true
       shift
       ;;
     --help|-h)
@@ -145,13 +140,6 @@ fi
 
 before_json=$(json_array "${before[@]}")
 after_json=$(json_array "${after[@]}")
-
-if [[ $dry_run == true ]]; then
-  jq -n --arg repo "$repo" --argjson issue "$issue" \
-    --argjson before "$before_json" --argjson after "$after_json" \
-    '{repo: $repo, issue: $issue, before: $before, after: $after, dryRun: true}'
-  exit 0
-fi
 
 args=(issue edit "$issue" --repo "$repo")
 for label in "${remove[@]}"; do

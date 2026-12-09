@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "$#" -ne 0 ]; then
+  echo "verify-sync-overlap: accepts no arguments" >&2
+  exit 2
+fi
+
+db="freeflow_verify_sync_overlap_$$"
+api_key="freeflow-verify-sync-overlap-key-marker-$$"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/freeflow-verify-sync-overlap.XXXXXX")"
+fixture_pid=
+first_pid=
+
+fail() {
+  echo "verify-sync-overlap: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$first_pid" ] && kill -0 "$first_pid" 2>/dev/null; then
+    kill "$first_pid" 2>/dev/null || true
+    wait "$first_pid" 2>/dev/null || true
+  fi
+  if [ -n "$fixture_pid" ] && kill -0 "$fixture_pid" 2>/dev/null; then
+    kill "$fixture_pid" 2>/dev/null || true
+    wait "$fixture_pid" 2>/dev/null || true
+  fi
+  docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS \"$db\";" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+psql_db() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 -tAc "$1"
+}
+
+psql_script() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 >/dev/null
+}
+
+docker compose up -d --wait db >/dev/null
+docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS \"$db\";" \
+  -c "CREATE DATABASE \"$db\";" >/dev/null
+
+echo "== build =="
+if ! npm run build >"$tmp/build.log" 2>&1; then
+  tail -n 40 "$tmp/build.log" >&2
+  fail "build failed"
+fi
+
+echo "== migrate disposable database =="
+if ! DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+  DATABASE_SSL=disable NODE_ENV=test node build/migrate.js >"$tmp/migrate.log" 2>&1; then
+  tail -n 40 "$tmp/migrate.log" >&2
+  fail "migration failed"
+fi
+
+echo "== seed one enabled channel =="
+psql_script <<'SQL'
+INSERT INTO channels (id, youtube_channel_id, display_name, enabled) VALUES
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'UCsyncOverlap01', 'Sync Overlap Channel', true);
+SQL
+
+cat >"$tmp/fixture-server.mjs" <<'NODE'
+import { createServer } from 'node:http';
+import { appendFileSync, writeFileSync } from 'node:fs';
+
+const channelId = 'UCsyncOverlap01';
+const playlistId = 'UUsyncOverlap01';
+const requestLog = process.argv[3];
+let delayed = false;
+
+function send(response, body) {
+  response.statusCode = 200;
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify(body));
+}
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  appendFileSync(requestLog, `${Date.now()} ${url.pathname}\n`);
+  const respond = () => {
+    if (url.pathname.endsWith('/channels')) {
+      send(response, {
+        items: [{ contentDetails: { relatedPlaylists: { uploads: playlistId } } }],
+      });
+      return;
+    }
+    if (url.pathname.endsWith('/playlistItems')) {
+      send(response, {
+        items: [
+          {
+            id: 'playlist-overlap',
+            snippet: {
+              channelId,
+              title: 'Overlap Routine',
+              description: 'A slow fixture upload',
+              liveBroadcastContent: 'none',
+              resourceId: { videoId: 'overlapV001' },
+            },
+            contentDetails: { videoId: 'overlapV001' },
+          },
+        ],
+      });
+      return;
+    }
+    if (url.pathname.endsWith('/videos')) {
+      const ids = (url.searchParams.get('id') ?? '').split(',').filter(Boolean);
+      send(response, {
+        items: ids
+          .filter((id) => id === 'overlapV001')
+          .map((id) => ({
+            id,
+            snippet: {
+              channelId,
+              title: 'Overlap Routine',
+              description: 'A slow fixture upload',
+              liveBroadcastContent: 'none',
+            },
+            contentDetails: { duration: 'PT5M' },
+            status: {
+              uploadStatus: 'processed',
+              privacyStatus: 'public',
+              embeddable: true,
+            },
+          })),
+      });
+      return;
+    }
+    response.statusCode = 404;
+    response.end();
+  };
+  if (url.pathname.endsWith('/channels') && !delayed) {
+    delayed = true;
+    setTimeout(respond, 3000);
+    return;
+  }
+  respond();
+});
+
+server.listen(0, '127.0.0.1', () => {
+  writeFileSync(process.argv[2], String(server.address().port));
+});
+NODE
+
+node "$tmp/fixture-server.mjs" "$tmp/fixture-port" "$tmp/requests.log" >"$tmp/fixture.log" 2>&1 &
+fixture_pid=$!
+for _ in $(seq 1 50); do
+  if [ -s "$tmp/fixture-port" ]; then
+    break
+  fi
+  sleep 0.1
+done
+[ -s "$tmp/fixture-port" ] || fail "fixture server did not start"
+fixture_base="http://127.0.0.1:$(cat "$tmp/fixture-port")/youtube/v3"
+
+sync_env=(
+  "DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:5432/$db"
+  "DATABASE_SSL=disable"
+  "NODE_ENV=test"
+  "YOUTUBE_API_KEY=$api_key"
+  "YOUTUBE_API_BASE_URL=$fixture_base"
+)
+
+echo "== start the first import through make sync =="
+env "${sync_env[@]}" make sync >"$tmp/first.log" 2>&1 &
+first_pid=$!
+
+locked=
+for _ in $(seq 1 600); do
+  if [ "$(psql_db "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'")" = "1" ]; then
+    locked=1
+    break
+  fi
+  if ! kill -0 "$first_pid" 2>/dev/null; then
+    cat "$tmp/first.log" >&2
+    fail "the first import exited before taking the advisory lock"
+  fi
+  sleep 0.1
+done
+[ "$locked" = "1" ] || fail "the first import did not take the advisory lock"
+
+echo "== run the second import through npm run jobs:sync while the first holds the lock =="
+if ! env "${sync_env[@]}" npm run jobs:sync >"$tmp/second.log" 2>&1; then
+  tail -n 40 "$tmp/second.log" >&2
+  fail "the skipped import exited non-zero"
+fi
+
+if ! wait "$first_pid"; then
+  cat "$tmp/first.log" >&2
+  fail "the first import failed"
+fi
+first_pid=
+
+statuses=$(psql_db "SELECT string_agg(status, ',' ORDER BY status) FROM import_runs")
+[ "$statuses" = "completed,skipped" ] || fail "expected one completed and one skipped run, got: $statuses"
+
+skipped_finished=$(psql_db "SELECT count(*) FROM import_runs WHERE status = 'skipped' AND finished_at IS NOT NULL")
+[ "$skipped_finished" = "1" ] || fail "the skipped run has no finished timestamp"
+
+completed_finished=$(psql_db "SELECT count(*) FROM import_runs WHERE status = 'completed' AND finished_at IS NOT NULL")
+[ "$completed_finished" = "1" ] || fail "the completed run has no finished timestamp"
+
+skip_logged=$(grep -F 'import.run.skipped' "$tmp/second.log" >/dev/null 2>&1 && echo yes || echo no)
+[ "$skip_logged" = "yes" ] || fail "the skipped run did not emit a structured skipped event"
+
+request_count=$(wc -l <"$tmp/requests.log" | tr -d ' ')
+[ "$request_count" = "3" ] || fail "expected only the first import to call YouTube, got $request_count requests"
+
+routine_count=$(psql_db "SELECT count(*) FROM routines WHERE youtube_video_id = 'overlapV001'")
+[ "$routine_count" = "1" ] || fail "expected one imported routine, got $routine_count"
+
+failed_issues=$(psql_db "SELECT count(*) FROM import_issues WHERE reason_code = 'request_failed'")
+[ "$failed_issues" = "0" ] || fail "the overlapping run recorded a request failure"
+
+first_run=$(psql_db "SELECT id FROM import_runs WHERE status = 'completed'")
+skipped_run=$(psql_db "SELECT id FROM import_runs WHERE status = 'skipped'")
+
+jq -n \
+  --arg firstRun "$first_run" \
+  --arg skippedRun "$skipped_run" \
+  --arg statuses "$statuses" \
+  --arg requestCount "$request_count" \
+  --arg routineCount "$routine_count" \
+  '{firstRun:$firstRun,skippedRun:$skippedRun,statuses:$statuses,youtubeRequests:$requestCount,routines:$routineCount}'
+
+echo "verify-sync-overlap: overlapping imports skip observably without a second import"

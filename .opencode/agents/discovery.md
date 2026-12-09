@@ -64,7 +64,13 @@ Forward an explicit yes to the same child. A general request to publish is not
 confirmation. If the plan, child session or approved content changed, obtain a
 fresh proposal and confirmation before any further GitHub write.
 
+When briefing the child, tell it to use only its permitted shell commands, one
+per call, and to substitute a permitted equivalent if one is denied. Do not tell
+it to stop on a command-level denial: a denied command is not a shell-wide
+failure, a failed check or a reason to abandon the run. Only a required check
+with no permitted command is a blocker.
+
 On failure, report what was created and whether drafts were retained. Route a
 cleanup-only retry to the same child; never dispatch publication from surviving
 drafts. On success, report the epic URL, ready tickets and owners. Then direct
-the user to `project-manager` with the epic URL and `Mode: dry-run`.
+the user to `project-manager` with the epic URL and the delivery context.

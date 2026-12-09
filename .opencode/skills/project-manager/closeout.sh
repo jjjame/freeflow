@@ -9,7 +9,7 @@ usage() {
 Usage: closeout.sh --repo <owner/repo> --epic <n> --ticket <n> --attempt <n>
                    --feature <branch> --pr <n> --merge-sha <sha>
                    --check <name> [--check <name>]...
-                   [--result <path>] --mode <dry-run|write>
+                   [--result <path>]
 
 Verify one done ticket from its merged PR, merge commit and CI on that merge
 commit, then post Done, close it and remove its state label. Close the epic when
@@ -40,7 +40,6 @@ feature=""
 pr=""
 merge_sha=""
 result=""
-mode=""
 checks=()
 
 while (($#)); do
@@ -90,11 +89,6 @@ while (($#)); do
       result=$2
       shift 2
       ;;
-    --mode)
-      (($# >= 2)) || die "--mode needs a value"
-      mode=$2
-      shift 2
-      ;;
     --help|-h)
       usage
       exit 0
@@ -113,7 +107,6 @@ done
 [[ $pr =~ ^[1-9][0-9]*$ ]] || die "--pr must be a positive integer"
 [[ $epic != "$ticket" ]] || die "--epic and --ticket must differ"
 [[ $merge_sha =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]] || die "--merge-sha must be a full Git SHA"
-[[ $mode == dry-run || $mode == write ]] || die "--mode must be dry-run or write"
 ((${#checks[@]} > 0)) || die "at least one --check is required"
 git check-ref-format "refs/heads/$feature" >/dev/null 2>&1 || die "invalid feature branch: $feature"
 
@@ -166,19 +159,45 @@ qa_verdict=$(jq -r '.evidence.qa.verdict // empty' "$result")
 secrets_status=$(jq -r '.evidence.secrets.status // empty' "$result")
 [[ $secrets_status == pass ]] || failed "secrets status is not pass"
 
-merged_prs=$(gh pr list --repo "$repo" --state merged --search "Closes #$ticket" \
-  --json number,baseRefName,mergeCommit,url)
+staging_criteria_count=$(jq -r '.evidence.stagingCriteria | length? // 0' "$result")
+if [[ $staging_criteria_count =~ ^[1-9][0-9]*$ ]]; then
+  [[ $(jq -r '.evidence.staging.verdict // empty' "$result") == pass ]] \
+    || failed "staging verdict is not pass"
+  [[ $(jq -r '.evidence.staging.commit // empty' "$result") == "$merge_sha" ]] \
+    || failed "staging commit is not the merge commit"
+  [[ -n $(jq -r '.evidence.staging.url // empty' "$result") ]] \
+    || failed "staging URL is missing"
+  [[ $(jq -r '.evidence.staging.health.live // empty' "$result") == pass ]] \
+    || failed "staging liveness is not pass"
+  [[ $(jq -r '.evidence.staging.health.ready // empty' "$result") == pass ]] \
+    || failed "staging readiness is not pass"
+  bad_staging=$(jq -r '[.evidence.staging.criteria[]? | select(.status != "pass")] | length' "$result")
+  [[ $bad_staging == 0 ]] || failed "not every staging criterion passed"
+  missing_staging=$(jq -r '
+    (.evidence.stagingCriteria // []) as $required
+    | ([.evidence.staging.criteria[]?.id] // []) as $seen
+    | [$required[] | select(. as $id | ($seen | index($id)) == null)]
+    | length' "$result")
+  [[ $missing_staging == 0 ]] || failed "staging criteria evidence is incomplete"
+fi
+
+merged_prs=$(gh pr list --repo "$repo" --state merged --search "\"Closes #$ticket\"" \
+  --json number,baseRefName,mergeCommit,url,body)
+merged_prs=$(jq -c --argjson ticket "$ticket" '
+  [ .[]
+    | select((.body // "") | test("(?i)(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+#" + ($ticket | tostring) + "\\b"))
+  ]' <<<"$merged_prs")
 pr_count=$(jq -r 'length' <<<"$merged_prs")
-[[ $pr_count -eq 1 ]] || failed "expected exactly one merged PR referencing Closes #$ticket, found $pr_count"
-candidate_pr=$(jq -r '.[0].number' <<<"$merged_prs")
-[[ $candidate_pr == "$pr" ]] || failed "merged PR is #$candidate_pr, not #$pr"
-candidate_base=$(jq -r '.[0].baseRefName' <<<"$merged_prs")
+[[ $pr_count -ge 1 ]] || failed "no merged PR references Closes #$ticket"
+candidate=$(jq -c --argjson pr "$pr" '[.[] | select(.number == $pr)][0] // empty' <<<"$merged_prs")
+[[ -n $candidate ]] || failed "the merged PRs referencing Closes #$ticket do not include #$pr"
+candidate_base=$(jq -r '.baseRefName' <<<"$candidate")
 [[ $candidate_base == "$feature" ]] || failed "PR #$pr targets $candidate_base, not $feature"
-candidate_merge=$(jq -r '.[0].mergeCommit.oid? // .[0].mergeCommit // empty' <<<"$merged_prs")
+candidate_merge=$(jq -r '.mergeCommit.oid? // .mergeCommit // empty' <<<"$candidate")
 [[ $candidate_merge == "$merge_sha" ]] || failed "PR #$pr merge commit is $candidate_merge, not $merge_sha"
 
 pr_json=$(gh pr view "$pr" --repo "$repo" \
-  --json number,state,baseRefName,mergeCommit,url,closingIssuesReferences)
+  --json number,state,baseRefName,mergeCommit,url,closingIssuesReferences,body)
 [[ $(jq -r '.state' <<<"$pr_json") == MERGED ]] || failed "PR #$pr is not merged"
 [[ $(jq -r '.baseRefName' <<<"$pr_json") == "$feature" ]] || failed "PR #$pr does not target $feature"
 pr_merge=$(jq -r '.mergeCommit.oid? // .mergeCommit // empty' <<<"$pr_json")
@@ -187,20 +206,28 @@ if ! jq -e --argjson ticket "$ticket" --arg repo "$repo" '
   any(.closingIssuesReferences[]?;
       .number == $ticket
       and ((.repository.nameWithOwner? // $repo) == $repo))
+  or ((.body // "") | test("(?i)(close[sd]?|fix(es|ed)?|resolve[sd]?)\\s+#" + ($ticket | tostring) + "\\b"))
 ' <<<"$pr_json" >/dev/null; then
   failed "PR #$pr does not close ticket #$ticket in $repo"
 fi
 pr_url=$(jq -r '.url' <<<"$pr_json")
 
-if [[ $mode == write ]]; then
-  git fetch --quiet -- origin "refs/heads/$feature" || failed "git fetch failed for $feature"
-fi
+git fetch --quiet -- origin "refs/heads/$feature" || failed "git fetch failed for $feature"
 remote_ref="origin/$feature"
 git rev-parse --verify --quiet "$remote_ref^{commit}" >/dev/null || failed "missing $remote_ref; fetch it first"
 if ! git cat-file -e "$merge_sha^{commit}" 2>/dev/null; then
   failed "merge commit $merge_sha is not available locally"
 fi
 git merge-base --is-ancestor "$merge_sha" "$remote_ref" || failed "merge commit $merge_sha is not on $remote_ref"
+while IFS=$'\t' read -r other_pr other_base other_merge; do
+  [[ -n $other_pr ]] || continue
+  [[ $other_base == "$feature" ]] || failed "merged PR #$other_pr targets $other_base, not $feature"
+  [[ -n $other_merge ]] || failed "merged PR #$other_pr has no merge commit"
+  git cat-file -e "$other_merge^{commit}" 2>/dev/null \
+    || failed "merged PR #$other_pr merge commit $other_merge is not available locally"
+  git merge-base --is-ancestor "$other_merge" "$merge_sha" \
+    || failed "merged PR #$other_pr merge commit $other_merge is not contained in $merge_sha"
+done < <(jq -r '.[] | [.number, .baseRefName, (.mergeCommit.oid? // .mergeCommit // "")] | @tsv' <<<"$merged_prs")
 
 reviewed_head=$(jq -r '.evidence.head // empty' "$result")
 [[ $reviewed_head =~ ^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$ ]] || failed "result has no reviewed head SHA"
@@ -286,12 +313,6 @@ done
 check_list=$(printf '%s, ' "${check_parts[@]}")
 check_list=${check_list%, }
 done_body="Done. Evidence: $pr_url, CI on merge $merge_sha: $check_list. Criteria verified: $criteria."
-
-if [[ $mode == dry-run ]]; then
-  printf 'closeout: verified ticket #%s (PR #%s, merge %s)\n' "$ticket" "$pr" "$merge_sha"
-  printf 'closeout: would post Done, close the ticket, remove its state label, and close the epic when complete\n'
-  exit 0
-fi
 
 comments_json=$(gh issue view "$ticket" --repo "$repo" --json comments)
 has_done=$(jq -r '[.comments[].body | select(startswith("Done. Evidence:"))] | length' <<<"$comments_json")

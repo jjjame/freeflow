@@ -30,8 +30,15 @@ lifecycle after publishing are defined in [workflow.md](workflow.md).
   - the `## What to build` and `## Acceptance criteria` sections.
 
 ## Steps
-Stop at the first failure and report the epic and known issue numbers, what was
-recorded locally, and the cleanup outcome. Never commit, stage or push drafts.
+Run one permitted shell command per call. Permissions are matched per command,
+so never combine commands with `;`, `&&`, `||`, `$(...)`, environment prefixes
+or a pipe through a command you are not allowed to run. A denied command is not
+a failed check and does not mean shell is unavailable: use the permitted
+equivalent (for example `gh api -X GET` instead of `gh issue list`) and continue
+the remaining checks. Stop only when a required check cannot be completed with
+any permitted command, and then report the epic and known issue numbers, what
+was recorded locally, and the cleanup outcome. Never commit, stage or push
+drafts.
 
 1. **Check the input and classify cleanup paths.** Enumerate the exact
    `docs/<feature-slug>/tickets/` directory with `read`, so gitignored drafts
@@ -48,7 +55,8 @@ recorded locally, and the cleanup outcome. Never commit, stage or push drafts.
    - Use `git ls-files --with-tree=HEAD -- <exact draft paths>` to find paths
      tracked in the index or in `HEAD`, including staged removals. Treat any
      match as legacy: list it as retained, do not edit it or the Git index, and
-     do not include it in cleanup. If a check fails, stop.
+     do not include it in cleanup. If a required check cannot be completed with
+     a permitted command, stop.
    - Record the exact paths, content hashes and expected approved contents of
    all inputs (including `workflow.md` and any markers), and the cleanup and
    retained lists. Keep this record and the issue identities in session for

@@ -23,10 +23,29 @@ CONTEXT:
 - The ticket body is below verbatim. Do not edit its title, body or acceptance
   criteria; only the PM changes ticket state.
 
-AUTHORIZATION (operator):
+AUTHORIZATION (operator, resolved by the PM):
 - commit=<true|false>, merge=<true|false>, pr=<true|false>, push=<true|false>.
-- `false` is a valid answer; a missing value is not permission, so stop and ask.
-- PM issue mutations do not imply any of them.
+- The PM resolved these from the run's authorizations and any inline overrides;
+  they are final. Do not ask the PM or the operator to confirm them.
+- `false` is a valid answer. Work only within the four values.
+
+STAGING (operator, resolved by the PM):
+- staging_url: <public URL or "none">.
+- staging_criteria: <comma-separated AC IDs or "none">.
+- staging_wrapper: <project-owned wrapper, normally scripts/staging-verify>.
+- Merge is the deploy trigger. When staging_criteria is non-empty, merge after
+  every non-staging gate passes, then verify the deployed merge commit before
+  returning done. Never require staging evidence before the merge; never merge
+  without the non-staging gates.
+
+OPERATOR FIX (operator, resolved by the PM):
+- operator_fix: <none | docs | docs+harness>. Default none.
+- operator_paths: <exact files or globs, or "none">.
+- The tech lead may apply the smallest exact patch only inside those paths and
+  only after loading `unblocker`. It must not widen this authorization, change
+  product code or tests, or edit permissions, QA thresholds or acceptance gates.
+- Prefer Red, Green and the normal reviewers. Fix-forward is only for a
+  non-product blocker that cannot be satisfied by code or a test.
 
 TICKET BODY:
 <the exact fetched GitHub issue body, verbatim>
@@ -47,9 +66,11 @@ CONSTRAINTS:
   still fails, use the senior-dev once, then report `human-required` with
   `blocker.kind: escalated` if it still fails. Everything happens inside this
   one attempt.
-- Route blocker and high findings: a suggested test goes back to Red then
-  Green; a code-only finding goes to Green; a comment in a locked test file goes
-  to Red for comment-only cleanup.
+- Route blocker and high findings by ownership: a suggested test goes back to
+  Red then Green; product code goes to Green; an authorized operator-owned
+  docs/config/harness finding goes through `unblocker`; a comment in a locked
+  test file goes to Red for comment-only cleanup. Secrets, production,
+  irreversible actions and unauthorized paths stay `human-required`.
 - Do not dispatch another ticket or start parallel work. Preserve an existing
   ticket branch for this attempt; never delete, reset or recreate it.
 
@@ -79,7 +100,9 @@ QA:
 - mapping (deterministic, exact; do not add, drop, reorder or invent):
   - AC1: "<exact first acceptance-criteria checkbox bullet>"
   - AC2: "<exact second acceptance-criteria checkbox bullet>"
-- base_url: <url or "none">
+- base_url: <url, "runtime", or "none">
+- failure_base_url: <url, "runtime", or "none">; "runtime" means read
+  `.git/tech-lead/qa-endpoints.json` after `runtime-qa-start`
 
 REVIEWERS:
 - required: general, security

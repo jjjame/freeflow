@@ -50,6 +50,7 @@ closed issue or to the epic; remove it instead.
 | `ready-for-agent` | `in-progress` | Handed to the tech lead. | orchestrator |
 | `ready-for-human` | `in-progress` | A person starts it and assigns themselves. | human |
 | `in-progress` | closed (completed) | Every acceptance criterion and the definition of done are verified from the merged PR, the merge commit and CI runs on that merge commit, not from the agent's report alone. | orchestrator or human |
+| `in-progress` | `in-progress` | The PR is merged but the deploy-triggered staging revision is still pending. Keep the attempt open; resume it. | orchestrator |
 | `in-progress` | `ready-for-agent` | First fixable failed attempt. | orchestrator |
 | `in-progress` | `ready-for-human` | Second failed attempt; an escalated, unresolved attempt; or the work needs something an agent can't do. | orchestrator |
 | `in-progress` | `needs-info` | The result is a question only a human can answer (spec or design ambiguous or contradictory). | orchestrator |
@@ -63,7 +64,7 @@ The project-manager agent uses its bundled `gh-label.sh` wrapper instead of raw
 ## Comments
 Every orchestrator transition posts one comment, in these exact formats. Work sessions are
 counted from the `claimed` comments and failed attempts from comments beginning
-`Attempt <N>: failed.` (including `Stale`), so don't vary the wording. A review round happens
+`Attempt <N>: failed.`, so don't vary the wording. A review round happens
 inside one work session and never creates a new attempt.
 
 | Event | Comment |
@@ -72,10 +73,10 @@ inside one work session and never creates a new attempt.
 | Claimed | `Attempt <N>: claimed.` |
 | Failed | `Attempt <N>: failed. <what failed and what was tried>` |
 | Failed, human | `Attempt <N>: failed. <what failed and what was tried>. Needs a human: <why>` |
+| Staging pending | `Attempt <N>: staging pending. <what is awaited>` |
 | Question | `Attempt <N>: needs info. <the question>` |
 | To human | `Needs a human: <why>` |
 | Done | `Done. Evidence: <PR>, CI on merge <merge-sha>: <checks>. Criteria verified: <list>.` |
-| Stale | `Attempt <N>: failed. No activity for <duration>.` |
 | Label fix | `Label corrected: <old> to <new> (<reason>).` |
 
 ## Orchestrator loop
@@ -97,10 +98,7 @@ inside one work session and never creates a new attempt.
      without posting the comment again;
    - a `ready-for-agent` ticket whose latest comment is `Claimed` with no later result →
      the label swap was interrupted; swap to `in-progress` with a Label fix comment, do
-     not post another `Claimed`, and resume that attempt. If it is stale, apply the Stale
-     path instead;
-   - `in-progress` with no activity (`updatedAt`) for longer than the project's timeout
-     (default 4 hours) → Stale comment, then apply the failure transition;
+     not post another `Claimed`, and resume that attempt;
    - every sub-issue is closed, every completed ticket is verified, and the epic is
      open → use the [closeout helper](../project-manager/closeout.sh) to close it.
      If the helper cannot verify the evidence, report the remaining manual close to the
@@ -111,15 +109,19 @@ inside one work session and never creates a new attempt.
    or explicitly says the question is answered. Tickets can be closed outside the
    orchestrator (for example by a merged PR with `Closes #N`), so never rely only on your
    own close events to unblock work.
-3. **Pick** the open sub-issue labelled `ready-for-agent` with the lowest `NN`. Before
-   claiming, run the preflight checks below and refuse with no writes if they fail. Then
-   claim it: Claimed comment, and swap the label to `in-progress`. Delivery is sequential:
-   one tech lead on one ticket at a time. Tickets with no dependency between them may both
-   be ready, but they are not worked in parallel.
+3. **Pick or resume.** If an open `in-progress` ticket has `Owner: agent` and no result,
+   resume it under its existing attempt; the new run is the signal that the previous
+   session is gone and no age limit applies. Otherwise pick the open sub-issue labelled
+   `ready-for-agent` with the lowest `NN`. Before claiming, run the preflight checks below
+   and refuse with no writes if they fail. For a new ticket, claim it: Claimed comment,
+   and swap the label to `in-progress`. Delivery is sequential: one tech lead on one
+   ticket at a time. Tickets
+   with no dependency between them may both be ready, but they are not worked in
+   parallel.
 4. **Hand off** the ticket body, the linked spec and design, the feature branch and base,
    the attempt-safe ticket branch, the operator-approved verification commands, named
    required checks, lock paths, QA runner/entry point and quoted `AC1`..`ACn` mapping,
-   and the actual operator authorizations to the tech lead. Require one result object
+   and the four resolved authorizations to the tech lead. Require one result object
    (see the project-manager skill) and `Closes #<n>` in the PR.
 5. **Verify and record**: check the result against each acceptance criterion, then verify
    `done` from the merged PR, the merge commit on the feature branch and CI runs on that
@@ -162,15 +164,14 @@ Before claiming, refuse with no labels, comments, closes or dispatches when:
 - the QA runner, normal public entry point, manifest instruction or lock paths are
   missing, or the entry point is a deep link, internal endpoint or database path;
 - the ticket's `## Acceptance criteria` has no checkbox bullets, duplicate criterion IDs,
-  or cannot be mapped in order to `AC1`..`ACn` with the exact quoted text;
-- authorization for commit, push, PR or merge is not explicitly supplied. `deliver` or
-  `resume` authorizes issue state changes only, never a protected merge.
+  or cannot be mapped in order to `AC1`..`ACn` with the exact quoted text.
 
-Report the exact problem and the issue or branch links. A dry plan is read-only: no
-claim, label, comment, close, fetch, branch or dispatch. Issue state writes require an
-explicit deliver or resume mode; an unstated mode is not authorization and there is no
-`--auto` assumption. Those modes do not authorize a code commit, push, PR or protected
-merge.
+Report the exact problem and the issue or branch links. Every invocation is an active
+delivery run: reconcile GitHub and either resume the in-progress attempt or claim the
+next ready ticket. There is no planning mode, no dry-run and no `--auto` flag. Issue
+state writes, commit, push, PR and merge are authorized for the selected ticket unless an
+inline `Authorize: <step>=no` withholds one. Never prompt or stall for a separate
+authorization confirmation or a mode choice.
 
 ## Delivery result decisions
 
@@ -181,6 +182,7 @@ mechanically; a review round happens inside one attempt.
 |---|---|---|---|
 | `done` and verified | no | closed completed, label removed | `Done` |
 | `done` but evidence missing or failing | yes | first failed attempt `ready-for-agent`; otherwise `ready-for-human` | `Failed` or `Failed, human` |
+| `staging-pending` | no | `in-progress`; resume the same attempt | `Staging pending` |
 | `retryable` | yes | first failed attempt `ready-for-agent`; otherwise `ready-for-human` | `Failed` or `Failed, human` |
 | `human-required`, direct blocker | no | `ready-for-human` | `Needs a human` |
 | `human-required`, escalation unresolved | yes | `ready-for-human` | `Failed, human` |
@@ -198,11 +200,11 @@ failure label.
 On resume, a result already on GitHub is authoritative. Apply the missing
 transition and do not post it again. Before re-dispatching, revalidate the
 operator-approved commands, QA runner and entry point, manifest mapping, lock paths and
-required check names; if any changed, stop or return `needs-info` rather than reuse a
-stale brief. An `in-progress` attempt with no result is treated as running while it is
-within the timeout; do not start a second tech lead. Re-dispatch the same attempt only
-when the operator explicitly confirms the previous session is gone. A stale attempt
-follows the Stale path.
+required check names; if any changed, stop or return `needs-info` rather than reuse an
+outdated brief. An `in-progress` attempt with `Owner: agent` and no result is resumed
+under the same attempt when a PM run starts; the new invocation is the signal that the
+previous session is gone and no age limit applies. Do not ask the operator to confirm it,
+and do not start a second tech lead from the same run.
 
 ## Commands
 ```
@@ -222,7 +224,7 @@ gh issue view <n> --json comments --jq '[.comments[].body | select(test("^Attemp
 gh issue view <n> --json closedByPullRequestsReferences --jq '.closedByPullRequestsReferences[] | .number'
 
 # merged PR that references Closes #<n> even when the issue stayed open
-gh pr list --state merged --search "Closes #<n>" --json number,url,baseRefName,headRefName,mergeCommit,state
+gh pr list --state merged --search "\"Closes #<n>\"" --json number,url,baseRefName,headRefName,mergeCommit,state,body
 
 # confirm the PR links the ticket and targets the feature branch
 gh pr view <pr> --json baseRefName,state,mergeCommit,closingIssuesReferences

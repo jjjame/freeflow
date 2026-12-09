@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if [ "$#" -ne 0 ]; then
+  echo "verify-channel-sync: accepts no arguments" >&2
+  exit 2
+fi
+
+db="freeflow_verify_channel_sync_$$"
+api_key="freeflow-verify-channel-sync-key-marker-$$"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/freeflow-verify-channel-sync.XXXXXX")"
+fixture_pid=
+
+fail() {
+  echo "verify-channel-sync: $*" >&2
+  exit 1
+}
+
+cleanup() {
+  if [ -n "$fixture_pid" ] && kill -0 "$fixture_pid" 2>/dev/null; then
+    kill "$fixture_pid" 2>/dev/null || true
+    wait "$fixture_pid" 2>/dev/null || true
+  fi
+  docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+    -c "DROP DATABASE IF EXISTS \"$db\";" >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+psql_db() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 -tAc "$1"
+}
+
+psql_script() {
+  docker compose exec -T db psql -U freeflow -d "$db" -v ON_ERROR_STOP=1 >/dev/null
+}
+
+docker compose up -d --wait db >/dev/null
+docker compose exec -T db psql -U freeflow -d postgres -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS \"$db\";" \
+  -c "CREATE DATABASE \"$db\";" >/dev/null
+
+echo "== build =="
+if ! npm run build >"$tmp/build.log" 2>&1; then
+  tail -n 40 "$tmp/build.log" >&2
+  fail "build failed"
+fi
+
+echo "== migrate disposable database =="
+if ! DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+  DATABASE_SSL=disable NODE_ENV=test node build/migrate.js >"$tmp/migrate.log" 2>&1; then
+  tail -n 40 "$tmp/migrate.log" >&2
+  fail "migration failed"
+fi
+
+echo "== seed channel, routines and acting admin =="
+psql_script <<'SQL'
+INSERT INTO users (id, name, email) VALUES
+  ('verify-channel-sync-admin', 'Verify Channel Sync Admin', 'verify-channel-sync@freeflow.test');
+
+INSERT INTO admin_profiles (user_id) VALUES ('verify-channel-sync-admin');
+
+INSERT INTO channels (id, youtube_channel_id, display_name, enabled) VALUES
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'UCchannelRemoval001', 'Channel Removal Verify', true);
+
+INSERT INTO routines (
+  id, youtube_video_id, channel_id, title, source_title, source_description,
+  duration_seconds, status, source_status, classification, version
+) VALUES
+  (
+    '20000000-0000-4000-8000-000000000001', 'existingVid01',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Existing Published', 'Existing Published',
+    'Existing source', 600, 'published', 'available', 'clear', 1
+  ),
+  (
+    '20000000-0000-4000-8000-000000000002', 'draftVid0001',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Existing Draft', 'Existing Draft',
+    'Draft source', 600, 'draft', 'available', 'clear', 4
+  ),
+  (
+    '20000000-0000-4000-8000-000000000003', 'unpubVid0001',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Existing Unpublished', 'Existing Unpublished',
+    'Unpublished source', 600, 'unpublished', 'available', 'clear', 2
+  );
+SQL
+
+cat >"$tmp/fixture-server.mjs" <<'NODE'
+import { createServer } from 'node:http';
+import { writeFileSync } from 'node:fs';
+
+const channelId = 'UCchannelRemoval001';
+const playlistId = 'UUchannelRemoval001';
+const videos = {
+  existingVid01: 'Existing Published',
+  newVid00001: 'New Imported Draft',
+};
+
+function send(response, body) {
+  response.statusCode = 200;
+  response.setHeader('content-type', 'application/json');
+  response.end(JSON.stringify(body));
+}
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  if (url.pathname.endsWith('/channels')) {
+    send(response, {
+      items: [{ contentDetails: { relatedPlaylists: { uploads: playlistId } } }],
+    });
+    return;
+  }
+  if (url.pathname.endsWith('/playlistItems')) {
+    send(response, {
+      items: Object.keys(videos).map((videoId) => ({
+        id: `playlist-${videoId}`,
+        snippet: {
+          channelId,
+          title: videos[videoId],
+          description: 'Fixture upload',
+          liveBroadcastContent: 'none',
+          resourceId: { videoId },
+        },
+        contentDetails: { videoId },
+      })),
+    });
+    return;
+  }
+  if (url.pathname.endsWith('/videos')) {
+    const ids = (url.searchParams.get('id') ?? '').split(',').filter(Boolean);
+    send(response, {
+      items: ids
+        .filter((id) => videos[id] !== undefined)
+        .map((id) => ({
+          id,
+          snippet: {
+            channelId,
+            title: videos[id],
+            description: 'Fixture upload',
+            liveBroadcastContent: 'none',
+          },
+          contentDetails: { duration: 'PT10M' },
+          status: {
+            uploadStatus: 'processed',
+            privacyStatus: 'public',
+            embeddable: true,
+          },
+        })),
+    });
+    return;
+  }
+  response.statusCode = 404;
+  response.end();
+});
+
+server.listen(0, '127.0.0.1', () => {
+  writeFileSync(process.argv[2], String(server.address().port));
+});
+NODE
+
+node "$tmp/fixture-server.mjs" "$tmp/fixture-port" >"$tmp/fixture.log" 2>&1 &
+fixture_pid=$!
+for _ in $(seq 1 50); do
+  if [ -s "$tmp/fixture-port" ]; then
+    break
+  fi
+  sleep 0.1
+done
+[ -s "$tmp/fixture-port" ] || fail "fixture server did not start"
+fixture_base="http://127.0.0.1:$(cat "$tmp/fixture-port")/youtube/v3"
+
+cat >"$tmp/set-state.ts" <<'TS'
+const [, , channelId, enabled, actorUserId] = process.argv;
+const channels = await import(`${process.env.REPO_ROOT}/src/lib/server/channels.ts`);
+const result = await channels.setChannelEnabled(
+  process.env.DATABASE_URL ?? '',
+  { channelId: channelId ?? '', enabled: enabled === 'true', actorUserId: actorUserId ?? '' },
+  'disable',
+);
+process.stdout.write(`${JSON.stringify({ changed: result.changed, unpublishedRoutines: result.unpublishedRoutines, enabled: result.channel.enabled })}\n`);
+process.exit(0);
+TS
+
+set_state() {
+  DATABASE_URL="postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+    DATABASE_SSL=disable NODE_ENV=test REPO_ROOT="$(pwd)" \
+    node_modules/.bin/tsx "$tmp/set-state.ts" \
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' "$1" 'verify-channel-sync-admin'
+}
+
+sync_once() {
+  env \
+    "DATABASE_URL=postgres://freeflow:freeflow@127.0.0.1:5432/$db" \
+    "DATABASE_SSL=disable" \
+    "NODE_ENV=test" \
+    "YOUTUBE_API_KEY=$api_key" \
+    "YOUTUBE_API_BASE_URL=$fixture_base" \
+    make sync >"$1" 2>&1
+}
+
+routine_state() {
+  psql_db "SELECT status || '|' || version FROM routines WHERE youtube_video_id = '$1'"
+}
+
+audit_count() {
+  psql_db "SELECT count(*) FROM audit_events WHERE actor_user_id = 'verify-channel-sync-admin' AND action = '$1'"
+}
+
+echo "== disable channel =="
+disabled=$(set_state false)
+printf '%s' "$disabled" | grep -Fq '"changed":true' || fail "first disable was not effective: $disabled"
+printf '%s' "$disabled" | grep -Fq '"unpublishedRoutines":1' || fail "disable did not unpublish the published routine: $disabled"
+
+[ "$(routine_state existingVid01)" = "unpublished|2" ] || fail "published routine was not unpublished"
+[ "$(routine_state draftVid0001)" = "draft|4" ] || fail "draft routine changed"
+[ "$(routine_state unpubVid0001)" = "unpublished|2" ] || fail "unpublished routine changed"
+
+echo "== sync while disabled imports nothing from the channel =="
+sync_once "$tmp/sync-disabled.log" || {
+  tail -n 40 "$tmp/sync-disabled.log" >&2
+  fail "sync failed while the channel was disabled"
+}
+[ -z "$(psql_db "SELECT id FROM routines WHERE youtube_video_id = 'newVid00001'")" ] ||
+  fail "a disabled channel imported a new routine"
+[ "$(routine_state existingVid01)" = "unpublished|2" ] || fail "disabled sync changed the former routine"
+
+echo "== repeated disable stays idempotent =="
+repeated=$(set_state false)
+printf '%s' "$repeated" | grep -Fq '"changed":false' || fail "repeated disable was not idempotent: $repeated"
+[ "$(audit_count channel.disabled)" = "1" ] || fail "repeated disable wrote another audit event"
+
+echo "== re-enable channel =="
+enabled=$(set_state true)
+printf '%s' "$enabled" | grep -Fq '"changed":true' || fail "first enable was not effective: $enabled"
+
+echo "== sync after re-enable imports new drafts but republishes nothing =="
+sync_once "$tmp/sync-enabled.log" || {
+  tail -n 40 "$tmp/sync-enabled.log" >&2
+  fail "sync failed after the channel was re-enabled"
+}
+[ "$(routine_state newVid00001)" = "draft|1" ] || fail "re-enabled channel did not import the new draft"
+[ "$(routine_state existingVid01)" = "unpublished|2" ] || fail "re-enabled sync republished a former routine"
+[ "$(routine_state draftVid0001)" = "draft|4" ] || fail "re-enabled sync changed the existing draft"
+[ "$(routine_state unpubVid0001)" = "unpublished|2" ] || fail "re-enabled sync changed the unpublished routine"
+
+echo "== repeated enable stays idempotent =="
+repeated_enable=$(set_state true)
+printf '%s' "$repeated_enable" | grep -Fq '"changed":false' || fail "repeated enable was not idempotent: $repeated_enable"
+[ "$(audit_count channel.enabled)" = "1" ] || fail "repeated enable wrote another audit event"
+
+audit_actor=$(psql_db "SELECT actor_user_id FROM audit_events WHERE action = 'channel.enabled' LIMIT 1")
+[ "$audit_actor" = "verify-channel-sync-admin" ] || fail "audit event did not name the acting admin"
+
+echo "verify-channel-sync: channel removal acceptance passed"
