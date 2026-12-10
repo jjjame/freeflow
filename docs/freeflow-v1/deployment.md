@@ -422,10 +422,25 @@ former routine stays unpublished until an administrator reviews and publishes
 it explicitly; enabling never republishes old content. One `channel.enabled`
 audit event records the acting administrator and the transition.
 
-If an import or publication problem is traced to a channel, disable it rather
-than deleting the channel row. Identities, editorial overrides, tags, review
-history and audit events are retained. Re-enable only when new imports are
-wanted, and review former routines before republishing them.
+If an import or publication problem is traced to a channel and its identities,
+editorial overrides, tags, review history and audit events must be retained,
+disable it instead. Re-enable only when new imports are wanted, and review
+former routines before republishing them. Disabling is reversible; hard
+deletion is not.
+
+Hard deletion is irreversible. An administrator opens a channel entry, selects
+**Delete channel**, reviews the confirmation naming the channel, then selects
+**Delete channel permanently**. This permanently removes the channel, all
+routines including published routines, routine tags and tag proposals,
+channel-scoped and routine-scoped audit events, and attributable import history
+in one transaction. There is no in-app undo or restore control.
+
+Deleted data can be returned only by a Railway point-in-time restore or database
+backup. Restoring a backup reintroduces the deleted channel, routines, audit
+events and import history from that point. Re-importing the channel recreates
+drafts only and cannot restore deleted editorial work. Backups may retain
+deleted data until their retention expiry, and the `channel.deleted` deletion
+audit event follows the 90-day audit retention schedule.
 
 ## Deploy staging
 

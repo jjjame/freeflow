@@ -109,27 +109,6 @@ export function getCatalogService(
   databaseSsl: DatabaseSslMode = 'disable',
 ): CatalogService {
   const db = databaseFor(databaseUrl, databaseSsl);
-  const selectedTagIds = async (kind: TagKind, slugs: string[]): Promise<string[]> => {
-    if (slugs.length === 0) {
-      return [];
-    }
-    const rows = await db
-      .select({ id: tags.id })
-      .from(tags)
-      .where(and(eq(tags.kind, kind), inArray(tags.slug, slugs)));
-    return rows.map((row) => row.id);
-  };
-  const tagExistsFilter = (ids: string[]) => {
-    if (ids.length === 0) {
-      return undefined;
-    }
-    return exists(
-      db
-        .select({ match: sql`1` })
-        .from(routineTags)
-        .where(and(eq(routineTags.routineId, routines.id), inArray(routineTags.tagId, ids))),
-    );
-  };
   return {
     async listPublishedRoutines(): Promise<CatalogRoutine[]> {
       return queryCatalog(() =>
@@ -146,16 +125,41 @@ export function getCatalogService(
       cursor?: string | null,
       filters?: CatalogSearchFilters,
     ): Promise<CatalogSearchResult> {
-      return queryCatalog(async () => {
-        const text = query.trim();
-        const position = parseCursor(cursor);
-        const matchFilter = text
-          ? sql`(${routines.title} ilike ${`%${escapeLikeText(text)}%`} escape '\\' or ${channels.displayName} ilike ${`%${escapeLikeText(text)}%`} escape '\\')`
-          : undefined;
-        const bodySlugs = normalizeFacetValues(filters?.body);
-        const bodyTagRows =
-          bodySlugs.length > 0
-            ? await db.execute<{ id: string }>(sql`
+      return queryCatalog(() =>
+        db.transaction(
+          async (tx) => {
+            const selectedTagIds = async (kind: TagKind, slugs: string[]): Promise<string[]> => {
+              if (slugs.length === 0) {
+                return [];
+              }
+              const rows = await tx
+                .select({ id: tags.id })
+                .from(tags)
+                .where(and(eq(tags.kind, kind), inArray(tags.slug, slugs)));
+              return rows.map((row) => row.id);
+            };
+            const tagExistsFilter = (ids: string[]) => {
+              if (ids.length === 0) {
+                return undefined;
+              }
+              return exists(
+                tx
+                  .select({ match: sql`1` })
+                  .from(routineTags)
+                  .where(
+                    and(eq(routineTags.routineId, routines.id), inArray(routineTags.tagId, ids)),
+                  ),
+              );
+            };
+            const text = query.trim();
+            const position = parseCursor(cursor);
+            const matchFilter = text
+              ? sql`(${routines.title} ilike ${`%${escapeLikeText(text)}%`} escape '\\' or ${channels.displayName} ilike ${`%${escapeLikeText(text)}%`} escape '\\')`
+              : undefined;
+            const bodySlugs = normalizeFacetValues(filters?.body);
+            const bodyTagRows =
+              bodySlugs.length > 0
+                ? await tx.execute<{ id: string }>(sql`
                 WITH RECURSIVE selected_body_tags AS (
                   SELECT id FROM tags
                   WHERE kind = 'body_focus' AND slug = ANY(${sql.param(bodySlugs)}::text[])
@@ -166,98 +170,101 @@ export function getCatalogService(
                 )
                 SELECT id FROM selected_body_tags
               `)
-            : null;
-        const bodyTagIds = bodyTagRows?.rows.map((row) => row.id) ?? [];
-        const disciplineFilter = tagExistsFilter(
-          await selectedTagIds('discipline', normalizeFacetValues(filters?.discipline)),
-        );
-        const levelFilter = tagExistsFilter(
-          await selectedTagIds('experience_level', normalizeFacetValues(filters?.level)),
-        );
-        const equipmentFilter = tagExistsFilter(
-          await selectedTagIds('equipment', normalizeFacetValues(filters?.equipment)),
-        );
-        const requestedChannelIds = normalizeFacetValues(filters?.channel).filter((id) =>
-          uuidPattern.test(id),
-        );
-        const channelIds =
-          requestedChannelIds.length > 0
-            ? (
-                await db
-                  .select({ id: channels.id })
-                  .from(channels)
-                  .where(inArray(channels.id, requestedChannelIds))
-              ).map((row) => row.id)
-            : [];
-        const channelFilter =
-          channelIds.length > 0 ? inArray(routines.channelId, channelIds) : undefined;
-        const durationRanges = resolveDurationRanges(filters?.duration);
-        const durationFilter =
-          durationRanges.length > 0
-            ? or(
-                ...durationRanges.map((range) => {
-                  const lowerBound = gte(routines.durationSeconds, range.lowerSeconds);
-                  return range.upperSeconds === null
-                    ? lowerBound
-                    : and(lowerBound, lt(routines.durationSeconds, range.upperSeconds));
-                }),
-              )
-            : undefined;
-        const matchingFilter = and(
-          publishedRoutineFilter,
-          matchFilter,
-          tagExistsFilter(bodyTagIds),
-          disciplineFilter,
-          levelFilter,
-          equipmentFilter,
-          channelFilter,
-          durationFilter,
-        );
-        const [totalRow] = await db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(routines)
-          .innerJoin(channels, eq(routines.channelId, channels.id))
-          .where(matchingFilter);
-        const totalCount = totalRow?.count ?? 0;
-        let pageNumber = 1;
-        if (position) {
-          const [beforeRow] = await db
-            .select({ count: sql<number>`count(*)::int` })
-            .from(routines)
-            .innerJoin(channels, eq(routines.channelId, channels.id))
-            .where(
-              and(
-                matchingFilter,
-                sql`(lower(${routines.title}) < lower(${position.title}) or (lower(${routines.title}) = lower(${position.title}) and ${routines.id} < ${position.id}::uuid))`,
-              ),
+                : null;
+            const bodyTagIds = bodyTagRows?.rows.map((row) => row.id) ?? [];
+            const disciplineFilter = tagExistsFilter(
+              await selectedTagIds('discipline', normalizeFacetValues(filters?.discipline)),
             );
-          const rowsBefore = beforeRow?.count ?? 0;
-          pageNumber = Math.floor((rowsBefore + 1) / SEARCH_PAGE_SIZE) + 1;
-        }
-        const pageFilter = position
-          ? sql`(lower(${routines.title}) > lower(${position.title}) or (lower(${routines.title}) = lower(${position.title}) and ${routines.id} > ${position.id}::uuid))`
-          : undefined;
-        const rows = await db
-          .select(publishedRoutineFields)
-          .from(routines)
-          .innerJoin(channels, eq(routines.channelId, channels.id))
-          .where(and(matchingFilter, pageFilter))
-          .orderBy(sql`lower(${routines.title})`, routines.id)
-          .limit(SEARCH_PAGE_SIZE + 1);
-        const pageRoutines = rows.slice(0, SEARCH_PAGE_SIZE);
-        const lastRoutine = pageRoutines[pageRoutines.length - 1];
-        const nextCursor =
-          rows.length > SEARCH_PAGE_SIZE && lastRoutine
-            ? encodeCursor(lastRoutine.title, lastRoutine.id)
-            : null;
-        return {
-          routines: pageRoutines,
-          totalCount,
-          pageNumber,
-          pageCount: Math.max(1, Math.ceil(totalCount / SEARCH_PAGE_SIZE)),
-          nextCursor,
-        };
-      });
+            const levelFilter = tagExistsFilter(
+              await selectedTagIds('experience_level', normalizeFacetValues(filters?.level)),
+            );
+            const equipmentFilter = tagExistsFilter(
+              await selectedTagIds('equipment', normalizeFacetValues(filters?.equipment)),
+            );
+            const requestedChannelIds = normalizeFacetValues(filters?.channel).filter((id) =>
+              uuidPattern.test(id),
+            );
+            const channelIds =
+              requestedChannelIds.length > 0
+                ? (
+                    await tx
+                      .select({ id: channels.id })
+                      .from(channels)
+                      .where(inArray(channels.id, requestedChannelIds))
+                  ).map((row) => row.id)
+                : [];
+            const channelFilter =
+              channelIds.length > 0 ? inArray(routines.channelId, channelIds) : undefined;
+            const durationRanges = resolveDurationRanges(filters?.duration);
+            const durationFilter =
+              durationRanges.length > 0
+                ? or(
+                    ...durationRanges.map((range) => {
+                      const lowerBound = gte(routines.durationSeconds, range.lowerSeconds);
+                      return range.upperSeconds === null
+                        ? lowerBound
+                        : and(lowerBound, lt(routines.durationSeconds, range.upperSeconds));
+                    }),
+                  )
+                : undefined;
+            const matchingFilter = and(
+              publishedRoutineFilter,
+              matchFilter,
+              tagExistsFilter(bodyTagIds),
+              disciplineFilter,
+              levelFilter,
+              equipmentFilter,
+              channelFilter,
+              durationFilter,
+            );
+            const [totalRow] = await tx
+              .select({ count: sql<number>`count(*)::int` })
+              .from(routines)
+              .innerJoin(channels, eq(routines.channelId, channels.id))
+              .where(matchingFilter);
+            const totalCount = totalRow?.count ?? 0;
+            let pageNumber = 1;
+            if (position) {
+              const [beforeRow] = await tx
+                .select({ count: sql<number>`count(*)::int` })
+                .from(routines)
+                .innerJoin(channels, eq(routines.channelId, channels.id))
+                .where(
+                  and(
+                    matchingFilter,
+                    sql`(lower(${routines.title}) < lower(${position.title}) or (lower(${routines.title}) = lower(${position.title}) and ${routines.id} < ${position.id}::uuid))`,
+                  ),
+                );
+              const rowsBefore = beforeRow?.count ?? 0;
+              pageNumber = Math.floor((rowsBefore + 1) / SEARCH_PAGE_SIZE) + 1;
+            }
+            const pageFilter = position
+              ? sql`(lower(${routines.title}) > lower(${position.title}) or (lower(${routines.title}) = lower(${position.title}) and ${routines.id} > ${position.id}::uuid))`
+              : undefined;
+            const rows = await tx
+              .select(publishedRoutineFields)
+              .from(routines)
+              .innerJoin(channels, eq(routines.channelId, channels.id))
+              .where(and(matchingFilter, pageFilter))
+              .orderBy(sql`lower(${routines.title})`, routines.id)
+              .limit(SEARCH_PAGE_SIZE + 1);
+            const pageRoutines = rows.slice(0, SEARCH_PAGE_SIZE);
+            const lastRoutine = pageRoutines[pageRoutines.length - 1];
+            const nextCursor =
+              rows.length > SEARCH_PAGE_SIZE && lastRoutine
+                ? encodeCursor(lastRoutine.title, lastRoutine.id)
+                : null;
+            return {
+              routines: pageRoutines,
+              totalCount,
+              pageNumber,
+              pageCount: Math.max(1, Math.ceil(totalCount / SEARCH_PAGE_SIZE)),
+              nextCursor,
+            };
+          },
+          { isolationLevel: 'repeatable read', accessMode: 'read only' },
+        ),
+      );
     },
     async listChannelOptions(): Promise<CatalogChannelOption[]> {
       return queryCatalog(async () => {
@@ -280,25 +287,30 @@ export function getCatalogService(
       if (!uuidPattern.test(id)) {
         return null;
       }
-      return queryCatalog(async () => {
-        const rows = await db
-          .select(publishedRoutineDetailFields)
-          .from(routines)
-          .innerJoin(channels, eq(routines.channelId, channels.id))
-          .where(and(publishedRoutineDetailFilter, eq(routines.id, id)))
-          .limit(1);
-        const routine = rows[0];
-        if (!routine) {
-          return null;
-        }
-        const routineTagRows = await db
-          .select({ id: tags.id, kind: tags.kind, name: tags.name, slug: tags.slug })
-          .from(routineTags)
-          .innerJoin(tags, eq(routineTags.tagId, tags.id))
-          .where(eq(routineTags.routineId, id))
-          .orderBy(tags.kind, sql`lower(${tags.name})`, tags.id);
-        return { ...routine, tags: routineTagRows };
-      });
+      return queryCatalog(() =>
+        db.transaction(
+          async (tx) => {
+            const rows = await tx
+              .select(publishedRoutineDetailFields)
+              .from(routines)
+              .innerJoin(channels, eq(routines.channelId, channels.id))
+              .where(and(publishedRoutineDetailFilter, eq(routines.id, id)))
+              .limit(1);
+            const routine = rows[0];
+            if (!routine) {
+              return null;
+            }
+            const routineTagRows = await tx
+              .select({ id: tags.id, kind: tags.kind, name: tags.name, slug: tags.slug })
+              .from(routineTags)
+              .innerJoin(tags, eq(routineTags.tagId, tags.id))
+              .where(eq(routineTags.routineId, id))
+              .orderBy(tags.kind, sql`lower(${tags.name})`, tags.id);
+            return { ...routine, tags: routineTagRows };
+          },
+          { isolationLevel: 'repeatable read', accessMode: 'read only' },
+        ),
+      );
     },
   };
 }

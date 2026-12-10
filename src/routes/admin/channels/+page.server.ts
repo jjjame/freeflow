@@ -7,6 +7,11 @@ import {
 import { resolveAdminSession } from '$lib/server/auth';
 import { SESSION_COOKIE_NAME } from '$lib/server/auth-policy';
 import {
+  ChannelDeletionError,
+  deleteChannel,
+  requestChannelDelete,
+} from '$lib/server/channel-deletion';
+import {
   ChannelError,
   listChannels,
   registerChannel,
@@ -30,6 +35,8 @@ const notices: Record<string, string> = {
   'already-disabled': 'Channel is already disabled.',
   enabled: 'Channel enabled. Existing routines stay unpublished until review.',
   'already-enabled': 'Channel is already enabled.',
+  deleted: 'Channel permanently deleted with its routines and history.',
+  absent: 'Channel was already deleted.',
 };
 
 function readString(form: FormData, name: string): string {
@@ -409,6 +416,63 @@ export const actions: Actions = {
         message: 'The channel status could not be changed.',
         fieldId: null,
       });
+    }
+    redirect(303, `/admin/channels?notice=${notice}`);
+  },
+
+  requestDelete: async ({ request, cookies, locals }) => {
+    const token = cookies.get(SESSION_COOKIE_NAME) ?? '';
+    const session = await resolveAdminSession(locals.databaseUrl, token, locals.databaseSsl);
+    if (session.status !== 'authenticated') {
+      redirect(303, '/admin/login');
+    }
+
+    const form = await request.formData();
+    const channelId = readString(form, 'channelId');
+    try {
+      const deleteConfirmation = await requestChannelDelete(
+        locals.databaseUrl,
+        { channelId },
+        locals.databaseSsl,
+      );
+      return { deleteConfirmation };
+    } catch (error) {
+      if (error instanceof ChannelDeletionError && error.code === 'not_found') {
+        return fail(400, { message: 'The channel could not be found.' });
+      }
+      return fail(400, { message: 'The channel could not be loaded.' });
+    }
+  },
+
+  delete: async ({ request, cookies, locals }) => {
+    const token = cookies.get(SESSION_COOKIE_NAME) ?? '';
+    const session = await resolveAdminSession(locals.databaseUrl, token, locals.databaseSsl);
+    if (session.status !== 'authenticated') {
+      redirect(303, '/admin/login');
+    }
+
+    const form = await request.formData();
+    const channelId = readString(form, 'channelId');
+    let notice = 'deleted';
+    try {
+      const result = await deleteChannel(
+        locals.databaseUrl,
+        { channelId, actorUserId: session.userId },
+        locals.databaseSsl,
+      );
+      notice = result.status === 'deleted' ? 'deleted' : 'absent';
+    } catch (error) {
+      if (error instanceof ChannelDeletionError) {
+        if (error.code === 'retryable') {
+          return fail(503, {
+            message: 'A channel sync is running. Try again after it finishes.',
+          });
+        }
+        if (error.code === 'invalid' || error.code === 'not_found') {
+          return fail(400, { message: 'The channel could not be deleted.' });
+        }
+      }
+      return fail(500, { message: 'The channel could not be deleted.' });
     }
     redirect(303, `/admin/channels?notice=${notice}`);
   },
