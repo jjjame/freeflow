@@ -381,7 +381,9 @@ test('requesting deletion names the channel and warns in text without changing a
   expect(await snapshotForChannel(channel.id)).toEqual(before);
 
   await cancelControl(page).click();
-  await expect(confirmationForm(page)).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Delete channel permanently', exact: true }),
+  ).toHaveCount(0);
   await expect(page).toHaveURL(/\/admin\/channels$/);
   expect(await snapshotForChannel(channel.id)).toEqual(before);
 });

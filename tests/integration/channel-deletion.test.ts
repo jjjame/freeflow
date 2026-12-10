@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { REVIEW_SEED_CHANNELS, SEEDED_CHANNELS } from '../../src/lib/catalog-fixture';
 import { SAFE_PREFERENCES, type VisitorPreferences } from '../../src/lib/local-data';
 import { writeAuditEvent } from '../../src/lib/server/audit';
 import { getCatalogService } from '../../src/lib/server/catalog';
@@ -35,6 +36,7 @@ const createdChannelIds = new Set<string>();
 const createdYoutubeChannelIds = new Set<string>();
 const createdRoutineIds = new Set<string>();
 const createdRunIds = new Set<string>();
+const seededChannels = [...SEEDED_CHANNELS, ...REVIEW_SEED_CHANNELS];
 
 interface ChannelFixture {
   id: string;
@@ -268,6 +270,12 @@ async function waitForDeletionPause(
   throw new Error('Timed out waiting for the deletion transaction to pause');
 }
 
+beforeAll(async () => {
+  await query('UPDATE channels SET enabled = false WHERE id = ANY($1::uuid[])', [
+    seededChannels.map((channel) => channel.id),
+  ]);
+});
+
 afterAll(async () => {
   const channelIds = [...createdChannelIds];
   const youtubeChannelIds = [...createdYoutubeChannelIds];
@@ -292,6 +300,12 @@ afterAll(async () => {
     [runIds, channelIds],
   );
   await query('DELETE FROM channels WHERE id = ANY($1::uuid[])', [channelIds]);
+  for (const channel of seededChannels) {
+    await query('UPDATE channels SET enabled = $2 WHERE id = $1', [
+      channel.id,
+      channel.enabled ?? true,
+    ]);
+  }
   await pool.end();
 });
 
