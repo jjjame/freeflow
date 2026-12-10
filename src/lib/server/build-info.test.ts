@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readBuildInfo } from './build-info';
 
-const expectedRevision = 1735689600011;
+const expectedRevision = 1735689600012;
 
 describe('build info', () => {
   it('returns trimmed Railway branch and commit values', () => {

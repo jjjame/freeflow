@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { expectedRevisionFromModule, resolveMigrationsFolder } from './migrate';
 
 const realDrizzleDirectory = fileURLToPath(new URL('../../../../drizzle', import.meta.url));
-const appliedRevision = 1735689600011;
+const appliedRevision = 1735689600012;
 const originalWorkingDirectory = process.cwd();
 const temporaryDirectories: string[] = [];
 
