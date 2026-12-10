@@ -362,6 +362,7 @@
   }
 
   input:focus-visible,
+  input[type='radio']:focus,
   button:focus-visible {
     outline: 3px solid currentColor;
     outline-offset: 2px;
