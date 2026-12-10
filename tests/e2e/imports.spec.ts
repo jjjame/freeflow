@@ -95,7 +95,7 @@ async function insertUserWithoutAdminProfile(): Promise<{ userId: string; token:
     `imports-denied-${userId}@freeflow.test`,
   ]);
   await queryRows(
-    'INSERT INTO sessions (id, token, user_id, expires_at) VALUES ($1, $2, $3, now() + interval \'1 hour\')',
+    "INSERT INTO sessions (id, token, user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 hour')",
     [randomUUID(), token, userId],
   );
   createdUserIds.push(userId);
@@ -119,7 +119,9 @@ async function insertBackfillCandidate(): Promise<string> {
 async function backfillState(
   routineId: string,
 ): Promise<{ tags: unknown[]; proposals: unknown[] }> {
-  const tags = await queryRows('SELECT tag_id FROM routine_tags WHERE routine_id = $1', [routineId]);
+  const tags = await queryRows('SELECT tag_id FROM routine_tags WHERE routine_id = $1', [
+    routineId,
+  ]);
   const proposals = await queryRows(
     'SELECT tag_id FROM routine_tag_proposals WHERE routine_id = $1',
     [routineId],
@@ -383,9 +385,13 @@ test('shows the channel display name and labels a null-channel run sync-wide', a
     }),
   ).toHaveCount(1);
   await expect(
-    table.locator('tbody tr').filter({ hasText: /skipped/i }).locator('td').filter({
-      hasText: /^Sync-wide$/,
-    }),
+    table
+      .locator('tbody tr')
+      .filter({ hasText: /skipped/i })
+      .locator('td')
+      .filter({
+        hasText: /^Sync-wide$/,
+      }),
   ).toHaveCount(1);
 
   const region = page.locator('[role="region"][aria-labelledby]').filter({ has: table });

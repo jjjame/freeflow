@@ -87,10 +87,11 @@ async function sync(client: YoutubeClient): Promise<SyncResult> {
 async function createChannel(displayName: string): Promise<ChannelFixture> {
   const id = randomUUID();
   const youtubeChannelId = uniqueYoutubeChannelId();
-  await query(
-    'INSERT INTO channels (id, youtube_channel_id, display_name) VALUES ($1, $2, $3)',
-    [id, youtubeChannelId, displayName],
-  );
+  await query('INSERT INTO channels (id, youtube_channel_id, display_name) VALUES ($1, $2, $3)', [
+    id,
+    youtubeChannelId,
+    displayName,
+  ]);
   createdChannelIds.add(id);
   return { id, youtubeChannelId };
 }
@@ -585,10 +586,9 @@ describe('per-channel sync attribution', () => {
     expect(secondRuns).toHaveLength(1);
     expect(secondRuns[0]).toMatchObject({ channelId: null, status: 'skipped' });
     expect(secondCalls).toBe(0);
-    const rows = await query(
-      'SELECT channel_id, status FROM import_runs WHERE id = $1',
-      [secondRuns[0]?.runId],
-    );
+    const rows = await query('SELECT channel_id, status FROM import_runs WHERE id = $1', [
+      secondRuns[0]?.runId,
+    ]);
     expect(rows[0]).toEqual({ channel_id: null, status: 'skipped' });
     expect(firstResult.status).toBe('completed');
   });
@@ -673,12 +673,10 @@ describe('channel deletion cascade', () => {
 
     await query('DELETE FROM channels WHERE id = $1', [removed.id]);
 
-    expect(
-      await query('SELECT id FROM import_runs WHERE id = $1', [removedRunId]),
-    ).toEqual([]);
-    expect(
-      await query('SELECT id FROM import_issues WHERE run_id = $1', [removedRunId]),
-    ).toEqual([]);
+    expect(await query('SELECT id FROM import_runs WHERE id = $1', [removedRunId])).toEqual([]);
+    expect(await query('SELECT id FROM import_issues WHERE run_id = $1', [removedRunId])).toEqual(
+      [],
+    );
     expect(
       await query('SELECT id, channel_id FROM import_runs WHERE id = $1', [keptRunId]),
     ).toEqual([{ id: keptRunId, channel_id: kept.id }]);
