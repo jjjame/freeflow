@@ -333,7 +333,7 @@ describe('import attribution migration', () => {
 
     const indexes = await query(
       `SELECT i.indnatts::int AS column_count,
-              array_agg(a.attname ORDER BY keys.ordinality) AS columns
+              array_agg(a.attname::text ORDER BY keys.ordinality) AS columns
          FROM pg_index i
          CROSS JOIN LATERAL generate_subscripts(i.indkey, 1) AS keys(ordinality)
          JOIN pg_attribute a
