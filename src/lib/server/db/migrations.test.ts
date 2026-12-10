@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { expectedRevisionFromModule, resolveMigrationsFolder } from './migrate';
 
 const realDrizzleDirectory = fileURLToPath(new URL('../../../../drizzle', import.meta.url));
-const appliedRevision = 1735689600012;
+const shippedJournal = JSON.parse(
+  readFileSync(new URL('../../../../drizzle/meta/_journal.json', import.meta.url), 'utf8'),
+) as { entries: Array<{ when: number }> };
+const appliedRevision = Math.max(...shippedJournal.entries.map((entry) => entry.when));
 const originalWorkingDirectory = process.cwd();
 const temporaryDirectories: string[] = [];
 

@@ -6,7 +6,7 @@ import { REVIEW_SEED_CHANNELS, SEEDED_CHANNELS } from '../../src/lib/catalog-fix
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { getCatalogService } from '../../src/lib/server/catalog';
 import { registerChannel } from '../../src/lib/server/channels';
-import { runSync } from '../../src/lib/server/import';
+import { runSync, type SyncResult } from '../../src/lib/server/import';
 import type { ImportIssueReason } from '../../src/lib/server/import-rules';
 import { createLogger } from '../../src/lib/server/logger';
 import { createTag } from '../../src/lib/server/taxonomy';
@@ -16,6 +16,7 @@ import {
   type YoutubeClient,
 } from '../../src/lib/server/youtube';
 import { TEST_DATABASE_URL } from '../fixtures/database';
+import { runForChannel, syncRuns, type SyncRunSummary } from '../fixtures/sync-runs';
 import {
   FIXTURE_OTHER_CHANNEL_ID,
   asUploadsPage,
@@ -53,6 +54,19 @@ interface RejectionCase {
   name: string;
   reason: ImportIssueReason;
   upload: (channelId: string, videoId: string) => RecordedUpload;
+}
+
+function trackRunIds(result: SyncResult): void {
+  const runs = (result as SyncResult & { runs?: SyncRunSummary[] }).runs;
+  if (Array.isArray(runs)) {
+    for (const run of runs) {
+      createdRunIds.add(run.runId);
+    }
+  }
+  const legacyRunId = (result as SyncResult & { runId?: string }).runId;
+  if (legacyRunId) {
+    createdRunIds.add(legacyRunId);
+  }
 }
 
 async function query(text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
@@ -194,7 +208,7 @@ async function syncWithClient(client: YoutubeClient) {
     logger,
     retryDelayMs: 0,
   });
-  createdRunIds.add(result.runId);
+  trackRunIds(result);
   return { result, records };
 }
 
@@ -266,8 +280,10 @@ async function seededTagId(kind: TagKind, name: string): Promise<string> {
   return String(id);
 }
 
-async function countImportRuns(): Promise<number> {
-  const rows = await query('SELECT count(*)::int AS count FROM import_runs');
+async function countRunsForChannel(channelId: string): Promise<number> {
+  const rows = await query('SELECT count(*)::int AS count FROM import_runs WHERE channel_id = $1', [
+    channelId,
+  ]);
   return Number(rows[0]?.count);
 }
 
@@ -429,14 +445,16 @@ describe('allowlisted upload import', () => {
       [coreTagId, blocksTagId, beginnerTagId, mobilityTagId].sort(),
     );
     expect(await countTags()).toBe(tagsBefore);
+    const run = runForChannel(result, channel.id);
     const runRows = await query(
-      'SELECT status, started_at, finished_at FROM import_runs WHERE id = $1',
-      [result.runId],
+      'SELECT status, channel_id, started_at, finished_at FROM import_runs WHERE id = $1',
+      [run.runId],
     );
-    expect(runRows[0]).toMatchObject({ status: 'completed' });
+    expect(run).toMatchObject({ channelId: channel.id, status: 'completed' });
+    expect(runRows[0]).toMatchObject({ status: 'completed', channel_id: channel.id });
     expect(runRows[0]?.started_at).toEqual(expect.any(Date));
     expect(runRows[0]?.finished_at).toEqual(expect.any(Date));
-    expect(await issuesForRun(result.runId)).toEqual([]);
+    expect(await issuesForRun(run.runId)).toEqual([]);
     const catalog = getCatalogService(TEST_DATABASE_URL);
     expect((await catalog.searchPublishedRoutines(token)).totalCount).toBe(0);
     expect(await catalog.getPublishedRoutine(routineId)).toBeNull();
@@ -505,7 +523,7 @@ describe('allowlisted upload import', () => {
       classification: 'uncertain',
     });
     expect(await routineTagIds(String(routine?.id))).toEqual([]);
-    expect(await issuesForRun(result.runId)).toEqual([]);
+    expect(await issuesForRun(runForChannel(result, channel.id).runId)).toEqual([]);
     const catalog = getCatalogService(TEST_DATABASE_URL);
     expect((await catalog.searchPublishedRoutines(token)).totalCount).toBe(0);
   });
@@ -540,7 +558,7 @@ describe('allowlisted upload import', () => {
     expect(result.status).toBe('completed');
     expect(await readRoutine(firstVideoId)).toMatchObject({ duration_seconds: 300 });
     expect(await readRoutine(secondVideoId)).toMatchObject({ duration_seconds: 360 });
-    expect(await issuesForRun(result.runId)).toEqual([]);
+    expect(await issuesForRun(runForChannel(result, channel.id).runId)).toEqual([]);
   });
 });
 
@@ -569,7 +587,7 @@ describe('invalid upload handling', () => {
         ),
       ).toEqual([]);
       expect(await countTags()).toBe(tagsBefore);
-      expect(await issuesForRun(result.runId)).toEqual([
+      expect(await issuesForRun(runForChannel(result, channel.id).runId)).toEqual([
         { source_item_id: sourceItemId, reason_code: reason },
       ]);
     },
@@ -663,17 +681,18 @@ describe('bounded YouTube retries', () => {
       '',
       'PT5M',
     );
-    const runsBefore = await countImportRuns();
+    const runsBefore = await countRunsForChannel(channel.id);
     const flaky = flakyListUploadsClient(
       fixtureFor(channel.youtubeChannelId, [upload]),
       2,
     );
 
     const { result } = await syncWithClient(flaky.client);
+    const run = runForChannel(result, channel.id);
 
     expect(flaky.attempts()).toBe(3);
     expect(result.status).toBe('completed');
-    expect(await countImportRuns()).toBe(runsBefore + 1);
+    expect(await countRunsForChannel(channel.id)).toBe(runsBefore + 1);
     expect(await readRoutine(videoId)).toMatchObject({
       youtube_video_id: videoId,
       channel_id: channel.id,
@@ -686,12 +705,12 @@ describe('bounded YouTube retries', () => {
     );
     expect(routineRows[0]?.count).toBe(1);
     const runRows = await query(
-      'SELECT status, finished_at FROM import_runs WHERE id = $1',
-      [result.runId],
+      'SELECT status, channel_id, finished_at FROM import_runs WHERE id = $1',
+      [run.runId],
     );
-    expect(runRows[0]).toMatchObject({ status: 'completed' });
+    expect(runRows[0]).toMatchObject({ status: 'completed', channel_id: channel.id });
     expect(runRows[0]?.finished_at).toEqual(expect.any(Date));
-    expect(await issuesForRun(result.runId)).toEqual([]);
+    expect(await issuesForRun(run.runId)).toEqual([]);
   });
 
   it('records one request_failed issue with three attempts and fails the run when every attempt fails', async () => {
@@ -704,25 +723,26 @@ describe('bounded YouTube retries', () => {
       '',
       'PT5M',
     );
-    const runsBefore = await countImportRuns();
+    const runsBefore = await countRunsForChannel(channel.id);
     const flaky = flakyListUploadsClient(
       fixtureFor(channel.youtubeChannelId, [upload]),
       Number.MAX_SAFE_INTEGER,
     );
 
     const { result, records } = await syncWithClient(flaky.client);
+    const run = runForChannel(result, channel.id);
 
     expect(flaky.attempts()).toBe(3);
     expect(result.status).toBe('failed');
-    expect(await countImportRuns()).toBe(runsBefore + 1);
+    expect(await countRunsForChannel(channel.id)).toBe(runsBefore + 1);
     const runRows = await query(
-      'SELECT status, started_at, finished_at FROM import_runs WHERE id = $1',
-      [result.runId],
+      'SELECT status, channel_id, started_at, finished_at FROM import_runs WHERE id = $1',
+      [run.runId],
     );
-    expect(runRows[0]).toMatchObject({ status: 'failed' });
+    expect(runRows[0]).toMatchObject({ status: 'failed', channel_id: channel.id });
     expect(runRows[0]?.started_at).toEqual(expect.any(Date));
     expect(runRows[0]?.finished_at).toEqual(expect.any(Date));
-    expect(await issuesForRun(result.runId)).toEqual([
+    expect(await issuesForRun(run.runId)).toEqual([
       { source_item_id: channel.youtubeChannelId, reason_code: 'request_failed' },
     ]);
     expect(records).toContainEqual(
@@ -775,9 +795,10 @@ describe('bounded YouTube retries', () => {
       Number.MAX_SAFE_INTEGER,
     );
     const { result } = await syncWithClient(failing.client);
+    const run = runForChannel(result, channel.id);
 
     expect(result.status).toBe('failed');
-    expect(await issuesForRun(result.runId)).toEqual([
+    expect(await issuesForRun(run.runId)).toEqual([
       { source_item_id: channel.youtubeChannelId, reason_code: 'request_failed' },
     ]);
     expect(await readRoutine(videoId)).toEqual(before);
@@ -813,7 +834,7 @@ describe('bounded YouTube retries', () => {
     );
     const failedRun = await syncWithClient(failing.client);
     expect(failedRun.result.status).toBe('failed');
-    expect(await issuesForRun(failedRun.result.runId)).toEqual([
+    expect(await issuesForRun(runForChannel(failedRun.result, channel.id).runId)).toEqual([
       { source_item_id: channel.youtubeChannelId, reason_code: 'request_failed' },
     ]);
 
@@ -843,7 +864,7 @@ describe('bounded YouTube retries', () => {
       [videoId],
     );
     expect(routineRows[0]?.count).toBe(1);
-    expect(await issuesForRun(recoveredRun.result.runId)).toEqual([]);
+    expect(await issuesForRun(runForChannel(recoveredRun.result, channel.id).runId)).toEqual([]);
   });
 });
 
@@ -900,7 +921,7 @@ describe('metadata refresh', () => {
     });
     expect(await routineTagIds(routineId)).toEqual(tagsBefore);
     expect(tagsBefore).toEqual([adminTag.id]);
-    expect(await issuesForRun(secondRun.result.runId)).toEqual([]);
+    expect(await issuesForRun(runForChannel(secondRun.result, channel.id).runId)).toEqual([]);
   });
 
   it('preserves manually replaced tags, version and publication state across a refresh containing aliases', async () => {
@@ -965,7 +986,7 @@ describe('metadata refresh', () => {
       [routineId],
     );
     expect(Number(tagCount[0]?.count)).toBe(1);
-    expect(await issuesForRun(secondRun.result.runId)).toEqual([]);
+    expect(await issuesForRun(runForChannel(secondRun.result, channel.id).runId)).toEqual([]);
   });
 
   it('records identity_conflict and leaves the stored routine untouched when a refresh arrives under another channel', async () => {
@@ -1006,7 +1027,7 @@ describe('metadata refresh', () => {
     ]);
 
     expect(secondRun.result.status).toBe('completed');
-    expect(await issuesForRun(secondRun.result.runId)).toEqual([
+    expect(await issuesForRun(runForChannel(secondRun.result, channelB.id).runId)).toEqual([
       { source_item_id: videoId, reason_code: 'identity_conflict' },
     ]);
     expect(await readRoutine(videoId)).toEqual(before);
@@ -1041,9 +1062,10 @@ describe('malicious metadata safety', () => {
     );
 
     const result = await runSync({ databaseUrl: TEST_DATABASE_URL, client, logger });
-    createdRunIds.add(result.runId);
+    trackRunIds(result);
 
     expect(result.status).toBe('completed');
+    expect(runForChannel(result, channel.id).status).toBe('completed');
     const routine = await readRoutine(videoId);
     expect(routine).toMatchObject({
       title: "<script>alert('imported')</script> Routine",
@@ -1089,15 +1111,16 @@ describe('malicious metadata safety', () => {
     );
 
     const result = await runSync({ databaseUrl: TEST_DATABASE_URL, client, logger });
-    createdRunIds.add(result.runId);
+    trackRunIds(result);
+    const run = runForChannel(result, channel.id);
 
     expect(result.status).toBe('completed');
-    expect(await issuesForRun(result.runId)).toEqual([
+    expect(await issuesForRun(run.runId)).toEqual([
       { source_item_id: videoId, reason_code: 'non_positive_duration' },
     ]);
     const issueRows = await query(
       'SELECT row_to_json(i) AS row FROM import_issues i WHERE run_id = $1',
-      [result.runId],
+      [run.runId],
     );
     const issueSerialised = JSON.stringify(issueRows);
     expect(issueSerialised).not.toContain(apiKey);
@@ -1156,7 +1179,7 @@ describe('overlapping sync runs', () => {
         return secondBase.getVideos(videoIds);
       },
     };
-    const runsBefore = await countImportRuns();
+    const runsBefore = await countRunsForChannel(channel.id);
     const firstLogger = capturedLogger();
     const secondLogger = capturedLogger();
     const firstRun = runSync({
@@ -1179,29 +1202,33 @@ describe('overlapping sync runs', () => {
     release.resolve();
     const firstResult = await firstRun;
     const secondResult = await secondRun;
-    createdRunIds.add(firstResult.runId);
-    createdRunIds.add(secondResult.runId);
+    trackRunIds(firstResult);
+    trackRunIds(secondResult);
+    const firstChannelRun = runForChannel(firstResult, channel.id);
+    const secondRuns = syncRuns(secondResult);
 
     expect(outcome.kind).toBe('result');
     expect(secondCalls).toBe(0);
     expect(firstResult.status).toBe('completed');
     expect(secondResult.status).toBe('skipped');
+    expect(secondRuns).toHaveLength(1);
+    expect(secondRuns[0]).toMatchObject({ channelId: null, status: 'skipped' });
     const skippedRows = await query(
-      'SELECT status, started_at, finished_at FROM import_runs WHERE id = $1',
-      [secondResult.runId],
+      'SELECT status, channel_id, started_at, finished_at FROM import_runs WHERE id = $1',
+      [secondRuns[0]?.runId],
     );
-    expect(skippedRows[0]).toMatchObject({ status: 'skipped' });
+    expect(skippedRows[0]).toMatchObject({ status: 'skipped', channel_id: null });
     expect(skippedRows[0]?.started_at).toEqual(expect.any(Date));
     expect(skippedRows[0]?.finished_at).toEqual(expect.any(Date));
     expect(secondLogger.records).toContainEqual(
       expect.objectContaining({
         event: 'import.run.skipped',
-        runId: secondResult.runId,
+        runId: secondRuns[0]?.runId,
         status: 'skipped',
         reason: 'already_running',
       }),
     );
-    expect(await countImportRuns()).toBe(runsBefore + 2);
+    expect(await countRunsForChannel(channel.id)).toBe(runsBefore + 1);
     const followUpRun = await syncWith([fixture]);
     expect(followUpRun.result.status).toBe('completed');
     const routineRows = await query('SELECT id FROM routines WHERE youtube_video_id = $1', [
@@ -1210,7 +1237,7 @@ describe('overlapping sync runs', () => {
     expect(routineRows).toHaveLength(1);
     const requestFailedIssues = await query(
       "SELECT reason_code FROM import_issues WHERE run_id = $1 AND reason_code = 'request_failed'",
-      [firstResult.runId],
+      [firstChannelRun.runId],
     );
     expect(requestFailedIssues).toEqual([]);
   });

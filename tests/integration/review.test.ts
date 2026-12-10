@@ -34,6 +34,7 @@ import { createTag } from '../../src/lib/server/taxonomy';
 import type { YoutubeClient } from '../../src/lib/server/youtube';
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { TEST_DATABASE_URL } from '../fixtures/database';
+import { runForChannel, syncRuns } from '../fixtures/sync-runs';
 import {
   asUploadsPage,
   asYoutubeVideos,
@@ -840,8 +841,11 @@ describe('source refresh', () => {
       databaseUrl: TEST_DATABASE_URL,
       client: refreshClient(channel.youtubeChannelId, [firstUpload]),
     });
-    createdRunIds.add(firstRun.runId);
+    for (const run of syncRuns(firstRun)) {
+      createdRunIds.add(run.runId);
+    }
     expect(firstRun.status).toBe('completed');
+    expect(runForChannel(firstRun, channel.id).status).toBe('completed');
     const imported = await readRoutineByVideoId(videoId);
     expect(imported).toBeDefined();
     const routineId = String(imported?.id);
@@ -889,8 +893,11 @@ describe('source refresh', () => {
       databaseUrl: TEST_DATABASE_URL,
       client: refreshClient(channel.youtubeChannelId, [refreshedUpload]),
     });
-    createdRunIds.add(secondRun.runId);
+    for (const run of syncRuns(secondRun)) {
+      createdRunIds.add(run.runId);
+    }
     expect(secondRun.status).toBe('completed');
+    expect(runForChannel(secondRun, channel.id).status).toBe('completed');
 
     const afterRefresh = await getReviewRoutine(TEST_DATABASE_URL, routineId);
     expect(afterRefresh).toMatchObject({

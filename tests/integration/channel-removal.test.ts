@@ -14,6 +14,7 @@ import {
 import { runSync } from '../../src/lib/server/import';
 import type { YoutubeClient } from '../../src/lib/server/youtube';
 import { TEST_DATABASE_URL } from '../fixtures/database';
+import { runForChannel, syncRuns } from '../fixtures/sync-runs';
 import {
   asUploadsPage,
   asYoutubeVideos,
@@ -579,11 +580,19 @@ describe('channel removal and sync', () => {
         { videoId, title: `Disabled Channel Upload ${uniqueToken()}` },
       ]),
     });
-    createdRunIds.add(result.runId);
+    for (const run of syncRuns(result)) {
+      createdRunIds.add(run.runId);
+    }
 
     expect(result.status).toBe('completed');
+    expect(syncRuns(result).some((run) => run.channelId === channel.id)).toBe(false);
     expect(await readRoutine(videoId)).toBeUndefined();
-    expect(await issuesForRun(result.runId)).toEqual([]);
+    expect(
+      await query(
+        'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = ANY($1::uuid[])',
+        [syncRuns(result).map((run) => run.runId)],
+      ),
+    ).toEqual([]);
   });
 
   it('imports new drafts from a re-enabled channel while former routines stay unpublished', async () => {
@@ -613,7 +622,9 @@ describe('channel removal and sync', () => {
         { videoId: newVideoId, title: `New Import ${uniqueToken()}` },
       ]),
     });
-    createdRunIds.add(result.runId);
+    for (const run of syncRuns(result)) {
+      createdRunIds.add(run.runId);
+    }
 
     expect(result.status).toBe('completed');
     expect(await readRoutine(existingVideoId)).toMatchObject({
@@ -626,7 +637,7 @@ describe('channel removal and sync', () => {
       status: 'draft',
       version: 1,
     });
-    expect(await issuesForRun(result.runId)).toEqual([]);
+    expect(await issuesForRun(runForChannel(result, channel.id).runId)).toEqual([]);
   });
 });
 

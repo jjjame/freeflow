@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { checkMigrationReadiness, readAppliedRevision } from '../../src/lib/server/db/revision';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 
-const appliedRevision = 1735689600012;
+const journal = JSON.parse(
+  readFileSync(new URL('../../drizzle/meta/_journal.json', import.meta.url), 'utf8'),
+) as { entries: Array<{ when: number }> };
+const appliedRevision = Math.max(...journal.entries.map((entry) => entry.when));
 const unreachableDatabaseUrl = 'postgres://freeflow:freeflow@127.0.0.1:1/freeflow';
 
 afterEach(() => {

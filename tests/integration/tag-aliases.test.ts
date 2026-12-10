@@ -192,6 +192,9 @@ describe('tag alias migration files', () => {
     const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as {
       entries: Array<{ when: number; tag: string }>;
     };
+    const latest = journal.entries.at(-1);
+    const latestWhen = latest?.when;
+    const latestTag = latest?.tag ?? '';
 
     expect(journal.entries).toEqual(
       expect.arrayContaining([
@@ -200,7 +203,9 @@ describe('tag alias migration files', () => {
         expect.objectContaining({ when: 1735689600012, tag: '0012_routine_tag_proposals' }),
       ]),
     );
-    expect(Math.max(...journal.entries.map((entry) => entry.when))).toBe(1735689600012);
+    expect(latestTag).toMatch(/^0013_/);
+    expect(latestWhen).toBeGreaterThan(1735689600012);
+    expect(Math.max(...journal.entries.map((entry) => entry.when))).toBe(latestWhen);
   });
 });
 

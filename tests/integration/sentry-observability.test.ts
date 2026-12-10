@@ -18,6 +18,7 @@ import {
   type YoutubeVideo,
 } from '../../src/lib/server/youtube';
 import { TEST_DATABASE_URL } from '../fixtures/database';
+import { runForChannel, syncRuns } from '../fixtures/sync-runs';
 import {
   asUploadsPage,
   asYoutubeVideos,
@@ -168,7 +169,9 @@ function syncOptions(
 
 async function syncWith(client: YoutubeClient, recorder: SentryClient) {
   const result = await runSync(syncOptions(client, recorder));
-  createdRunIds.add(result.runId);
+  for (const run of syncRuns(result)) {
+    createdRunIds.add(run.runId);
+  }
   return result;
 }
 
@@ -379,12 +382,14 @@ describe('sync Sentry reporting', () => {
     const { recorder, errors, checkIns } = createSentryRecorder();
 
     const result = await syncWith(createFakeClient([], true), recorder);
+    const run = runForChannel(result, channel.id);
 
     expect(result.status).toBe('failed');
+    expect(run.status).toBe('failed');
     expect(errors).toHaveLength(1);
     expect(errors[0]?.error).toBeInstanceOf(YoutubeRequestError);
     expect(errors[0]?.context).toMatchObject({
-      requestId: result.runId,
+      requestId: run.runId,
       channelId: channel.youtubeChannelId,
       reason: 'request_failed',
     });
@@ -442,10 +447,16 @@ describe('sync Sentry reporting', () => {
     const secondResult = await runSync(syncOptions(base, second.recorder));
     release.resolve();
     const firstResult = await firstRun;
-    createdRunIds.add(firstResult.runId);
-    createdRunIds.add(secondResult.runId);
+    for (const run of syncRuns(firstResult)) {
+      createdRunIds.add(run.runId);
+    }
+    for (const run of syncRuns(secondResult)) {
+      createdRunIds.add(run.runId);
+    }
 
     expect(secondResult.status).toBe('skipped');
+    expect(syncRuns(secondResult)).toHaveLength(1);
+    expect(syncRuns(secondResult)[0]).toMatchObject({ channelId: null, status: 'skipped' });
     expect(second.errors).toEqual([]);
     const secondFinished = second.checkIns.filter((checkIn) => checkIn.phase === 'finish');
     expect(secondFinished.some((checkIn) => checkIn.status === 'error')).toBe(false);
