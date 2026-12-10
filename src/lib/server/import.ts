@@ -27,9 +27,15 @@ export interface SyncOptions {
   sentry?: SentryClient;
 }
 
-export interface SyncResult {
+export interface SyncRunResult {
   runId: string;
+  channelId: string | null;
   status: ImportRunStatus;
+}
+
+export interface SyncResult {
+  status: ImportRunStatus;
+  runs: SyncRunResult[];
 }
 
 interface ChannelRow {
@@ -417,16 +423,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
         status: 'skipped',
         reason: 'already_running',
       });
-      return { runId, status: 'skipped' };
+      return { status: 'skipped', runs: [{ runId, channelId: null, status: 'skipped' }] };
     }
 
-    const inserted = await pool.query<{ id: string }>(
-      `INSERT INTO import_runs (status) VALUES ('running') RETURNING id`,
-    );
-    const runId = inserted.rows[0]?.id;
-    if (!runId) {
-      throw new Error('Failed to create import run');
-    }
     const checkInId = options.sentry?.beginCheckIn('freeflow-sync');
     const checkInStartedAt = Date.now();
     const finishCheckIn = (status: 'ok' | 'error') => {
@@ -440,6 +439,10 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       }
     };
 
+    const runs: SyncRunResult[] = [];
+    let activeRunId: string | undefined;
+    let activeChannelId: string | undefined;
+
     try {
       const channels = await pool.query<ChannelRow>(
         'SELECT id, youtube_channel_id FROM channels WHERE enabled = true ORDER BY id',
@@ -447,6 +450,17 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       const tags = await loadTagAliases(pool);
       let failed = false;
       for (const channel of channels.rows) {
+        const inserted = await pool.query<{ id: string }>(
+          `INSERT INTO import_runs (status, channel_id) VALUES ('running', $1) RETURNING id`,
+          [channel.id],
+        );
+        const runId = inserted.rows[0]?.id;
+        if (!runId) {
+          throw new Error('Failed to create import run');
+        }
+        activeRunId = runId;
+        activeChannelId = channel.id;
+        let channelFailed = false;
         for (let attempt = 1; attempt <= maxChannelAttempts; attempt += 1) {
           try {
             await syncChannel(pool, runId, channel, options.client, tags, options.logger);
@@ -462,6 +476,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
               }
               continue;
             }
+            channelFailed = true;
             failed = true;
             await recordIssue(pool, runId, channel.youtube_channel_id, 'request_failed');
             options.sentry?.captureException(error, {
@@ -479,29 +494,47 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             break;
           }
         }
+        const status: ImportRunStatus = channelFailed ? 'failed' : 'completed';
+        if (channelFailed) {
+          await markRunFailed(pool, runId);
+          options.logger?.warn('import.run.failed', {
+            runId,
+            channelId: channel.youtube_channel_id,
+            status,
+          });
+        } else {
+          await pool.query(
+            `UPDATE import_runs SET status = 'completed', finished_at = now() WHERE id = $1`,
+            [runId],
+          );
+          options.logger?.info('import.run.completed', {
+            runId,
+            channelId: channel.youtube_channel_id,
+            status,
+          });
+        }
+        runs.push({ runId, channelId: channel.id, status });
+        activeRunId = undefined;
+        activeChannelId = undefined;
       }
-      if (failed) {
-        await markRunFailed(pool, runId);
-        finishCheckIn('error');
-        options.logger?.warn('import.run.failed', { runId, status: 'failed' });
-        return { runId, status: 'failed' };
-      }
-      await pool.query(
-        `UPDATE import_runs SET status = 'completed', finished_at = now() WHERE id = $1`,
-        [runId],
-      );
-      finishCheckIn('ok');
-      options.logger?.info('import.run.completed', { runId, status: 'completed' });
-      return { runId, status: 'completed' };
+      const status: ImportRunStatus = failed ? 'failed' : 'completed';
+      finishCheckIn(status === 'failed' ? 'error' : 'ok');
+      return { status, runs };
     } catch (error) {
-      try {
-        await markRunFailed(pool, runId);
-      } catch {
-        options.logger?.warn('import.run.failure_not_recorded', { runId });
+      if (activeRunId !== undefined) {
+        try {
+          await markRunFailed(pool, activeRunId);
+        } catch {
+          options.logger?.warn('import.run.failure_not_recorded', { runId: activeRunId });
+        }
+        runs.push({ runId: activeRunId, channelId: activeChannelId ?? null, status: 'failed' });
       }
       finishCheckIn('error');
-      options.logger?.error('import.run.failed', error, { runId, status: 'failed' });
-      return { runId, status: 'failed' };
+      options.logger?.error('import.run.failed', error, {
+        runId: activeRunId,
+        status: 'failed',
+      });
+      return { status: 'failed', runs };
     }
   } finally {
     if (lockAcquired) {

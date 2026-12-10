@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-const expectedRevision = 1735689600012;
+const journal = JSON.parse(
+  readFileSync(new URL('../../drizzle/meta/_journal.json', import.meta.url), 'utf8'),
+) as { entries: Array<{ when: number }> };
+const expectedRevision = Math.max(...journal.entries.map((entry) => entry.when));
 const securedPaths = ['/', '/health/live', '/health/ready', '/health/version'];
 
 function directiveSources(policy: string, name: string): string[] {

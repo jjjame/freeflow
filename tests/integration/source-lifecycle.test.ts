@@ -12,6 +12,7 @@ import {
   type YoutubeVideo,
 } from '../../src/lib/server/youtube';
 import { TEST_DATABASE_URL } from '../fixtures/database';
+import { runForChannel, syncRuns } from '../fixtures/sync-runs';
 
 const { Pool } = pg;
 
@@ -188,7 +189,9 @@ async function syncWith(client: YoutubeClient) {
     client,
     retryDelayMs: 0,
   });
-  createdRunIds.add(result.runId);
+  for (const run of syncRuns(result)) {
+    createdRunIds.add(run.runId);
+  }
   return result;
 }
 
@@ -396,7 +399,7 @@ describe('sync source lifecycle', () => {
     expect((await catalog.searchPublishedRoutines(routine.token)).totalCount).toBe(1);
     const issues = await query(
       'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
-      [result.runId],
+      [runForChannel(result, channel.id).runId],
     );
     expect(issues).toContainEqual({
       source_item_id: channel.youtubeChannelId,
@@ -462,7 +465,7 @@ describe('sync source lifecycle', () => {
     expect((await loadRoutinePage(catalog, routine.id)).routine.sourceStatus).toBe('unavailable');
     const issues = await query(
       'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
-      [result.runId],
+      [runForChannel(result, channel.id).runId],
     );
     expect(issues.filter(({ reason_code }) => reason_code === 'request_failed')).toEqual([]);
   });
@@ -506,7 +509,7 @@ describe('sync source lifecycle', () => {
     expect((await loadRoutinePage(catalog, routine.id)).routine.sourceStatus).toBe('unavailable');
     const issues = await query(
       'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
-      [result.runId],
+      [runForChannel(result, channel.id).runId],
     );
     expect(issues.filter(({ reason_code }) => reason_code === 'request_failed')).toEqual([]);
   });
@@ -535,7 +538,7 @@ describe('sync source lifecycle', () => {
     expect((await catalog.searchPublishedRoutines(routine.token)).totalCount).toBe(1);
     const issues = await query(
       'SELECT source_item_id, reason_code FROM import_issues WHERE run_id = $1',
-      [result.runId],
+      [runForChannel(result, channel.id).runId],
     );
     expect(issues).toContainEqual({
       source_item_id: routine.videoId,

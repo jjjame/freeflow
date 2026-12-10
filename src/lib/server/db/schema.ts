@@ -210,12 +210,17 @@ export const channelDefaultTags = pgTable(
   ],
 );
 
-export const importRuns = pgTable('import_runs', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  status: text('status').notNull(),
-  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-});
+export const importRuns = pgTable(
+  'import_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    status: text('status').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    channelId: uuid('channel_id').references(() => channels.id, { onDelete: 'cascade' }),
+  },
+  (table) => [index('import_runs_channel_id_started_at_idx').on(table.channelId, table.startedAt)],
+);
 
 export const importIssues = pgTable('import_issues', {
   id: uuid('id').defaultRandom().primaryKey(),

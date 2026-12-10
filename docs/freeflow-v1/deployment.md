@@ -165,6 +165,11 @@ When all attempts fail, the run is marked `failed` with one source-item
 fields, tags and publication state untouched, so it does not mass-unpublish or
 duplicate routines; a later successful run reconciles the same routine identity.
 Administrators inspect recent runs and source-item issues at `/admin/imports`.
+Runs are recorded per enabled channel, so each channel has its own run and its
+source-item issues belong to that run. A lock-skipped run and historical
+multi-channel runs have no channel and appear as `Sync-wide` on
+`/admin/imports`. Deleting a channel removes the import runs attributed to it
+and their issues.
 
 The repository records the required operator configuration but cannot prove the
 deployed Railway schedule. After deployment, confirm the cron setting, command

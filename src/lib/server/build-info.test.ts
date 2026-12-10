@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readBuildInfo } from './build-info';
 
-const expectedRevision = 1735689600012;
+const shippedJournal = JSON.parse(
+  readFileSync(new URL('../../../drizzle/meta/_journal.json', import.meta.url), 'utf8'),
+) as { entries: Array<{ when: number }> };
+const expectedRevision = Math.max(...shippedJournal.entries.map((entry) => entry.when));
 
 describe('build info', () => {
   it('returns trimmed Railway branch and commit values', () => {

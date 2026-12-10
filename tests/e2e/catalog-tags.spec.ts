@@ -221,7 +221,15 @@ test('first import auto-tags a draft with seeded aliases and keeps it out of the
   } finally {
     await restoreChannelStates(channelStates);
   }
-  createdRunIds.push(result.runId);
+  const runs = (
+    result as SyncResult & {
+      runs?: Array<{ runId: string; channelId: string | null; status: string }>;
+    }
+  ).runs;
+  expect(Array.isArray(runs)).toBe(true);
+  for (const run of runs ?? []) {
+    createdRunIds.push(run.runId);
+  }
   expect(result.status).toBe('completed');
   const routineId = await taggedRoutineId(videoId);
   createdRoutineIds.push(routineId);
