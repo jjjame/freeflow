@@ -1,7 +1,10 @@
 <script lang="ts">
-  import type { PageData } from './$types';
+  import type { ActionData, PageData } from './$types';
 
-  let { data }: { data: PageData } = $props();
+  let { data, form }: { data: PageData; form: ActionData } = $props();
+
+  let backfill = $derived(form && 'backfill' in form ? form.backfill : null);
+  let message = $derived(form && 'message' in form ? form.message : null);
 
   const tableRegionAttributes: Record<string, string> = {
     role: 'region',
@@ -41,6 +44,37 @@
     <dt>Unavailable</dt>
     <dd>{data.sourceCounts.unavailable}</dd>
   </dl>
+</section>
+
+<section aria-labelledby="tag-backfill-heading">
+  <h2 id="tag-backfill-heading">Tag backfill</h2>
+  <p>Adds matched tags to drafts and creates reviewable proposals for published routines.</p>
+  <form method="post" action="?/backfill" aria-labelledby="tag-backfill-heading">
+    <button type="submit" class="backfill-submit">Run tag backfill</button>
+  </form>
+  {#if message}
+    <p role="alert">{message}</p>
+  {/if}
+  {#if backfill}
+    {#if backfill.status === 'skipped'}
+      <p>Backfill already running.</p>
+    {:else}
+      <dl>
+        <dt>Routines processed</dt>
+        <dd>{backfill.routinesProcessed}</dd>
+        <dt>Routines failed</dt>
+        <dd>{backfill.routinesFailed}</dd>
+        <dt>Drafts updated</dt>
+        <dd>{backfill.draftsUpdated}</dd>
+        <dt>Draft tags added</dt>
+        <dd>{backfill.draftTagsAdded}</dd>
+        <dt>Published routines proposed</dt>
+        <dd>{backfill.publishedRoutinesProposed}</dd>
+        <dt>Published proposals created</dt>
+        <dd>{backfill.publishedProposalsCreated}</dd>
+      </dl>
+    {/if}
+  {/if}
 </section>
 
 <div class="table-wrapper" {...tableRegionAttributes}>
@@ -86,6 +120,17 @@
 </div>
 
 <style>
+  .backfill-submit {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    padding: 0.5rem 1rem;
+  }
+
+  .backfill-submit:focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 2px;
+  }
+
   .table-wrapper {
     container-type: inline-size;
     max-inline-size: 100%;
