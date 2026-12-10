@@ -80,6 +80,14 @@ interface TagAliasRow {
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const backfillLockKey = 734022;
+
+interface BackfillRoutineRow {
+  id: string;
+  status: string;
+  source_title: string;
+  source_description: string;
+}
 
 function toProposal(row: ProposalRow): RoutineTagProposal {
   return {
@@ -318,12 +326,136 @@ export const applyRoutineTagProposals: ApplyRoutineTagProposals = async (
   return loadProposals(pool, routineId);
 };
 
-export function backfillRoutineTags(
+async function backfillRoutine(
+  client: PoolClient,
+  routine: BackfillRoutineRow,
+  tags: TagAliasTag[],
+  actorUserId: string,
+  summary: BackfillSummary,
+): Promise<void> {
+  const matched = matchRoutineTags({
+    title: routine.source_title,
+    description: routine.source_description,
+    tags,
+  });
+  if (matched.length === 0) {
+    return;
+  }
+  const tagIds = matched.map((tag) => tag.id);
+  await client.query('BEGIN');
+  try {
+    if (routine.status === 'published') {
+      const inserted = await client.query<{ tag_id: string }>(
+        `INSERT INTO routine_tag_proposals (routine_id, tag_id, origin, status)
+         SELECT $1, matched.tag_id, 'backfill', 'pending'
+           FROM unnest($2::uuid[]) AS matched(tag_id)
+          WHERE NOT EXISTS (
+            SELECT 1 FROM routine_tags
+             WHERE routine_id = $1 AND tag_id = matched.tag_id
+          )
+         ON CONFLICT (routine_id, tag_id) DO NOTHING
+         RETURNING tag_id`,
+        [routine.id, tagIds],
+      );
+      if (inserted.rows.length > 0) {
+        summary.publishedRoutinesProposed += 1;
+        summary.publishedProposalsCreated += inserted.rows.length;
+      }
+    } else {
+      const inserted = await client.query<{ tag_id: string }>(
+        `INSERT INTO routine_tags (routine_id, tag_id)
+         SELECT $1, matched.tag_id
+           FROM unnest($2::uuid[]) AS matched(tag_id)
+         ON CONFLICT DO NOTHING
+         RETURNING tag_id`,
+        [routine.id, tagIds],
+      );
+      const insertedIds = inserted.rows.map((row) => row.tag_id);
+      if (insertedIds.length > 0) {
+        await client.query(
+          'UPDATE routines SET version = version + 1, updated_at = now() WHERE id = $1',
+          [routine.id],
+        );
+        await writeAuditEvent(client, {
+          action: 'routine.tags.backfilled',
+          actorUserId,
+          entity: 'routine',
+          metadata: { routineId: routine.id, tagIds: insertedIds },
+        });
+        summary.draftsUpdated += 1;
+        summary.draftTagsAdded += insertedIds.length;
+      }
+    }
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function backfillRoutineTags(
   databaseUrl: string,
   input: { actorUserId: string; logger?: Logger },
-  databaseSsl?: DatabaseSslMode,
+  databaseSsl: DatabaseSslMode = 'disable',
 ): Promise<BackfillSummary> {
-  throw new Error('not implemented');
+  const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
+  await requireEnabledActor(pool, input.actorUserId);
+  const client = await pool.connect();
+  let lockAcquired = false;
+  try {
+    const lock = await client.query<{ locked: boolean }>(
+      'SELECT pg_try_advisory_lock($1) AS locked',
+      [backfillLockKey],
+    );
+    lockAcquired = lock.rows[0]?.locked === true;
+    if (!lockAcquired) {
+      input.logger?.info('tag.backfill.skipped');
+      return {
+        status: 'skipped',
+        routinesProcessed: 0,
+        routinesFailed: 0,
+        draftsUpdated: 0,
+        draftTagsAdded: 0,
+        publishedRoutinesProposed: 0,
+        publishedProposalsCreated: 0,
+      };
+    }
+    input.logger?.info('tag.backfill.started');
+    const tags = await loadTagAliases(client);
+    const routines = await client.query<BackfillRoutineRow>(
+      `SELECT id, status, source_title, source_description FROM routines ORDER BY id`,
+    );
+    const summary: BackfillSummary = {
+      status: 'completed',
+      routinesProcessed: 0,
+      routinesFailed: 0,
+      draftsUpdated: 0,
+      draftTagsAdded: 0,
+      publishedRoutinesProposed: 0,
+      publishedProposalsCreated: 0,
+    };
+    for (const routine of routines.rows) {
+      summary.routinesProcessed += 1;
+      try {
+        await backfillRoutine(client, routine, tags, input.actorUserId, summary);
+      } catch (error) {
+        summary.routinesFailed += 1;
+        input.logger?.error('tag.backfill.routine_failed', error, { routineId: routine.id });
+      }
+    }
+    input.logger?.info('tag.backfill.completed', { ...summary });
+    return summary;
+  } finally {
+    if (lockAcquired) {
+      try {
+        await client.query('SELECT pg_advisory_unlock($1)', [backfillLockKey]);
+      } finally {
+        client.release();
+      }
+    } else {
+      client.release();
+    }
+  }
 }
 
 export const dismissRoutineTagProposals: DismissRoutineTagProposals = async (
