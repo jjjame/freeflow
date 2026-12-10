@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type APIResponse,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import pg from 'pg';
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { createAdminAccount, setAdminDisabled } from '../../src/lib/server/admin';
@@ -26,6 +33,9 @@ const fixtureCustomChannelId = 'UCe2eCustomChannel000001';
 const fixtureUsernameChannelId = 'UCe2eUsernameChannel0001';
 const fixtureMultiFirstChannelId = 'UCe2eMultiFirstChannel01';
 const fixtureMultiSecondChannelId = 'UCe2eMultiSecondChannel1';
+const fixtureMultiFirstDisplayName = '<img src=x onerror="alert(\'candidate\')"> First Candidate';
+const fixtureMultiSecondDisplayName = 'Second Candidate';
+const unknownCandidateChannelId = 'UCe2eMultiUnknownChannel';
 const fixtureEncodedChannelId = 'UCe2eEncodedChannel00001';
 const lookupFixtureChannelIds = [
   fixtureResolvedChannelId,
@@ -398,6 +408,75 @@ async function postResolve(
   });
 }
 
+function candidateSubmit(page: Page): Locator {
+  return candidateForm(page).getByRole('button');
+}
+
+function multiCandidateEntries(selectedId?: string): Array<[string, string]> {
+  const entries: Array<[string, string]> = [
+    ['candidateChannelId', fixtureMultiFirstChannelId],
+    ['candidateDisplayName', fixtureMultiFirstDisplayName],
+    ['candidateChannelId', fixtureMultiSecondChannelId],
+    ['candidateDisplayName', fixtureMultiSecondDisplayName],
+  ];
+  if (selectedId !== undefined) {
+    entries.push(['candidateId', selectedId]);
+  }
+  return entries;
+}
+
+async function postChoose(
+  request: APIRequestContext,
+  entries: Array<[string, string]>,
+  origin = appOrigin,
+): Promise<APIResponse> {
+  const body = new URLSearchParams();
+  for (const [name, value] of entries) {
+    body.append(name, value);
+  }
+  return request.post('/admin/channels?/choose', {
+    data: body.toString(),
+    headers: {
+      accept: 'text/html',
+      'content-type': 'application/x-www-form-urlencoded',
+      origin,
+    },
+    maxRedirects: 0,
+  });
+}
+
+async function expectChooseValidation(page: Page, response: APIResponse): Promise<void> {
+  expect(response.status()).toBe(400);
+  const body = await response.text();
+  const alert = await page.evaluate((html) => {
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const element = parsed.getElementById('channels-error');
+    if (!element) {
+      return null;
+    }
+    return {
+      role: element.getAttribute('role'),
+      tabIndex: element.getAttribute('tabindex'),
+      text: element.textContent ?? '',
+    };
+  }, body);
+  expect(alert).toMatchObject({ role: 'alert', tabIndex: '-1' });
+  expect(alert?.text.trim() ?? '').not.toBe('');
+}
+
+async function chooseCandidate(page: Page, channelId: string): Promise<number> {
+  await expect(candidateSubmit(page)).toBeVisible();
+  await candidateForm(page).locator(`input[name="candidateId"][value="${channelId}"]`).check();
+  return submitAndWait(page, candidateSubmit(page));
+}
+
+async function expectNoMultiRegistration(): Promise<void> {
+  expect(await channelCount(fixtureMultiFirstChannelId)).toBe(0);
+  expect(await channelCount(fixtureMultiSecondChannelId)).toBe(0);
+  expect(await auditCountForYoutube(fixtureMultiFirstChannelId, 'channel.registered')).toBe(0);
+  expect(await auditCountForYoutube(fixtureMultiSecondChannelId, 'channel.registered')).toBe(0);
+}
+
 async function checkDefault(form: Locator, groupName: string, tagName: string): Promise<void> {
   await defaultGroup(form, groupName).getByRole('checkbox', { name: tagName, exact: true }).check();
 }
@@ -653,6 +732,180 @@ test('lists every distinct candidate for a multi-match lookup without auto-selec
   expect(await channelCount(fixtureMultiSecondChannelId)).toBe(0);
   expect(await auditCountForYoutube(fixtureMultiFirstChannelId, 'channel.registered')).toBe(0);
   expect(await auditCountForYoutube(fixtureMultiSecondChannelId, 'channel.registered')).toBe(0);
+});
+
+test('shows every candidate with hidden pairs, an explicit submit and no preselection', async ({
+  page,
+}) => {
+  await openChannels(page);
+  const status = await resolveChannel(page, '@e2e-multi');
+
+  expect(status).toBeLessThan(400);
+  const form = candidateForm(page);
+  await expect(form).toBeVisible();
+  await expect(form).toHaveAttribute('method', 'post');
+  await expect(form).toHaveAttribute('action', '?/choose');
+  await expect(resolvedForm(page)).toHaveCount(0);
+  const radios = form.getByRole('radio');
+  await expect(radios).toHaveCount(2);
+  for (const radio of await radios.all()) {
+    await expect(radio).not.toBeChecked();
+  }
+  await expect(form.getByText(fixtureMultiFirstDisplayName, { exact: true })).toBeVisible();
+  await expect(form.getByText(fixtureMultiSecondDisplayName, { exact: true })).toBeVisible();
+  await expect(
+    form.getByText(`YouTube channel ID: ${fixtureMultiFirstChannelId}`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    form.getByText(`YouTube channel ID: ${fixtureMultiSecondChannelId}`, { exact: true }),
+  ).toBeVisible();
+  await expect(candidateSubmit(page)).toBeVisible();
+
+  const hiddenChannelIds = form.locator('input[type="hidden"][name="candidateChannelId"]');
+  const hiddenDisplayNames = form.locator('input[type="hidden"][name="candidateDisplayName"]');
+  await expect(hiddenChannelIds).toHaveCount(2);
+  await expect(hiddenDisplayNames).toHaveCount(2);
+  expect(
+    await hiddenChannelIds.evaluateAll((inputs) =>
+      inputs.map((input) => (input as HTMLInputElement).value),
+    ),
+  ).toEqual([fixtureMultiFirstChannelId, fixtureMultiSecondChannelId]);
+  expect(
+    await hiddenDisplayNames.evaluateAll((inputs) =>
+      inputs.map((input) => (input as HTMLInputElement).value),
+    ),
+  ).toEqual([fixtureMultiFirstDisplayName, fixtureMultiSecondDisplayName]);
+  await expectNoMultiRegistration();
+});
+
+test('rejects a candidate form submission with no selection and registers nothing', async ({
+  page,
+}) => {
+  await openChannels(page);
+  const resolveStatus = await resolveChannel(page, '@e2e-multi');
+
+  expect(resolveStatus).toBeLessThan(400);
+  await expect(candidateForm(page)).toBeVisible();
+  await expect(candidateSubmit(page)).toBeVisible();
+  const status = await submitAndWait(page, candidateSubmit(page));
+
+  expect(status).toBe(400);
+  await expectValidationAlert(page);
+  await expectNoMultiRegistration();
+});
+
+const invalidChoosePayloads: Array<{ label: string; entries: Array<[string, string]> }> = [
+  { label: 'an empty selection', entries: multiCandidateEntries('') },
+  {
+    label: 'a selection outside the submitted candidates',
+    entries: multiCandidateEntries(unknownCandidateChannelId),
+  },
+  {
+    label: 'mismatched candidate counts',
+    entries: [
+      ['candidateChannelId', fixtureMultiFirstChannelId],
+      ['candidateChannelId', fixtureMultiSecondChannelId],
+      ['candidateDisplayName', fixtureMultiFirstDisplayName],
+      ['candidateId', fixtureMultiSecondChannelId],
+    ],
+  },
+  {
+    label: 'an invalid candidate channel id',
+    entries: [
+      ['candidateChannelId', 'UCshort'],
+      ['candidateDisplayName', fixtureMultiFirstDisplayName],
+      ['candidateId', 'UCshort'],
+    ],
+  },
+];
+
+for (const { label, entries } of invalidChoosePayloads) {
+  test(`rejects a choose post with ${label} and registers nothing`, async ({ page }) => {
+    await openChannels(page);
+    const response = await postChoose(page.request, entries);
+
+    await expectChooseValidation(page, response);
+    await expectNoMultiRegistration();
+  });
+}
+
+test('shows the chosen candidate identity with an editable name and lookup-selected method', async ({
+  page,
+}) => {
+  await openChannels(page);
+  await resolveChannel(page, '@e2e-multi');
+  const status = await chooseCandidate(page, fixtureMultiSecondChannelId);
+
+  expect(status).toBeLessThan(400);
+  const form = resolvedForm(page);
+  await expect(form).toBeVisible();
+  await expect(candidateForm(page)).toHaveCount(0);
+  const canonicalInput = resolvedCanonicalInput(page);
+  await expect(canonicalInput).toHaveValue(fixtureMultiSecondChannelId);
+  await expect(canonicalInput).toHaveJSProperty('readOnly', true);
+  await expect(
+    form.getByText(`YouTube channel ID: ${fixtureMultiSecondChannelId}`, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    form.getByText(`YouTube channel ID: ${fixtureMultiFirstChannelId}`, { exact: true }),
+  ).toHaveCount(0);
+  const displayNameInput = form.getByLabel('Display name', { exact: true });
+  await expect(displayNameInput).toHaveValue(fixtureMultiSecondDisplayName);
+  await expect(displayNameInput).toHaveJSProperty('readOnly', false);
+  await expect(form.locator('input[name="method"]')).toHaveValue('lookup-selected');
+  await expectNoMultiRegistration();
+});
+
+test('registers the chosen candidate with lookup-selected and rejects a second as a duplicate', async ({
+  page,
+}) => {
+  const displayName = `Chosen Candidate ${uniqueSuffix()}`;
+
+  await openChannels(page);
+  await resolveChannel(page, '@e2e-multi');
+  const chooseStatus = await chooseCandidate(page, fixtureMultiSecondChannelId);
+  expect(chooseStatus).toBeLessThan(400);
+
+  const form = resolvedForm(page);
+  await expect(form).toBeVisible();
+  await form.getByLabel('Display name', { exact: true }).fill(displayName);
+  const status = await submitAndWait(
+    page,
+    form.getByRole('button', { name: 'Register channel', exact: true }),
+  );
+
+  expect(status).toBeLessThan(400);
+  await expect(page.getByRole('heading', { name: displayName, exact: true })).toBeVisible();
+  expect(await channelCount(fixtureMultiSecondChannelId)).toBe(1);
+  expect(await channelCount(fixtureMultiFirstChannelId)).toBe(0);
+  expect(await auditCountForYoutube(fixtureMultiSecondChannelId, 'channel.registered')).toBe(1);
+  const metadata = await registrationAuditMetadata(fixtureMultiSecondChannelId);
+  expect(metadata).toMatchObject({
+    youtubeChannelId: fixtureMultiSecondChannelId,
+    method: 'lookup-selected',
+    lookupOutcome: 'resolved',
+  });
+
+  await resolveChannel(page, '@e2e-multi');
+  const duplicateChooseStatus = await chooseCandidate(page, fixtureMultiSecondChannelId);
+  expect(duplicateChooseStatus).toBeLessThan(400);
+  const duplicateForm = resolvedForm(page);
+  await expect(duplicateForm).toBeVisible();
+  await duplicateForm
+    .getByLabel('Display name', { exact: true })
+    .fill(`Duplicate ${uniqueSuffix()}`);
+  const duplicateStatus = await submitAndWait(
+    page,
+    duplicateForm.getByRole('button', { name: 'Register channel', exact: true }),
+  );
+
+  expect(duplicateStatus).toBeGreaterThanOrEqual(400);
+  expect(duplicateStatus).toBeLessThan(500);
+  const alert = await expectValidationAlert(page);
+  await expect(alert).toContainText(displayName);
+  expect(await channelCount(fixtureMultiSecondChannelId)).toBe(1);
+  expect(await channelCount(fixtureMultiFirstChannelId)).toBe(0);
+  expect(await auditCountForYoutube(fixtureMultiSecondChannelId, 'channel.registered')).toBe(1);
 });
 
 test('rejects a malformed channel id URL, focuses the alert and preserves the input', async ({
@@ -979,6 +1232,50 @@ test('redirects a disabled admin register post to login without writing a channe
   expect(await auditCountForYoutube(youtubeChannelId, 'channel.registered')).toBe(0);
 });
 
+test('redirects an unauthenticated choose post to login without registering', async ({
+  request,
+}) => {
+  const response = await postChoose(request, multiCandidateEntries(fixtureMultiSecondChannelId));
+
+  expect(response.status()).toBe(303);
+  expect(response.headers()['location'] ?? '').toContain('/admin/login');
+  await expectNoMultiRegistration();
+});
+
+test('rejects a foreign-origin choose post with 403 after a same-origin choice', async ({
+  page,
+}) => {
+  await openChannels(page);
+  await resolveChannel(page, '@e2e-multi');
+  const sameOriginStatus = await chooseCandidate(page, fixtureMultiSecondChannelId);
+  expect(sameOriginStatus).toBeLessThan(400);
+
+  const response = await postChoose(
+    page.request,
+    multiCandidateEntries(fixtureMultiSecondChannelId),
+    'https://evil.example',
+  );
+
+  expect(response.status()).toBe(403);
+  await expectNoMultiRegistration();
+});
+
+test('redirects a disabled admin choose post to login without registering', async ({ page }) => {
+  const email = uniqueEmail('channels-choose-disabled');
+  await createAdminAccount(TEST_DATABASE_URL, { email, password: e2eAdminPassword });
+  await signInAs(page, email, e2eAdminPassword);
+  await setAdminDisabled(TEST_DATABASE_URL, email, true);
+
+  const response = await postChoose(
+    page.request,
+    multiCandidateEntries(fixtureMultiSecondChannelId),
+  );
+
+  expect(response.status()).toBe(303);
+  expect(response.headers()['location'] ?? '').toContain('/admin/login');
+  await expectNoMultiRegistration();
+});
+
 test('updates channel defaults through the channel update form', async ({ page }) => {
   const suffix = uniqueSuffix();
   const initialBody = await createFixtureTag('body_focus', 'Initial Body', suffix);
@@ -1152,7 +1449,25 @@ test('renders resolved and candidate display names as encoded text instead of ma
   await expect(candidates.getByText(/First Candidate/)).toBeVisible();
   await expect(candidates.locator('img')).toHaveCount(0);
   await expect(candidates.locator('script')).toHaveCount(0);
+  await expect(candidateSubmit(page)).toBeVisible();
+  await candidates
+    .locator(`input[name="candidateId"][value="${fixtureMultiFirstChannelId}"]`)
+    .check();
+  const chooseStatus = await submitAndWait(page, candidateSubmit(page));
+  expect(chooseStatus).toBeLessThan(400);
+  const chosen = resolvedForm(page);
+  await expect(chosen).toBeVisible();
+  await expect(chosen.getByLabel('Display name', { exact: true })).toHaveValue(
+    fixtureMultiFirstDisplayName,
+  );
+  await expect(chosen.getByLabel('Display name', { exact: true })).toHaveJSProperty(
+    'readOnly',
+    false,
+  );
+  await expect(chosen.locator('img')).toHaveCount(0);
+  await expect(chosen.locator('script')).toHaveCount(0);
   expect(dialogSeen).toBe(false);
+  expect(await channelCount(fixtureMultiFirstChannelId)).toBe(0);
   expect(await channelCount(fixtureEncodedChannelId)).toBe(1);
 });
 
@@ -1180,6 +1495,96 @@ test('resolve and resolved controls remain usable on a narrow viewport', async (
     exact: true,
   });
   for (const control of [canonicalInput, displayNameInput, registerButton]) {
+    await expect(control).toBeVisible();
+    const box = await control.boundingBox();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(375 + 1);
+  }
+});
+
+test('selects a candidate with the keyboard, shows visible focus and reaches the resolved form', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openChannels(page);
+  const resolveInputControl = resolveInput(page);
+  const resolveButton = resolveForm(page).getByRole('button', {
+    name: 'Resolve channel',
+    exact: true,
+  });
+
+  await tabUntilFocused(page, resolveInputControl);
+  await page.keyboard.type('@e2e-multi');
+  await tabUntilFocused(page, resolveButton);
+  const resolveResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/admin/channels',
+  );
+  await page.keyboard.press('Enter');
+  expect((await resolveResponse).status()).toBeLessThan(400);
+
+  const form = candidateForm(page);
+  await expect(form).toBeVisible();
+  const radios = form.getByRole('radio');
+  await expect(radios).toHaveCount(2);
+  const firstRadio = radios.nth(0);
+  const secondRadio = radios.nth(1);
+  await tabUntilFocused(page, firstRadio);
+  await expect(firstRadio).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(secondRadio).toBeChecked();
+  await expect(secondRadio).toBeFocused();
+  await expect(form.getByRole('radio', { checked: true })).toHaveCount(1);
+  const focusStyle = await secondRadio.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      outlineStyle: style.outlineStyle,
+      outlineWidth: style.outlineWidth,
+      boxShadow: style.boxShadow,
+    };
+  });
+  expect(focusStyle.outlineStyle !== 'none' || focusStyle.boxShadow !== 'none').toBe(true);
+
+  const submit = candidateSubmit(page);
+  await expect(submit).toBeVisible();
+  await tabUntilFocused(page, submit);
+  await expect(submit).toBeFocused();
+  const chooseResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      new URL(response.url()).pathname === '/admin/channels',
+  );
+  await page.keyboard.press('Enter');
+  expect((await chooseResponse).status()).toBeLessThan(400);
+  await expect(resolvedForm(page)).toBeVisible();
+  await expect(resolvedCanonicalInput(page)).toHaveValue(fixtureMultiSecondChannelId);
+});
+
+test('candidate state has no axe accessibility violations', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openChannels(page);
+  await resolveChannel(page, '@e2e-multi');
+
+  await expect(candidateForm(page)).toBeVisible();
+  await expect(candidateSubmit(page)).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test('keeps every candidate control inside a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openChannels(page);
+  await resolveChannel(page, '@e2e-multi');
+  const form = candidateForm(page);
+  await expect(form).toBeVisible();
+  const controls = [
+    ...(await form.getByRole('radio').all()),
+    ...(await form.locator('label').all()),
+    candidateSubmit(page),
+  ];
+
+  for (const control of controls) {
     await expect(control).toBeVisible();
     const box = await control.boundingBox();
     expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);

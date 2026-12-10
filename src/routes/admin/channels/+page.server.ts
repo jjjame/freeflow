@@ -1,5 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { parseChannelUrlInput, parseManualChannelId } from '$lib/channel-identity';
+import {
+  isCanonicalChannelId,
+  parseChannelUrlInput,
+  parseManualChannelId,
+} from '$lib/channel-identity';
 import type { ChannelDefaultInput } from '$lib/channels';
 import { resolveAdminSession } from '$lib/server/auth';
 import { SESSION_COOKIE_NAME } from '$lib/server/auth-policy';
@@ -10,6 +14,7 @@ import {
   setChannelEnabled,
   updateChannelDefaults,
   type ChannelLookupOutcome,
+  type RegisterChannelInput,
 } from '$lib/server/channels';
 import { resolveChannelLookup, type ChannelLookupTarget } from '$lib/server/channel-lookup';
 import { createLogger } from '$lib/server/logger';
@@ -184,6 +189,64 @@ export const actions: Actions = {
     };
   },
 
+  choose: async ({ request, cookies, locals }) => {
+    const token = cookies.get(SESSION_COOKIE_NAME) ?? '';
+    const session = await resolveAdminSession(locals.databaseUrl, token, locals.databaseSsl);
+    if (session.status !== 'authenticated') {
+      redirect(303, '/admin/login');
+    }
+
+    const form = await request.formData();
+    const channelInput = readString(form, 'channelInput');
+    const submittedIds = form.getAll('candidateChannelId');
+    const submittedNames = form.getAll('candidateDisplayName');
+    const channelIds = submittedIds.filter((value): value is string => typeof value === 'string');
+    const displayNames = submittedNames.filter(
+      (value): value is string => typeof value === 'string',
+    );
+    const pairedCount = Math.min(channelIds.length, displayNames.length);
+    const candidates = channelIds.slice(0, pairedCount).map((channelId, index) => ({
+      channelId,
+      displayName: displayNames[index] ?? '',
+      handle: null,
+    }));
+    const selectedId = readString(form, 'candidateId');
+    const invalidSelection =
+      channelIds.length !== submittedIds.length ||
+      displayNames.length !== submittedNames.length ||
+      channelIds.length !== displayNames.length ||
+      channelIds.length === 0 ||
+      channelIds.some((channelId) => !isCanonicalChannelId(channelId)) ||
+      displayNames.some((displayName) => displayName.trim() === '') ||
+      new Set(channelIds).size !== channelIds.length ||
+      selectedId === '' ||
+      !channelIds.includes(selectedId);
+
+    if (invalidSelection) {
+      return fail(400, {
+        message: 'Choose exactly one of the matched channels.',
+        fieldId: null,
+        channelInput,
+        manualChannelId: '',
+        displayName: '',
+        defaults: [],
+        candidates,
+      });
+    }
+
+    const selectedIndex = channelIds.indexOf(selectedId);
+    return {
+      channelInput,
+      manualChannelId: '',
+      displayName: displayNames[selectedIndex] ?? '',
+      defaults: [],
+      youtubeChannelId: selectedId,
+      youtubeHandle: null,
+      method: 'lookup-selected',
+      lookupOutcome: 'resolved',
+    };
+  },
+
   register: async ({ request, cookies, locals }) => {
     const token = cookies.get(SESSION_COOKIE_NAME) ?? '';
     const session = await resolveAdminSession(locals.databaseUrl, token, locals.databaseSsl);
@@ -201,7 +264,11 @@ export const actions: Actions = {
     const defaults = readDefaults(form);
 
     const isManual = submittedMethod === 'manual' || manualChannelId.trim() !== '';
-    const method: 'lookup-single' | 'manual' = isManual ? 'manual' : 'lookup-single';
+    const method: RegisterChannelInput['method'] = isManual
+      ? 'manual'
+      : submittedMethod === 'lookup-selected'
+        ? 'lookup-selected'
+        : 'lookup-single';
     const lookupOutcome = readLookupOutcome(form, isManual ? 'no_key' : 'resolved');
     const displayNameFieldId = isManual ? manualDisplayNameField : displayNameField;
     const invalid = (message: string, fieldId: string | null) =>
