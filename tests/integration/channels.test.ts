@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { CHANNEL_ID, CHANNEL_YOUTUBE_ID } from '../../src/lib/catalog-fixture';
 import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { createAdminAccount } from '../../src/lib/server/admin';
 import {
@@ -38,8 +39,11 @@ interface ChannelAuditMetadata {
 }
 
 type RegisterChannelMethod = 'manual' | 'lookup-single';
+type RegisterChannelLookupOutcome = 'resolved' | 'no_key' | 'no_match' | 'failed';
 type RegisterChannelTestInput = Omit<RegisterChannelInput, 'method'> & {
   method?: RegisterChannelMethod;
+  youtubeHandle?: string | null;
+  lookupOutcome?: RegisterChannelLookupOutcome;
 };
 
 async function registerChannel(databaseUrl: string, input: RegisterChannelTestInput) {
@@ -1204,5 +1208,184 @@ describe('channel registration identity and method', () => {
     expect((rejected.reason as ChannelError).code).toBe('duplicate');
     expect(await countChannels(youtubeChannelId)).toBe(1);
     expect(await auditCount(actor.id, 'channel.registered')).toBe(1);
+  });
+});
+
+describe('channel handle context', () => {
+  it('stores youtube_handle as a nullable column without changing existing canonical ids', async () => {
+    const columns = await query(
+      `SELECT data_type, is_nullable
+         FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'channels'
+          AND column_name = 'youtube_handle'`,
+    );
+
+    expect(columns).toEqual([{ data_type: 'text', is_nullable: 'YES' }]);
+
+    const existing = await query(
+      'SELECT youtube_channel_id, youtube_handle FROM channels WHERE id = $1',
+      [CHANNEL_ID],
+    );
+    expect(existing).toEqual([{ youtube_channel_id: CHANNEL_YOUTUBE_ID, youtube_handle: null }]);
+  });
+
+  it('stores a lowercased handle without the leading at sign and returns it', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId,
+      displayName: `Handle Context ${uniqueSuffix()}`,
+      youtubeHandle: '@E2E-Mixed-Handle',
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+    });
+
+    expect(channel.youtubeHandle).toBe('e2e-mixed-handle');
+    expect(await query('SELECT youtube_handle FROM channels WHERE id = $1', [channel.id])).toEqual([
+      { youtube_handle: 'e2e-mixed-handle' },
+    ]);
+  });
+
+  it('allows two channels to share a handle while canonical ids stay unique', async () => {
+    const actor = await createFreshActor();
+    const sharedHandle = `shared-${uniqueSuffix()}`;
+    const first = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Shared Handle First ${uniqueSuffix()}`,
+      youtubeHandle: sharedHandle,
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+    });
+    const second = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Shared Handle Second ${uniqueSuffix()}`,
+      youtubeHandle: sharedHandle,
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+    });
+
+    expect(first.id).not.toBe(second.id);
+    expect(first.youtubeHandle).toBe(sharedHandle);
+    expect(second.youtubeHandle).toBe(sharedHandle);
+    expect(
+      await query('SELECT count(*)::int AS count FROM channels WHERE youtube_handle = $1', [
+        sharedHandle,
+      ]),
+    ).toEqual([{ count: 2 }]);
+  });
+
+  it('rejects a duplicate canonical id even when the supplied handle differs', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+    await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId,
+      displayName: `Handle Duplicate ${uniqueSuffix()}`,
+      youtubeHandle: 'first-handle-context',
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+    });
+
+    const error = await captureChannelError(
+      registerChannel(TEST_DATABASE_URL, {
+        youtubeChannelId,
+        displayName: `Handle Duplicate Again ${uniqueSuffix()}`,
+        youtubeHandle: 'second-handle-context',
+        defaults: [],
+        actorUserId: actor.id,
+        method: 'lookup-single',
+        lookupOutcome: 'resolved',
+      }),
+    );
+
+    expect(error.code).toBe('duplicate');
+    expect(await countChannels(youtubeChannelId)).toBe(1);
+  });
+
+  it('reads a legacy stored non-strict id through the import profile', async () => {
+    const youtubeChannelId = `UC-${randomUUID()}`;
+    await insertChannel(youtubeChannelId, `Legacy Profile ${uniqueSuffix()}`);
+
+    const profile = await getChannelImportProfile(TEST_DATABASE_URL, youtubeChannelId);
+
+    expect(profile).not.toBeNull();
+    expect(profile?.channel).toMatchObject({
+      youtubeChannelId,
+      youtubeHandle: null,
+    });
+  });
+
+  it('lists the stored handle as context on the channel list', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+    const youtubeHandle = `listed-${uniqueSuffix()}`;
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId,
+      displayName: `Listed Handle ${uniqueSuffix()}`,
+      youtubeHandle: `@${youtubeHandle}`,
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+    });
+
+    const listed = (await listChannels(TEST_DATABASE_URL)).find((entry) => entry.id === channel.id);
+
+    expect(listed?.youtubeHandle).toBe(youtubeHandle);
+  });
+
+  it('audits canonical id, handle context, method and lookup outcome without raw input or key', async () => {
+    const actor = await createFreshActor();
+    const youtubeChannelId = uniqueYoutubeChannelId();
+    const submittedHandle = `@Audit-${uniqueSuffix()}`;
+    const expectedHandle = submittedHandle.slice(1).toLowerCase();
+    const submittedUrl = `https://youtube.com/${submittedHandle}`;
+    const youtubeApiKey = 'audit-youtube-secret-marker';
+
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId,
+      displayName: `Audit Handle ${uniqueSuffix()}`,
+      youtubeHandle: submittedHandle,
+      defaults: [],
+      actorUserId: actor.id,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+    });
+
+    const events = await query(
+      "SELECT metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'channel.registered'",
+      [actor.id],
+    );
+    expect(events).toHaveLength(1);
+    const metadata = events[0]?.metadata as {
+      channelId: string;
+      youtubeChannelId: string;
+      youtubeHandle: string;
+      method: string;
+      lookupOutcome: string;
+      defaults: unknown[];
+    };
+    expect(metadata).toMatchObject({
+      channelId: channel.id,
+      youtubeChannelId,
+      youtubeHandle: expectedHandle,
+      method: 'lookup-single',
+      lookupOutcome: 'resolved',
+      defaults: [],
+    });
+    const serialised = JSON.stringify(metadata);
+    expect(serialised).not.toContain(submittedHandle);
+    expect(serialised).not.toContain(submittedUrl);
+    expect(serialised).not.toContain(youtubeApiKey);
+    expect(serialised).not.toContain('youtube.com');
   });
 });

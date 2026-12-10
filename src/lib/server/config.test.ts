@@ -323,6 +323,67 @@ describe('development and test configuration', () => {
   });
 });
 
+describe('web channel lookup configuration', () => {
+  it.each([
+    { name: 'absent', youtubeApiKey: undefined },
+    { name: 'blank', youtubeApiKey: '   ' },
+  ])('keeps web startup valid without a $name YouTube API key', ({ youtubeApiKey }) => {
+    const config = loadConfig('web', { ...productionWeb, YOUTUBE_API_KEY: youtubeApiKey });
+
+    expect(config.youtubeApiKey).toBeUndefined();
+  });
+
+  it('exposes a supplied web YouTube API key', () => {
+    const config = loadConfig('web', {
+      ...productionWeb,
+      YOUTUBE_API_KEY: 'youtube-web-lookup-key',
+    });
+
+    expect(config.youtubeApiKey).toBe('youtube-web-lookup-key');
+  });
+
+  it('defaults the web YouTube API base URL to the official endpoint', () => {
+    const config = loadConfig('web', productionWeb);
+
+    expect(config.youtubeApiBaseUrl).toBe('https://www.googleapis.com/youtube/v3');
+  });
+
+  it('accepts a local http web YouTube API base URL in test', () => {
+    const config = loadConfig('web', {
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgres://freeflow:freeflow@127.0.0.1:5432/freeflow_test',
+      YOUTUBE_API_BASE_URL: 'http://127.0.0.1:4173/youtube/v3',
+    });
+
+    expect(config.youtubeApiBaseUrl).toBe('http://127.0.0.1:4173/youtube/v3');
+  });
+
+  it('accepts a local http web YouTube API base URL in development', () => {
+    const config = loadConfig('web', {
+      NODE_ENV: 'development',
+      YOUTUBE_API_BASE_URL: 'http://127.0.0.1:4173/youtube/v3',
+    });
+
+    expect(config.youtubeApiBaseUrl).toBe('http://127.0.0.1:4173/youtube/v3');
+  });
+
+  it('rejects a non-official production web YouTube API base URL without printing the key', () => {
+    const youtubeApiKey = 'production-web-youtube-secret-marker';
+
+    const error = captureError(() =>
+      loadConfig('web', {
+        ...productionWeb,
+        YOUTUBE_API_KEY: youtubeApiKey,
+        YOUTUBE_API_BASE_URL: 'https://youtube.internal.example/v3',
+      }),
+    );
+
+    expect(error.message).toContain('YOUTUBE_API_BASE_URL');
+    expect(error.message).not.toContain(youtubeApiKey);
+    expect(error.message).not.toContain('youtube.internal.example');
+  });
+});
+
 describe('YouTube API boundary configuration', () => {
   const productionSyncEnvironment: Record<string, string | undefined> = {
     NODE_ENV: 'production',

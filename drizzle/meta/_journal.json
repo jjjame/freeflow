@@ -64,6 +64,13 @@
       "when": 1735689600008,
       "tag": "0008_general_daily_pool",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1735689600009,
+      "tag": "0009_channel_handle",
+      "breakpoints": true
     }
   ]
 }

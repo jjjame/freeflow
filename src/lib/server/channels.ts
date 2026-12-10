@@ -15,12 +15,16 @@ import { writeAuditEvent } from './audit';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
 
+export type ChannelLookupOutcome = 'resolved' | 'no_key' | 'no_match' | 'failed';
+
 export interface RegisterChannelInput {
   youtubeChannelId: string;
+  youtubeHandle?: string | null;
   displayName: string;
   defaults: ChannelDefaultInput[];
   actorUserId: string;
   method: 'lookup-single' | 'manual';
+  lookupOutcome?: ChannelLookupOutcome;
 }
 
 export interface UpdateChannelDefaultsInput {
@@ -61,6 +65,7 @@ type Queryable = Pick<Pool, 'query'>;
 interface ChannelRow {
   id: string;
   youtube_channel_id: string;
+  youtube_handle: string | null;
   display_name: string;
   enabled: boolean;
   created_at: Date | string;
@@ -97,11 +102,17 @@ function toChannel(row: ChannelRow): ChannelRecord {
   return {
     id: row.id,
     youtubeChannelId: row.youtube_channel_id,
+    youtubeHandle: row.youtube_handle,
     displayName: row.display_name,
     enabled: row.enabled,
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
+}
+
+function normalizeYoutubeHandle(value: string | null | undefined): string | null {
+  const normalized = value?.trim().replace(/^@/, '').toLowerCase();
+  return normalized ? normalized : null;
 }
 
 function toDefault(tagId: string, kind: TagKind, tagName: string): ChannelDefault {
@@ -179,7 +190,8 @@ export async function listChannels(
 ): Promise<ChannelWithDefaults[]> {
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<ChannelListRow>(
-    `SELECT c.id, c.youtube_channel_id, c.display_name, c.enabled, c.created_at, c.updated_at,
+    `SELECT c.id, c.youtube_channel_id, c.youtube_handle, c.display_name, c.enabled,
+            c.created_at, c.updated_at,
             d.tag_id, d.kind, t.name AS tag_name,
             a.action AS last_audit_action, a.created_at AS last_audit_at
        FROM channels c
@@ -219,6 +231,7 @@ export async function registerChannel(
   databaseSsl: DatabaseSslMode = 'disable',
 ): Promise<ChannelWithDefaults> {
   const youtubeChannelId = normalizeYoutubeChannelId(input.youtubeChannelId);
+  const youtubeHandle = normalizeYoutubeHandle(input.youtubeHandle);
   const displayName = normalizeChannelDisplayName(input.displayName);
   if (!isCanonicalChannelId(youtubeChannelId) || !displayName) {
     throw new ChannelError('invalid');
@@ -236,9 +249,10 @@ export async function registerChannel(
       throw new ChannelError('duplicate', existing.rows[0]?.display_name);
     }
     const inserted = await client.query<ChannelRow>(
-      `INSERT INTO channels (youtube_channel_id, display_name) VALUES ($1, $2)
-       RETURNING id, youtube_channel_id, display_name, enabled, created_at, updated_at`,
-      [youtubeChannelId, displayName],
+      `INSERT INTO channels (youtube_channel_id, youtube_handle, display_name)
+       VALUES ($1, $2, $3)
+       RETURNING id, youtube_channel_id, youtube_handle, display_name, enabled, created_at, updated_at`,
+      [youtubeChannelId, youtubeHandle, displayName],
     );
     const row = inserted.rows[0];
     if (!row) {
@@ -257,7 +271,9 @@ export async function registerChannel(
       metadata: {
         channelId: row.id,
         youtubeChannelId: row.youtube_channel_id,
+        youtubeHandle,
         method: input.method,
+        lookupOutcome: input.lookupOutcome ?? (input.method === 'manual' ? 'no_key' : 'resolved'),
         defaults,
       },
     });
@@ -292,7 +308,7 @@ export async function updateChannelDefaults(
   try {
     await client.query('BEGIN');
     const existing = await client.query<ChannelRowWithToken>(
-      `SELECT id, youtube_channel_id, display_name, enabled, created_at, updated_at,
+      `SELECT id, youtube_channel_id, youtube_handle, display_name, enabled, created_at, updated_at,
               updated_at::text AS updated_at_token
          FROM channels WHERE id = $1`,
       [channelId],
@@ -310,7 +326,8 @@ export async function updateChannelDefaults(
       `UPDATE channels
           SET updated_at = GREATEST(now(), updated_at + interval '1 millisecond')
         WHERE id = $1 AND updated_at = $2
-        RETURNING id, youtube_channel_id, display_name, enabled, created_at, updated_at`,
+        RETURNING id, youtube_channel_id, youtube_handle, display_name, enabled, created_at,
+                  updated_at`,
       [row.id, row.updated_at_token],
     );
     const updatedRow = advanced.rows[0];
@@ -369,7 +386,7 @@ export async function setChannelEnabled(
       throw new ChannelError('invalid');
     }
     const existing = await client.query<ChannelRow>(
-      `SELECT id, youtube_channel_id, display_name, enabled, created_at, updated_at
+      `SELECT id, youtube_channel_id, youtube_handle, display_name, enabled, created_at, updated_at
          FROM channels WHERE id = $1 FOR UPDATE`,
       [channelId],
     );
@@ -401,7 +418,8 @@ export async function setChannelEnabled(
           SET enabled = $2,
               updated_at = GREATEST(now(), updated_at + interval '1 millisecond')
         WHERE id = $1
-        RETURNING id, youtube_channel_id, display_name, enabled, created_at, updated_at`,
+        RETURNING id, youtube_channel_id, youtube_handle, display_name, enabled, created_at,
+                  updated_at`,
       [row.id, input.enabled],
     );
     const updatedRow = advanced.rows[0];
@@ -446,7 +464,7 @@ export async function getChannelImportProfile(
   }
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const result = await pool.query<ChannelRow>(
-    `SELECT id, youtube_channel_id, display_name, enabled, created_at, updated_at
+    `SELECT id, youtube_channel_id, youtube_handle, display_name, enabled, created_at, updated_at
        FROM channels WHERE youtube_channel_id = $1`,
     [normalized],
   );

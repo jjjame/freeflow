@@ -62,7 +62,8 @@ forwarded host or protocol disagrees.
 | `XFF_DEPTH` | `1` | `1` | `1` | Required in production | Server-only | `1` |
 | `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
 | `BETTER_AUTH_SECRET` | Empty; per-process development fallback | Set | Set | Required in staging and production `web` | Secret | None |
-| `YOUTUBE_API_KEY` | Empty | Sync worker; optional web | Sync worker; optional web | Required for `sync`; optional for web source checks | Secret | None |
+| `YOUTUBE_API_KEY` | Empty | Sync worker; optional web | Sync worker; optional web | Required for `sync`; optional for web channel lookup and source checks | Secret | None |
+| `YOUTUBE_API_BASE_URL` | Empty | Official endpoint | Official endpoint | Optional for `web` and `sync`; only local and test may override | Server-only | `https://www.googleapis.com/youtube/v3` |
 | `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
 | `SENTRY_ENVIRONMENT` | Empty | `staging` | `production` | Optional | Server-only | None |
 | Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
@@ -121,10 +122,18 @@ address but never a password, session token, cookie value, auth secret or
 database URL.
 
 The channel allowlist stores each YouTube channel ID, display name and default
-body-focus, discipline, experience-level and equipment tags. Default tags apply
-only to future imports; changing them never rewrites existing routine titles,
-tags or publication state. Registering a channel and changing its defaults are
-both recorded in the audit log.
+body-focus, discipline, experience-level and equipment tags. Administrators can
+resolve a channel from a YouTube channel URL or handle, or register a raw
+`UC...` channel ID through the manual fallback. The web service uses the optional
+`YOUTUBE_API_KEY` to resolve handles through the official YouTube Data API at
+`https://www.googleapis.com/youtube/v3`; it never scrapes YouTube pages. Without
+the key, or when lookup is unavailable or returns no match, the submitted input
+stays in the form and manual channel-ID entry remains available. A channel-ID URL
+resolves locally without an API call. When a lookup returns several distinct
+channels, every candidate is listed and none is selected or registered
+automatically. Default tags apply only to future imports; changing them never
+rewrites existing routine titles, tags or publication state. Registering a
+channel and changing its defaults are both recorded in the audit log.
 
 To disable a channel, use the status form on its allowlist entry. Disabling a
 channel unpublishes every published routine that belongs to it, so public
@@ -177,10 +186,12 @@ counts, and can run a manual source check on a routine. Each successful manual
 check writes a `routine.source.checked` audit event with the previous and new
 source status.
 
-The admin manual source check uses the optional web-service `YOUTUBE_API_KEY`.
-Production always calls the official `https://www.googleapis.com/youtube/v3`
-base and ignores any non-official override. Without the key the manual check is
-unavailable, and the scheduled sync remains the refresh path.
+The admin manual source check and channel-handle lookup use the optional
+web-service `YOUTUBE_API_KEY`. Production always calls the official
+`https://www.googleapis.com/youtube/v3` base and rejects any non-official
+override. Without the key the manual source check is unavailable and channel
+handles fall back to manual channel-ID entry, while the scheduled sync remains
+the refresh path.
 
 ## Routine playback and sharing
 
@@ -378,7 +389,10 @@ building. Set `DATABASE_URL`,
 `DATABASE_SSL`, `NODE_ENV`, `YOUTUBE_API_KEY` and `YOUTUBE_API_BASE_URL` on the
 sync service. `YOUTUBE_API_KEY` is required on the sync service and stays
 server-only; the web service starts and serves without it, and an optional web
-value only enables the admin manual source check.
+value enables admin channel lookup and manual source checks with manual
+channel-ID fallback. `YOUTUBE_API_BASE_URL` defaults to the official endpoint;
+only local and test may override it for fixtures, while staging and production
+must use `https://www.googleapis.com/youtube/v3`.
 
 An overlapping sync skips instead of waiting: the advisory lock makes the second
 run finish as `skipped` with reason `already_running` and it makes no YouTube

@@ -281,9 +281,11 @@ export function loadConfig(role: ConfigRole, env: Environment): RuntimeConfig {
   const youtubeApiKey =
     role === 'sync'
       ? requiredSetting(issues, 'YOUTUBE_API_KEY', env.YOUTUBE_API_KEY, nonBlankSchema)
-      : undefined;
+      : role === 'web'
+        ? optionalSetting(issues, 'YOUTUBE_API_KEY', env.YOUTUBE_API_KEY, nonBlankSchema)
+        : undefined;
   let youtubeApiBaseUrl: string | undefined;
-  if (role === 'sync') {
+  if (role === 'sync' || role === 'web') {
     const youtubeApiBaseUrlSchema =
       nodeEnv === 'production' ? officialYoutubeApiBaseUrlSchema : localYoutubeApiBaseUrlSchema;
     youtubeApiBaseUrl = settingOrDefault(
