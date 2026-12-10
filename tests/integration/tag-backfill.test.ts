@@ -376,9 +376,7 @@ describe('backfill authorisation', () => {
     const actorUserId = await createDisabledActor();
     const before = await routineSnapshot(routineId);
 
-    const error = await captureReviewError(
-      backfillRoutineTags(TEST_DATABASE_URL, { actorUserId }),
-    );
+    const error = await captureReviewError(backfillRoutineTags(TEST_DATABASE_URL, { actorUserId }));
 
     expect(error.code).toBe('invalid');
     await expectNoRoutineChange(routineId, before);
@@ -449,9 +447,7 @@ describe('backfill draft routines', () => {
       publishedRoutinesProposed: 0,
       publishedProposalsCreated: 0,
     });
-    expect(await routineTagIds(routineId)).toEqual(
-      expectedTags.map((tag) => tag.id).sort(),
-    );
+    expect(await routineTagIds(routineId)).toEqual(expectedTags.map((tag) => tag.id).sort());
 
     const after = await routineSnapshot(routineId);
     expect(after.version).toBe(before.version + 1);
@@ -593,9 +589,7 @@ describe('backfill published routines', () => {
 
     const rows = await proposalRows(routineId);
     expect(rows).toHaveLength(4);
-    expect(rows.map((row) => row.tag_id).sort()).toEqual(
-      expectedTags.map((tag) => tag.id).sort(),
-    );
+    expect(rows.map((row) => row.tag_id).sort()).toEqual(expectedTags.map((tag) => tag.id).sort());
     for (const row of rows) {
       expect(row).toMatchObject({
         routine_id: routineId,
@@ -697,9 +691,7 @@ describe('backfill repetition', () => {
     expect(await routineTagIds(draftRoutineId)).toHaveLength(4);
     expect(await routineTagIds(publishedRoutineId)).toEqual([expectedTags[0]?.id]);
     expect(await routineAuditEvents(draftRoutineId, 'routine.tags.backfilled')).toHaveLength(1);
-    expect(
-      await routineAuditEvents(publishedRoutineId, 'routine.tags.backfilled'),
-    ).toHaveLength(0);
+    expect(await routineAuditEvents(publishedRoutineId, 'routine.tags.backfilled')).toHaveLength(0);
 
     const rowsAfterSecond = await proposalRows(publishedRoutineId);
     expect(rowsAfterSecond).toHaveLength(4);
@@ -775,9 +767,7 @@ describe('backfill failure isolation', () => {
       expect(await routineAuditEvents(failingRoutineId)).toEqual([]);
       expect((await routineSnapshot(workingRoutineId)).version).toBe(2);
       expect(await routineTagIds(workingRoutineId)).toHaveLength(4);
-      expect(
-        await routineAuditEvents(workingRoutineId, 'routine.tags.backfilled'),
-      ).toHaveLength(1);
+      expect(await routineAuditEvents(workingRoutineId, 'routine.tags.backfilled')).toHaveLength(1);
     } finally {
       await query(`DROP TRIGGER IF EXISTS "${triggerName}" ON routines`);
       await query(`DROP FUNCTION IF EXISTS "${functionName}"()`);
