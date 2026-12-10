@@ -86,10 +86,7 @@ const seededVocabulary: ExpectedTag[] = [
   { kind: 'equipment', name: 'Strap', parent: null, aliases: ['strap'] },
 ];
 
-async function query<T extends object>(
-  text: string,
-  values: unknown[] = [],
-): Promise<T[]> {
+async function query<T extends object>(text: string, values: unknown[] = []): Promise<T[]> {
   const result = await pool.query(text, values);
   return result.rows as T[];
 }
