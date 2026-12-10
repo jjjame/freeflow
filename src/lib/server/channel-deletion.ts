@@ -133,7 +133,7 @@ export async function deleteChannel(
     await client.query('BEGIN');
     await client.query("SET LOCAL lock_timeout = '5000ms'");
     await client.query('SELECT pg_advisory_xact_lock($1)', [syncLockKey]);
-    await client.query('SET LOCAL lock_timeout = 0');
+    await client.query("SET LOCAL lock_timeout = '15000ms'");
     const existing = await client.query<ChannelRow>(
       'SELECT id, youtube_channel_id, display_name FROM channels WHERE id = $1 FOR UPDATE',
       [channelId],
@@ -165,10 +165,10 @@ export async function deleteChannel(
     await deleteRoutineDependents(client, routineIds);
     await client.query(
       `DELETE FROM audit_events WHERE entity = 'channel' AND metadata->>'channelId' = $1`,
-      [channelId],
+      [channel.id],
     );
     const importRuns = await client.query('DELETE FROM import_runs WHERE channel_id = $1', [
-      channelId,
+      channel.id,
     ]);
     await client.query(
       `DELETE FROM import_issues
@@ -176,8 +176,8 @@ export async function deleteChannel(
           AND run_id IN (SELECT id FROM import_runs WHERE channel_id IS NULL)`,
       [[channel.youtube_channel_id, ...videoIds]],
     );
-    await client.query('DELETE FROM routines WHERE channel_id = $1', [channelId]);
-    await client.query('DELETE FROM channels WHERE id = $1', [channelId]);
+    await client.query('DELETE FROM routines WHERE channel_id = $1', [channel.id]);
+    await client.query('DELETE FROM channels WHERE id = $1', [channel.id]);
     await writeAuditEvent(client, {
       action: 'channel.deleted',
       actorUserId: input.actorUserId,
