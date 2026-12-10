@@ -27,7 +27,11 @@ try {
     logger,
     sentry,
   });
-  logger.info('sync.finished', { runId: result.runId, status: result.status });
+  logger.info('sync.finished', {
+    status: result.status,
+    runCount: result.runs.length,
+    runIds: result.runs.map((run) => run.runId),
+  });
   if (result.status === 'failed') {
     process.exitCode = 1;
   }

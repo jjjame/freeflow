@@ -14,6 +14,7 @@ export interface ImportRunSummary {
   status: string;
   startedAt: string;
   finishedAt: string | null;
+  channelName: string | null;
   issues: ImportRunIssue[];
 }
 
@@ -22,6 +23,7 @@ interface RunRow {
   status: string;
   started_at: Date;
   finished_at: Date | null;
+  channel_name: string | null;
 }
 
 interface IssueRow {
@@ -36,9 +38,10 @@ export async function listImportRuns(
 ): Promise<ImportRunSummary[]> {
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
   const runs = await pool.query<RunRow>(
-    `SELECT id, status, started_at, finished_at
-       FROM import_runs
-      ORDER BY started_at DESC, id DESC
+    `SELECT r.id, r.status, r.started_at, r.finished_at, c.display_name AS channel_name
+       FROM import_runs r
+       LEFT JOIN channels c ON c.id = r.channel_id
+      ORDER BY r.started_at DESC, r.id DESC
       LIMIT $1`,
     [runLimit],
   );
@@ -72,6 +75,7 @@ export async function listImportRuns(
     status: row.status,
     startedAt: row.started_at.toISOString(),
     finishedAt: row.finished_at === null ? null : row.finished_at.toISOString(),
+    channelName: row.channel_name,
     issues: issuesByRun.get(row.id) ?? [],
   }));
 }

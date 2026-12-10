@@ -83,6 +83,7 @@
     <thead>
       <tr>
         <th scope="col">Run</th>
+        <th scope="col">Channel</th>
         <th scope="col">Status</th>
         <th scope="col">Started</th>
         <th scope="col">Finished</th>
@@ -93,6 +94,7 @@
       {#each data.runs as run (run.id)}
         <tr>
           <th scope="row">Run {run.id.slice(0, 8)}</th>
+          <td>{run.channelName ?? 'Sync-wide'}</td>
           <td>{statusLabel(run.status)}</td>
           <td><time datetime={run.startedAt}>{run.startedAt}</time></td>
           <td>
