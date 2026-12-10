@@ -8,12 +8,21 @@ import {
   SEEDED_CHANNELS,
   SEEDED_ROUTINE_TAGS,
   SEEDED_ROUTINES,
+  SEEDED_TAG_ALIASES,
   SEEDED_TAGS,
 } from '../../catalog-fixture';
 import { normalizeTagName } from '../../taxonomy';
 import type { DatabaseSslMode } from '../config';
 import { getSharedPool } from './pool';
-import { channels, importIssues, importRuns, routineTags, routines, tags } from './schema';
+import {
+  channels,
+  importIssues,
+  importRuns,
+  routineTags,
+  routines,
+  tagAliases,
+  tags,
+} from './schema';
 
 const seededImportRuns = [
   {
@@ -182,6 +191,9 @@ export async function seedCatalog(
           parentId: values.parentId,
         },
       });
+  }
+  for (const alias of SEEDED_TAG_ALIASES) {
+    await db.insert(tagAliases).values(alias).onConflictDoNothing();
   }
   for (const routineTag of [...SEEDED_ROUTINE_TAGS, ...REVIEW_SEED_ROUTINE_TAGS]) {
     await db

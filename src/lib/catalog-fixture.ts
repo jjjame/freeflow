@@ -19,6 +19,11 @@ export interface CatalogFixtureTag {
   parentId: string | null;
 }
 
+export interface CatalogFixtureTagAlias {
+  tagId: string;
+  alias: string;
+}
+
 export interface CatalogFixtureRoutineTag {
   routineId: string;
   tagId: string;
@@ -676,6 +681,30 @@ export const NECK_TAG: CatalogFixtureTag = {
   parentId: SHOULDERS_TAG.id,
 };
 
+export const CORE_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000008',
+  kind: 'body_focus',
+  name: 'Core',
+  slug: 'core',
+  parentId: null,
+};
+
+export const BACK_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-000000000009',
+  kind: 'body_focus',
+  name: 'Back',
+  slug: 'back',
+  parentId: null,
+};
+
+export const HIP_FLEXORS_TAG: CatalogFixtureTag = {
+  id: 'a0000000-0000-4000-8000-00000000000a',
+  kind: 'body_focus',
+  name: 'Hip Flexors',
+  slug: 'hip-flexors',
+  parentId: HIPS_TAG.id,
+};
+
 export const BODY_FOCUS_TAGS: CatalogFixtureTag[] = [
   FULL_BODY_TAG,
   LOWER_BODY_TAG,
@@ -684,6 +713,9 @@ export const BODY_FOCUS_TAGS: CatalogFixtureTag[] = [
   HAMSTRINGS_TAG,
   SHOULDERS_TAG,
   NECK_TAG,
+  CORE_TAG,
+  BACK_TAG,
+  HIP_FLEXORS_TAG,
 ];
 
 export const ROUTINE_BODY_FOCUS_TAGS: CatalogFixtureRoutineTag[] = [
@@ -1110,6 +1142,39 @@ export const ROUTINE_FACET_TAGS: CatalogFixtureRoutineTag[] = [
   { routineId: DRAFT_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
   { routineId: UNPUBLISHED_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
   { routineId: UNAVAILABLE_ROUTINE_ID, tagId: REVIEW_MAT_TAG.id },
+];
+
+export const SEEDED_TAG_ALIASES: CatalogFixtureTagAlias[] = [
+  { tagId: FULL_BODY_TAG.id, alias: 'full body' },
+  { tagId: UPPER_BODY_TAG.id, alias: 'upper body' },
+  { tagId: LOWER_BODY_TAG.id, alias: 'lower body' },
+  { tagId: HIPS_TAG.id, alias: 'hips' },
+  { tagId: HAMSTRINGS_TAG.id, alias: 'hamstring' },
+  { tagId: HAMSTRINGS_TAG.id, alias: 'hamstrings' },
+  { tagId: SHOULDERS_TAG.id, alias: 'shoulder' },
+  { tagId: SHOULDERS_TAG.id, alias: 'shoulders' },
+  { tagId: NECK_TAG.id, alias: 'neck' },
+  { tagId: CORE_TAG.id, alias: 'core' },
+  { tagId: CORE_TAG.id, alias: 'core strength' },
+  { tagId: CORE_TAG.id, alias: 'abdominal' },
+  { tagId: CORE_TAG.id, alias: 'abdominals' },
+  { tagId: CORE_TAG.id, alias: 'abs' },
+  { tagId: BACK_TAG.id, alias: 'back' },
+  { tagId: HIP_FLEXORS_TAG.id, alias: 'hip flexor' },
+  { tagId: HIP_FLEXORS_TAG.id, alias: 'hip flexors' },
+  { tagId: REVIEW_MOBILITY_TAG.id, alias: 'mobility' },
+  { tagId: YOGA_TAG.id, alias: 'yoga' },
+  { tagId: STRETCHING_TAG.id, alias: 'stretching' },
+  { tagId: COMBINATION_TAG.id, alias: 'combination' },
+  { tagId: REVIEW_BEGINNER_TAG.id, alias: 'beginner' },
+  { tagId: INTERMEDIATE_TAG.id, alias: 'intermediate' },
+  { tagId: ADVANCED_TAG.id, alias: 'advanced' },
+  { tagId: REVIEW_MAT_TAG.id, alias: 'mat' },
+  { tagId: BLOCKS_TAG.id, alias: 'block' },
+  { tagId: BLOCKS_TAG.id, alias: 'blocks' },
+  { tagId: BLOCKS_TAG.id, alias: 'yoga block' },
+  { tagId: BLOCKS_TAG.id, alias: 'yoga blocks' },
+  { tagId: STRAP_TAG.id, alias: 'strap' },
 ];
 
 export const SEEDED_CHANNELS = CHANNELS;

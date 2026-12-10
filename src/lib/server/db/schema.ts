@@ -171,6 +171,24 @@ export const tags = pgTable(
   ],
 );
 
+export const tagAliases = pgTable(
+  'tag_aliases',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+    alias: text('alias').notNull(),
+    normalizedAlias: text('normalized_alias').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('tag_aliases_tag_id_normalized_alias_unique').on(table.tagId, table.normalizedAlias),
+    index('tag_aliases_normalized_alias_idx').on(table.normalizedAlias),
+  ],
+);
+
 export const channelDefaultTags = pgTable(
   'channel_default_tags',
   {
