@@ -1,5 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import {
   DRAFT_ROUTINE_CHANNEL,
   PUBLISHED_ROUTINE_CHANNEL,
@@ -18,6 +18,8 @@ const HISTORY_KEY = 'freeflow:recommendation-history';
 const EMPTY_STATE =
   /(no|don't have|haven't|empty|none)[^.]{0,40}favourites|favourites[^.]{0,40}(empty|none)/i;
 const NON_PERSISTENCE = /cannot be saved|not be saved|storage[^.]*unavailable/i;
+const DEAD_ENTRY_MESSAGE = 'This routine is no longer available.';
+const RETRYABLE_ERROR = /could not|couldn't|failed|error|try again|unable|went wrong|problem/i;
 
 interface FavouriteSnapshot {
   id: string;
@@ -65,6 +67,16 @@ async function seedLocalStorage(page: Page, values: Record<string, string>): Pro
   await page.addInitScript((entries) => {
     for (const [key, value] of Object.entries(entries)) {
       window.localStorage.setItem(key, value);
+    }
+  }, values);
+}
+
+async function seedLocalStorageOnce(page: Page, values: Record<string, string>): Promise<void> {
+  await page.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries)) {
+      if (window.localStorage.getItem(key) === null) {
+        window.localStorage.setItem(key, value);
+      }
     }
   }, values);
 }
@@ -149,6 +161,68 @@ async function expectVisibleFocus(target: Locator): Promise<void> {
   expect(styles.outlineWidth).not.toBe('0px');
 }
 
+function statusRoute(id: string): string {
+  return `**/api/routines/${id}/status`;
+}
+
+function liveRegion(page: Page, text: string | RegExp): Locator {
+  return page
+    .locator('[role="alert"], [role="status"], [aria-live]')
+    .filter({ hasText: text })
+    .first();
+}
+
+async function expectAnnounced(page: Page, text: string | RegExp): Promise<void> {
+  const region = liveRegion(page, text);
+  await expect(region).toBeVisible();
+  const semantics = await region.evaluate((element) => ({
+    role: element.getAttribute('role'),
+    ariaLive: element.getAttribute('aria-live'),
+  }));
+  expect(
+    semantics.role === 'alert' || semantics.role === 'status' || Boolean(semantics.ariaLive),
+  ).toBe(true);
+}
+
+async function expectTouchTarget(target: Locator): Promise<void> {
+  const box = await target.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+}
+
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  const overflowsHorizontally = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  );
+  expect(overflowsHorizontally).toBe(false);
+}
+
+async function expectDeadEntry(entry: Locator, snapshot: FavouriteSnapshot): Promise<void> {
+  await expect(entry).toContainText(snapshot.title);
+  await expect(entry).toContainText(snapshot.channel);
+  await expect(entry).toContainText(DEAD_ENTRY_MESSAGE);
+  await expect(entry).not.toContainText(/\bunavailable\b/i);
+  await expect(entry.getByRole('link', { name: snapshot.title })).toHaveCount(0);
+  await expect(entry.locator(`a[href="/routines/${snapshot.id}"]`)).toHaveCount(0);
+  await expect(entry.getByRole('button', { name: /remove/i })).toHaveAccessibleName(
+    new RegExp(snapshot.title, 'i'),
+  );
+}
+
+async function expectRetryableErrorEntry(
+  entry: Locator,
+  snapshot: FavouriteSnapshot,
+): Promise<Locator> {
+  await expect(entry).toContainText(snapshot.title);
+  await expect(entry).toContainText(snapshot.channel);
+  await expect(entry).not.toContainText(DEAD_ENTRY_MESSAGE);
+  await expect(entry).toContainText(RETRYABLE_ERROR);
+  const retry = entry.getByRole('button', { name: /retry/i });
+  await expect(retry).toBeVisible();
+  return retry;
+}
+
 test('links the favourites page from public navigation on every page', async ({ page }) => {
   const paths = ['/', `/routines/${PUBLISHED_ROUTINE_ID}`, '/privacy/data-request', '/favourites'];
 
@@ -230,6 +304,8 @@ test('favourites a source-unavailable routine and identifies and removes it with
   const entry = favouriteEntry(page, UNAVAILABLE_ROUTINE_TITLE);
   await expect(entry).toContainText(UNAVAILABLE_ROUTINE_CHANNEL);
   await expect(entry).toContainText(/unavailable/i);
+  await expect(entry).not.toContainText(DEAD_ENTRY_MESSAGE);
+  await expect(entry.getByRole('button', { name: /retry/i })).toHaveCount(0);
   await expect(entry.getByRole('link', { name: UNAVAILABLE_ROUTINE_TITLE })).toHaveAttribute(
     'href',
     `/routines/${UNAVAILABLE_ROUTINE_ID}`,
@@ -245,7 +321,7 @@ test('favourites a source-unavailable routine and identifies and removes it with
   await expect(page.getByRole('link', { name: /sign in|log in/i })).toHaveCount(0);
 });
 
-test('shows seeded unpublished and missing favourites with snapshots and unavailable markers', async ({
+test('renders seeded draft and deleted favourites as local dead entries with unlinked snapshots', async ({
   page,
 }) => {
   await seedLocalStorage(page, {
@@ -257,7 +333,7 @@ test('shows seeded unpublished and missing favourites with snapshots and unavail
 
   const availableEntry = favouriteEntry(page, PUBLISHED_ROUTINE_TITLE);
   await expect(availableEntry).toContainText(PUBLISHED_ROUTINE_CHANNEL);
-  await expect(availableEntry).not.toContainText(/unavailable/i);
+  await expect(availableEntry).not.toContainText(DEAD_ENTRY_MESSAGE);
   await expect(availableEntry.getByRole('button', { name: /remove/i })).toHaveAccessibleName(
     new RegExp(PUBLISHED_ROUTINE_TITLE, 'i'),
   );
@@ -267,25 +343,10 @@ test('shows seeded unpublished and missing favourites with snapshots and unavail
   );
 
   const unpublishedEntry = favouriteEntry(page, UNPUBLISHED_ROUTINE_TITLE);
-  await expect(unpublishedEntry).toContainText(DRAFT_ROUTINE_CHANNEL);
-  await expect(unpublishedEntry).toContainText(/unavailable/i);
-  await expect(
-    unpublishedEntry.getByRole('link', { name: UNPUBLISHED_ROUTINE_TITLE }),
-  ).toHaveAttribute('href', `/routines/${UNPUBLISHED_ROUTINE_ID}`);
-  await expect(unpublishedEntry.getByRole('button', { name: /remove/i })).toHaveAccessibleName(
-    new RegExp(UNPUBLISHED_ROUTINE_TITLE, 'i'),
-  );
+  await expectDeadEntry(unpublishedEntry, UNPUBLISHED);
 
   const missingEntry = favouriteEntry(page, MISSING.title);
-  await expect(missingEntry).toContainText(MISSING.channel);
-  await expect(missingEntry).toContainText(/unavailable/i);
-  await expect(missingEntry.getByRole('link', { name: MISSING.title })).toHaveAttribute(
-    'href',
-    `/routines/${MISSING.id}`,
-  );
-  await expect(missingEntry.getByRole('button', { name: /remove/i })).toHaveAccessibleName(
-    new RegExp(MISSING.title, 'i'),
-  );
+  await expectDeadEntry(missingEntry, MISSING);
 
   await unpublishedEntry.getByRole('button', { name: /remove/i }).click();
   await expect(unpublishedEntry).toHaveCount(0);
@@ -293,6 +354,165 @@ test('shows seeded unpublished and missing favourites with snapshots and unavail
   await expect(missingEntry).toHaveCount(0);
   await expect(availableEntry).toBeVisible();
   expect(await readFavourites(page)).toEqual({ version: 1, entries: [AVAILABLE] });
+});
+
+test('keeps a dead favourite across reload and removes it locally without a request', async ({
+  page,
+}) => {
+  await seedLocalStorageOnce(page, {
+    [FAVOURITES_KEY]: favouriteEnvelope([AVAILABLE, MISSING]),
+  });
+  const mutations: string[] = [];
+  page.on('request', (request) => {
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())) {
+      mutations.push(`${request.method()} ${request.url()}`);
+    }
+  });
+
+  const response = await page.goto('/favourites');
+  expect(response?.status()).toBe(200);
+  await expectDeadEntry(favouriteEntry(page, MISSING.title), MISSING);
+
+  const reloadResponse = await page.reload();
+  expect(reloadResponse?.status()).toBe(200);
+  await expectDeadEntry(favouriteEntry(page, MISSING.title), MISSING);
+  await expect(
+    favouriteEntry(page, PUBLISHED_ROUTINE_TITLE).getByRole('link', {
+      name: PUBLISHED_ROUTINE_TITLE,
+    }),
+  ).toBeVisible();
+
+  await favouriteEntry(page, MISSING.title)
+    .getByRole('button', { name: /remove/i })
+    .click();
+
+  await expect(favouriteEntry(page, MISSING.title)).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText(DEAD_ENTRY_MESSAGE);
+  expect(await readFavourites(page)).toEqual({ version: 1, entries: [AVAILABLE] });
+  expect(mutations).toEqual([]);
+  await expect(page.getByRole('link', { name: /sign in|log in/i })).toHaveCount(0);
+});
+
+for (const statusFailure of [
+  { description: 'a network failure', fail: (route: Route) => route.abort() },
+  {
+    description: 'a 503 response',
+    fail: (route: Route) => route.fulfill({ status: 503, body: 'Service unavailable' }),
+  },
+]) {
+  test(`shows a retryable error for ${statusFailure.description} and recovers that entry on retry`, async ({
+    page,
+  }) => {
+    await seedLocalStorage(page, {
+      [FAVOURITES_KEY]: favouriteEnvelope([AVAILABLE, MISSING]),
+    });
+    await page.route(statusRoute(MISSING.id), statusFailure.fail);
+    const statusRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/status')) {
+        statusRequests.push(request.url());
+      }
+    });
+
+    const response = await page.goto('/favourites');
+    expect(response?.status()).toBe(200);
+
+    const availableEntry = favouriteEntry(page, PUBLISHED_ROUTINE_TITLE);
+    await expect(
+      availableEntry.getByRole('link', { name: PUBLISHED_ROUTINE_TITLE }),
+    ).toHaveAttribute('href', `/routines/${PUBLISHED_ROUTINE_ID}`);
+
+    const retry = await expectRetryableErrorEntry(favouriteEntry(page, MISSING.title), MISSING);
+
+    await page.unroute(statusRoute(MISSING.id));
+    await retry.click();
+
+    const recoveredEntry = favouriteEntry(page, MISSING.title);
+    await expectDeadEntry(recoveredEntry, MISSING);
+    await expect(recoveredEntry.getByRole('button', { name: /retry/i })).toHaveCount(0);
+    await expect
+      .poll(() => statusRequests.filter((url) => url.includes(MISSING.id)).length)
+      .toBe(2);
+    await expect
+      .poll(() => statusRequests.filter((url) => url.includes(PUBLISHED_ROUTINE_ID)).length)
+      .toBe(1);
+  });
+}
+
+test('retrying a failed favourite restores its source-unavailable presentation', async ({
+  page,
+}) => {
+  await seedLocalStorage(page, { [FAVOURITES_KEY]: favouriteEnvelope([UNAVAILABLE]) });
+  await page.route(statusRoute(UNAVAILABLE.id), (route) => route.abort());
+
+  const response = await page.goto('/favourites');
+  expect(response?.status()).toBe(200);
+
+  const entry = favouriteEntry(page, UNAVAILABLE_ROUTINE_TITLE);
+  const retry = await expectRetryableErrorEntry(entry, UNAVAILABLE);
+
+  await page.unroute(statusRoute(UNAVAILABLE.id));
+  await retry.click();
+
+  await expect(entry).toContainText(/unavailable/i);
+  await expect(entry).not.toContainText(DEAD_ENTRY_MESSAGE);
+  await expect(entry.getByRole('link', { name: UNAVAILABLE_ROUTINE_TITLE })).toHaveAttribute(
+    'href',
+    `/routines/${UNAVAILABLE_ROUTINE_ID}`,
+  );
+});
+
+test('announces a dead favourite and supports keyboard and touch removal at a narrow viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await seedLocalStorage(page, { [FAVOURITES_KEY]: favouriteEnvelope([MISSING]) });
+
+  const response = await page.goto('/favourites');
+  expect(response?.status()).toBe(200);
+
+  const entry = favouriteEntry(page, MISSING.title);
+  await expectDeadEntry(entry, MISSING);
+  await expectAnnounced(page, DEAD_ENTRY_MESSAGE);
+
+  const remove = entry.getByRole('button', { name: /remove/i });
+  await expectTouchTarget(remove);
+  await expectNoHorizontalOverflow(page);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+
+  await tabUntilFocused(page, remove);
+  await expect(remove).toBeFocused();
+  await expectVisibleFocus(remove);
+  await page.keyboard.press('Space');
+  await expect(entry).toHaveCount(0);
+});
+
+test('announces a retryable favourite error and supports keyboard and touch retry at a narrow viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await seedLocalStorage(page, { [FAVOURITES_KEY]: favouriteEnvelope([MISSING]) });
+  await page.route(statusRoute(MISSING.id), (route) => route.abort());
+
+  const response = await page.goto('/favourites');
+  expect(response?.status()).toBe(200);
+
+  const entry = favouriteEntry(page, MISSING.title);
+  const retry = await expectRetryableErrorEntry(entry, MISSING);
+  await expectAnnounced(page, RETRYABLE_ERROR);
+
+  await expectTouchTarget(retry);
+  await expectNoHorizontalOverflow(page);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+
+  await tabUntilFocused(page, retry);
+  await expect(retry).toBeFocused();
+  await expectVisibleFocus(retry);
+  await page.unroute(statusRoute(MISSING.id));
+  await page.keyboard.press('Enter');
+  await expectDeadEntry(favouriteEntry(page, MISSING.title), MISSING);
 });
 
 test('recovers valid favourites from partially invalid stored data', async ({ page }) => {
@@ -421,7 +641,7 @@ test('Clear my data removes every product key, keeps unrelated storage and sends
   page,
 }) => {
   await seedLocalStorage(page, {
-    [FAVOURITES_KEY]: favouriteEnvelope([AVAILABLE]),
+    [FAVOURITES_KEY]: favouriteEnvelope([AVAILABLE, MISSING]),
     [PREFERENCES_KEY]: preferenceEnvelope({
       body: ['full-body'],
       discipline: [],
@@ -440,6 +660,10 @@ test('Clear my data removes every product key, keeps unrelated storage and sends
       mutations.push(`${request.method()} ${request.url()}`);
     }
   });
+
+  const favouritesResponse = await page.goto('/favourites');
+  expect(favouritesResponse?.status()).toBe(200);
+  await expectDeadEntry(favouriteEntry(page, MISSING.title), MISSING);
 
   const response = await page.goto('/privacy/data-request');
   expect(response?.status()).toBe(200);
@@ -464,6 +688,7 @@ test('Clear my data removes every product key, keeps unrelated storage and sends
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/favourites/i);
   await expect(page.getByRole('main')).toContainText(EMPTY_STATE);
+  await expect(page.getByRole('main')).not.toContainText(DEAD_ENTRY_MESSAGE);
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(0);
 });
 
