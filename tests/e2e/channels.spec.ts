@@ -362,14 +362,16 @@ async function expectReadOnlyIdentity(
   youtubeChannelId: string,
   handle: string | null,
 ): Promise<void> {
-  const canonicalInput = form.locator(`input[value="${youtubeChannelId}"]`);
+  const canonicalInput = form.locator(`input:not([type="hidden"])[value="${youtubeChannelId}"]`);
   if ((await canonicalInput.count()) > 0) {
     await expect(canonicalInput.first()).toHaveJSProperty('readOnly', true);
   } else {
     await expect(form.getByText(new RegExp(youtubeChannelId))).toBeVisible();
   }
   if (handle) {
-    const handleInput = form.locator(`input[value="${handle}"], input[value="@${handle}"]`);
+    const handleInput = form.locator(
+      `input:not([type="hidden"])[value="${handle}"], input:not([type="hidden"])[value="@${handle}"]`,
+    );
     if ((await handleInput.count()) > 0) {
       for (const input of await handleInput.all()) {
         await expect(input).toHaveJSProperty('readOnly', true);
