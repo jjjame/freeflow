@@ -92,12 +92,14 @@ describe('seeded alias matching', () => {
     expect(labels(match(alias))).toEqual(['body_focus:Hip Flexors']);
   });
 
-  it.each(['block', 'blocks', 'yoga block', 'yoga blocks'])(
-    'matches the Blocks alias %s',
-    (alias) => {
-      expect(labels(match(alias))).toEqual(['equipment:Blocks']);
-    },
-  );
+  it.each([
+    ['block', ['equipment:Blocks']],
+    ['blocks', ['equipment:Blocks']],
+    ['yoga block', ['discipline:Yoga', 'equipment:Blocks']],
+    ['yoga blocks', ['discipline:Yoga', 'equipment:Blocks']],
+  ])('matches the Blocks alias %s', (alias, expected) => {
+    expect(labels(match(alias))).toEqual(expected);
+  });
 
   it.each(['hamstring', 'hamstrings'])('matches the Hamstrings alias %s', (alias) => {
     expect(labels(match(alias))).toEqual(['body_focus:Hamstrings']);
