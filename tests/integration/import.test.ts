@@ -224,7 +224,7 @@ function flakyListUploadsClient(fixture: FakeChannelFixture, failures: number) {
 async function readRoutine(videoId: string): Promise<Record<string, unknown> | undefined> {
   const rows = await query(
     `SELECT id, youtube_video_id, channel_id, title, source_title, source_description,
-            duration_seconds, status, source_status, classification, updated_at
+            duration_seconds, status, source_status, classification, version, updated_at
        FROM routines WHERE youtube_video_id = $1`,
     [videoId],
   );
@@ -254,6 +254,16 @@ async function issuesForRun(
 async function countTags(): Promise<number> {
   const rows = await query('SELECT count(*)::int AS count FROM tags');
   return Number(rows[0]?.count);
+}
+
+async function seededTagId(kind: TagKind, name: string): Promise<string> {
+  const rows = await query('SELECT id FROM tags WHERE kind = $1 AND normalized_name = $2', [
+    kind,
+    name.toLowerCase(),
+  ]);
+  const id = rows[0]?.id;
+  expect(id, `${kind}:${name}`).toBeDefined();
+  return String(id);
 }
 
 async function countImportRuns(): Promise<number> {
@@ -380,18 +390,16 @@ afterAll(async () => {
 });
 
 describe('allowlisted upload import', () => {
-  it('imports a clear upload as one draft with source metadata, classification and suggested tags', async () => {
+  it('imports a clear upload as one draft with source metadata, classification and matched seeded tags', async () => {
     const token = uniqueToken();
-    const channelId = uniqueChannelId();
-    const defaultTag = await createTokenTag('body_focus', 'DefaultFocus', token);
-    await createTokenTag('body_focus', 'RuleFocus', token);
-    const disciplineTag = await createTokenTag('discipline', 'Discipline', token);
-    const channel = await registerFixtureChannel(channelId, [
-      { kind: 'body_focus', tagId: defaultTag.id },
-    ]);
+    const channel = await registerFixtureChannel(uniqueChannelId());
     const videoId = uniqueVideoId();
-    const sourceTitle = `Clear Routine Discipline${token} RuleFocus${token}`;
-    const sourceDescription = 'A steady flow practice';
+    const coreTagId = await seededTagId('body_focus', 'Core');
+    const blocksTagId = await seededTagId('equipment', 'Blocks');
+    const beginnerTagId = await seededTagId('experience_level', 'Beginner');
+    const mobilityTagId = await seededTagId('discipline', 'Mobility');
+    const sourceTitle = `Clear Routine ${token} Core strength`;
+    const sourceDescription = 'A steady mobility practice for a beginner with 1 block';
     const upload = uploadRecord(
       channel.youtubeChannelId,
       videoId,
@@ -418,7 +426,7 @@ describe('allowlisted upload import', () => {
     });
     const routineId = String(routine?.id);
     expect((await routineTagIds(routineId)).sort()).toEqual(
-      [defaultTag.id, disciplineTag.id].sort(),
+      [coreTagId, blocksTagId, beginnerTagId, mobilityTagId].sort(),
     );
     expect(await countTags()).toBe(tagsBefore);
     const runRows = await query(
@@ -432,6 +440,38 @@ describe('allowlisted upload import', () => {
     const catalog = getCatalogService(TEST_DATABASE_URL);
     expect((await catalog.searchPublishedRoutines(token)).totalCount).toBe(0);
     expect(await catalog.getPublishedRoutine(routineId)).toBeNull();
+  });
+
+  it('leaves ambiguous experience and discipline facets untagged while adding matched body tags', async () => {
+    const token = uniqueToken();
+    const channel = await registerFixtureChannel(uniqueChannelId());
+    const videoId = uniqueVideoId();
+    const coreTagId = await seededTagId('body_focus', 'Core');
+    const beginnerTagId = await seededTagId('experience_level', 'Beginner');
+    const advancedTagId = await seededTagId('experience_level', 'Advanced');
+    const yogaTagId = await seededTagId('discipline', 'Yoga');
+    const mobilityTagId = await seededTagId('discipline', 'Mobility');
+    const sourceTitle = `Ambiguous Routine ${token} core`;
+    const sourceDescription = 'A beginner and advanced session combining yoga and mobility';
+    const upload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      sourceTitle,
+      sourceDescription,
+      'PT10M',
+    );
+
+    const { result } = await syncWith([fixtureFor(channel.youtubeChannelId, [upload])]);
+
+    expect(result.status).toBe('completed');
+    const routine = await readRoutine(videoId);
+    expect(routine).toMatchObject({ status: 'draft', classification: 'clear' });
+    const tagIds = await routineTagIds(String(routine?.id));
+    expect(tagIds).toEqual([coreTagId]);
+    expect(tagIds).not.toContain(beginnerTagId);
+    expect(tagIds).not.toContain(advancedTagId);
+    expect(tagIds).not.toContain(yogaTagId);
+    expect(tagIds).not.toContain(mobilityTagId);
   });
 
   it('imports an uncertain upload as one uncertain draft and does not reject or publish it', async () => {
@@ -702,11 +742,8 @@ describe('bounded YouTube retries', () => {
 
   it('keeps a published routine available with its editorial fields and tags after a failed run', async () => {
     const token = uniqueToken();
-    const defaultTag = await createTokenTag('body_focus', 'DefaultFocus', token);
     const adminTag = await createTokenTag('equipment', 'AdminPick', token);
-    const channel = await registerFixtureChannel(uniqueChannelId(), [
-      { kind: 'body_focus', tagId: defaultTag.id },
-    ]);
+    const channel = await registerFixtureChannel(uniqueChannelId());
     const videoId = uniqueVideoId();
     const upload = uploadRecord(
       channel.youtubeChannelId,
@@ -813,12 +850,8 @@ describe('bounded YouTube retries', () => {
 describe('metadata refresh', () => {
   it('updates source fields and classification while preserving corrected title, state and tags', async () => {
     const token = uniqueToken();
-    const defaultTag = await createTokenTag('body_focus', 'DefaultFocus', token);
     const adminTag = await createTokenTag('equipment', 'AdminPick', token);
-    const disciplineTag = await createTokenTag('discipline', 'Discipline', token);
-    const channel = await registerFixtureChannel(uniqueChannelId(), [
-      { kind: 'body_focus', tagId: defaultTag.id },
-    ]);
+    const channel = await registerFixtureChannel(uniqueChannelId());
     const videoId = uniqueVideoId();
     const firstUpload = uploadRecord(
       channel.youtubeChannelId,
@@ -866,17 +899,78 @@ describe('metadata refresh', () => {
       classification: 'clear',
     });
     expect(await routineTagIds(routineId)).toEqual(tagsBefore);
-    expect([...tagsBefore].sort()).toEqual([defaultTag.id, adminTag.id].sort());
-    expect([...tagsBefore].sort()).not.toContain(disciplineTag.id);
+    expect(tagsBefore).toEqual([adminTag.id]);
+    expect(await issuesForRun(secondRun.result.runId)).toEqual([]);
+  });
+
+  it('preserves manually replaced tags, version and publication state across a refresh containing aliases', async () => {
+    const token = uniqueToken();
+    const coreTagId = await seededTagId('body_focus', 'Core');
+    const mobilityTagId = await seededTagId('discipline', 'Mobility');
+    const adminTag = await createTokenTag('equipment', 'AdminPick', token);
+    const channel = await registerFixtureChannel(uniqueChannelId());
+    const videoId = uniqueVideoId();
+    const firstUpload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      `Refresh Journey ${token} Core`,
+      'A mobility session',
+      'PT5M',
+    );
+
+    await syncWith([fixtureFor(channel.youtubeChannelId, [firstUpload])]);
+    const imported = await readRoutine(videoId);
+    const routineId = String(imported?.id);
+    expect((await routineTagIds(routineId)).sort()).toEqual([coreTagId, mobilityTagId].sort());
+
+    await query('DELETE FROM routine_tags WHERE routine_id = $1', [routineId]);
+    await query('INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2)', [
+      routineId,
+      adminTag.id,
+    ]);
+    const correctedTitle = `Published Refresh Journey ${token}`;
+    await query('UPDATE routines SET title = $2, status = $3, version = $4 WHERE id = $1', [
+      routineId,
+      correctedTitle,
+      'published',
+      3,
+    ]);
+    const tagsBefore = await routineTagIds(routineId);
+    const secondUpload = uploadRecord(
+      channel.youtubeChannelId,
+      videoId,
+      `Refresh Journey ${token} hips advanced strap shoulders`,
+      'Yoga blocks and back work',
+      'PT9M',
+    );
+
+    const secondRun = await syncWith([fixtureFor(channel.youtubeChannelId, [secondUpload])]);
+
+    expect(secondRun.result.status).toBe('completed');
+    expect(await readRoutine(videoId)).toMatchObject({
+      id: routineId,
+      title: correctedTitle,
+      status: 'published',
+      source_status: 'available',
+      version: 3,
+      source_title: `Refresh Journey ${token} hips advanced strap shoulders`,
+      source_description: 'Yoga blocks and back work',
+      duration_seconds: 540,
+      classification: 'clear',
+    });
+    expect(await routineTagIds(routineId)).toEqual(tagsBefore);
+    expect(tagsBefore).toEqual([adminTag.id]);
+    const tagCount = await query(
+      'SELECT count(*)::int AS count FROM routine_tags WHERE routine_id = $1',
+      [routineId],
+    );
+    expect(Number(tagCount[0]?.count)).toBe(1);
     expect(await issuesForRun(secondRun.result.runId)).toEqual([]);
   });
 
   it('records identity_conflict and leaves the stored routine untouched when a refresh arrives under another channel', async () => {
     const token = uniqueToken();
-    const defaultTag = await createTokenTag('body_focus', 'DefaultFocus', token);
-    const channelA = await registerFixtureChannel(uniqueChannelId(), [
-      { kind: 'body_focus', tagId: defaultTag.id },
-    ]);
+    const channelA = await registerFixtureChannel(uniqueChannelId());
     const channelB = await registerFixtureChannel(uniqueChannelId());
     const videoId = uniqueVideoId();
     const firstUpload = uploadRecord(
