@@ -44,8 +44,6 @@ const lookupFixtureChannelIds = [
 ];
 const createdE2eChannelIds = new Set<string>();
 
-let seededAdminIdPromise: Promise<string> | undefined;
-
 function uniqueSuffix(): string {
   return randomUUID();
 }
@@ -70,21 +68,6 @@ async function queryRows(text: string, values: unknown[] = []): Promise<Record<s
   } finally {
     await pool.end();
   }
-}
-
-function seededAdminId(): Promise<string> {
-  if (!seededAdminIdPromise) {
-    seededAdminIdPromise = queryRows('SELECT id FROM users WHERE email = $1', [
-      seededAdmin.email,
-    ]).then((rows) => {
-      const id = rows[0]?.id;
-      if (!id) {
-        throw new Error('The seeded admin account is required');
-      }
-      return String(id);
-    });
-  }
-  return seededAdminIdPromise;
 }
 
 async function channelCount(youtubeChannelId: string): Promise<number> {

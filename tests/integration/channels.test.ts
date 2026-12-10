@@ -175,6 +175,14 @@ async function auditCount(actorUserId: string, action: string): Promise<number> 
   return Number(rows[0]?.count);
 }
 
+async function auditCountForChannel(channelId: string, action: string): Promise<number> {
+  const rows = await query(
+    "SELECT count(*)::int AS count FROM audit_events WHERE metadata->>'channelId' = $1 AND action = $2",
+    [channelId, action],
+  );
+  return Number(rows[0]?.count);
+}
+
 async function channelState(channelId: string): Promise<ChannelState> {
   const rows = await query('SELECT display_name, enabled, updated_at FROM channels WHERE id = $1', [
     channelId,
@@ -391,7 +399,7 @@ describe('channel display-name updates', () => {
 
     expect(error.code).toBe('invalid');
     expect(await channelState(channel.id)).toEqual(before);
-    expect(await auditCount(actorUserId, 'channel.updated')).toBe(0);
+    expect(await auditCountForChannel(channel.id, 'channel.updated')).toBe(0);
   });
 
   it('rejects an unknown channel with not_found', async () => {
@@ -762,7 +770,7 @@ describe('channel status changes', () => {
       await query('SELECT status, version FROM routines WHERE id = $1', [published[0]?.id]),
     ).toEqual([{ status: 'unpublished', version: 2 }]);
     expect(await auditCount(actor.id, 'channel.disabled')).toBe(1);
-    expect(await auditCount(actor.id, 'channel.enabled')).toBe(0);
+    expect(await auditCountForChannel(channel.id, 'channel.enabled')).toBe(0);
   });
 
   it('records one audited event per effective status change with the acting admin', async () => {
@@ -886,7 +894,7 @@ describe('channel status changes', () => {
 
     expect(error.code).toBe('invalid');
     expect(await channelState(channel.id)).toEqual(before);
-    expect(await auditCount(actorUserId, 'channel.disabled')).toBe(0);
+    expect(await auditCountForChannel(channel.id, 'channel.disabled')).toBe(0);
   });
 
   it('rejects a disabled admin actor with invalid and leaves the channel unchanged', async () => {
@@ -918,7 +926,7 @@ describe('channel status changes', () => {
 
     expect(error.code).toBe('invalid');
     expect(await channelState(channel.id)).toEqual(before);
-    expect(await auditCount(actorUserId, 'channel.disabled')).toBe(0);
+    expect(await auditCountForChannel(channel.id, 'channel.disabled')).toBe(0);
   });
 });
 

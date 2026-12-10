@@ -107,7 +107,7 @@ async function tagsByKind(): Promise<Array<{ id: string; kind: TagKind }>> {
   const rows = await query(
     `SELECT DISTINCT ON (kind) id, kind
        FROM tags
-      WHERE kind = ANY($1::text[])
+      WHERE kind::text = ANY($1::text[])
       ORDER BY kind, id`,
     [['body_focus', 'discipline', 'experience_level', 'equipment']],
   );

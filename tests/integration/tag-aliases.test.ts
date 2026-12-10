@@ -203,8 +203,8 @@ describe('tag alias migration files', () => {
         expect.objectContaining({ when: 1735689600012, tag: '0012_routine_tag_proposals' }),
       ]),
     );
-    expect(latestTag).toMatch(/^0013_/);
-    expect(latestWhen).toBeGreaterThan(1735689600012);
+    expect(latestTag).toMatch(/^0014_/);
+    expect(latestWhen).toBeGreaterThan(1735689600013);
     expect(Math.max(...journal.entries.map((entry) => entry.when))).toBe(latestWhen);
   });
 });
