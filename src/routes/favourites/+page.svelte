@@ -27,7 +27,8 @@
 
   async function refresh(id: string): Promise<void> {
     statuses = { ...statuses, [id]: 'pending' };
-    statuses = { ...statuses, [id]: await loadAvailability(id) };
+    const status = await loadAvailability(id);
+    statuses = { ...statuses, [id]: status };
   }
 
   function removeFavourite(entry: FavouriteSnapshot): void {
@@ -62,7 +63,7 @@
     {#each favourites as favourite (favourite.id)}
       {@const status = statuses[favourite.id] ?? 'pending'}
       <li>
-        {#if status === 'available' || status === 'unavailable'}
+        {#if status !== 'missing'}
           <a href={`/routines/${favourite.id}`}>{favourite.title}</a>
         {:else}
           <span>{favourite.title}</span>
