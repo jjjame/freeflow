@@ -87,7 +87,7 @@ async function registerFixtureChannel() {
   const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId: uniqueChannelId(),
     displayName: `Observability Channel ${randomUUID()}`,
-    defaults: [],
+    enabled: true,
     actorUserId: await seededAdminId(),
     method: 'manual',
   });

@@ -1,15 +1,7 @@
 <script lang="ts">
-  import type { ChannelDefaultInput } from '$lib/channels';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
-
-  const groups = [
-    { kind: 'body_focus', legend: 'Body focus defaults' },
-    { kind: 'discipline', legend: 'Discipline defaults' },
-    { kind: 'experience_level', legend: 'Experience level defaults' },
-    { kind: 'equipment', legend: 'Equipment defaults' },
-  ] as const;
 
   let message = $derived(form && 'message' in form ? form.message : null);
   let fieldId = $derived(form && 'fieldId' in form ? form.fieldId : null);
@@ -18,6 +10,7 @@
     form && 'manualChannelId' in form ? form.manualChannelId : '',
   );
   let displayNameValue = $derived(form && 'displayName' in form ? form.displayName : '');
+  let enabledValue = $derived(form && 'enabled' in form ? form.enabled : true);
   let resolvedChannelId = $derived(
     form && 'youtubeChannelId' in form && form.youtubeChannelId ? form.youtubeChannelId : null,
   );
@@ -36,10 +29,6 @@
       : 'no_key',
   );
 
-  function tagsFor(kind: (typeof groups)[number]['kind']) {
-    return data.tags.filter((tag) => tag.kind === kind);
-  }
-
   function invalid(inputId: string): 'true' | undefined {
     return fieldId === inputId ? 'true' : undefined;
   }
@@ -50,15 +39,6 @@
       ids.push('channels-error');
     }
     return ids.length > 0 ? ids.join(' ') : undefined;
-  }
-
-  function defaultChecked(kind: (typeof groups)[number]['kind'], tagId: string): boolean {
-    if (!form || !('defaults' in form) || !form.defaults) {
-      return false;
-    }
-    return (form.defaults as ChannelDefaultInput[]).some(
-      (item) => item.kind === kind && item.tagId === tagId,
-    );
   }
 
   function manualIsOpen(): boolean {
@@ -129,6 +109,18 @@
     <input name="method" type="hidden" value={resolvedMethod} />
     <input name="lookupOutcome" type="hidden" value="resolved" />
     <div class="field">
+      <label for="register-display-name">Display name</label>
+      <input
+        id="register-display-name"
+        name="displayName"
+        type="text"
+        required
+        value={displayNameValue}
+        aria-invalid={invalid('register-display-name')}
+        aria-describedby={describedBy('register-display-name')}
+      />
+    </div>
+    <div class="field">
       <label for="register-youtube-channel-id">YouTube channel ID</label>
       <input
         id="register-youtube-channel-id"
@@ -142,35 +134,16 @@
     {#if resolvedHandle}
       <p class="identity">YouTube handle: @{resolvedHandle}</p>
     {/if}
-    <div class="field">
-      <label for="register-display-name">Display name</label>
+    <div class="checkbox">
       <input
-        id="register-display-name"
-        name="displayName"
-        type="text"
-        required
-        value={displayNameValue}
-        aria-invalid={invalid('register-display-name')}
-        aria-describedby={describedBy('register-display-name')}
+        id="resolved-enabled"
+        name="enabled"
+        type="checkbox"
+        value="true"
+        checked={enabledValue}
       />
+      <label for="resolved-enabled">Enabled</label>
     </div>
-    {#each groups as group (group.kind)}
-      <fieldset>
-        <legend>{group.legend}</legend>
-        {#each tagsFor(group.kind) as tag (tag.id)}
-          <div class="checkbox">
-            <input
-              id={`resolved-${group.kind}-${tag.id}`}
-              name={group.kind}
-              type="checkbox"
-              value={tag.id}
-              checked={defaultChecked(group.kind, tag.id)}
-            />
-            <label for={`resolved-${group.kind}-${tag.id}`}>{tag.name}</label>
-          </div>
-        {/each}
-      </fieldset>
-    {/each}
     <button type="submit">Register channel</button>
   </form>
 {:else if candidates.length > 0}
@@ -224,23 +197,16 @@
         aria-describedby={describedBy('register-manual-display-name')}
       />
     </div>
-    {#each groups as group (group.kind)}
-      <fieldset>
-        <legend>{group.legend}</legend>
-        {#each tagsFor(group.kind) as tag (tag.id)}
-          <div class="checkbox">
-            <input
-              id={`manual-${group.kind}-${tag.id}`}
-              name={group.kind}
-              type="checkbox"
-              value={tag.id}
-              checked={defaultChecked(group.kind, tag.id)}
-            />
-            <label for={`manual-${group.kind}-${tag.id}`}>{tag.name}</label>
-          </div>
-        {/each}
-      </fieldset>
-    {/each}
+    <div class="checkbox">
+      <input
+        id="manual-enabled"
+        name="enabled"
+        type="checkbox"
+        value="true"
+        checked={enabledValue}
+      />
+      <label for="manual-enabled">Enabled</label>
+    </div>
     <button type="submit">Register channel</button>
   </form>
 </details>
@@ -263,30 +229,25 @@
       <form
         method="post"
         action="?/update"
-        aria-label={`Defaults for ${channel.displayName} (${channel.youtubeChannelId})`}
+        aria-label={`Edit channel ${channel.displayName} (${channel.youtubeChannelId})`}
       >
         <input type="hidden" name="channelId" value={channel.id} />
         <input type="hidden" name="updatedAt" value={channel.updatedAt} />
-        {#each groups as group (group.kind)}
-          <fieldset>
-            <legend>{group.legend}</legend>
-            {#each tagsFor(group.kind) as tag (tag.id)}
-              <div class="checkbox">
-                <input
-                  id={`update-${channel.id}-${group.kind}-${tag.id}`}
-                  name={group.kind}
-                  type="checkbox"
-                  value={tag.id}
-                  checked={channel.defaults.some(
-                    (item) => item.kind === group.kind && item.tagId === tag.id,
-                  )}
-                />
-                <label for={`update-${channel.id}-${group.kind}-${tag.id}`}>{tag.name}</label>
-              </div>
-            {/each}
-          </fieldset>
-        {/each}
-        <button type="submit">Save defaults</button>
+        <div class="field">
+          <label for={`update-display-name-${channel.id}`}>Display name</label>
+          <input
+            id={`update-display-name-${channel.id}`}
+            name="displayName"
+            type="text"
+            required
+            value={channel.displayName}
+          />
+        </div>
+        <p class="channel-id">YouTube channel ID: {channel.youtubeChannelId}</p>
+        {#if channel.youtubeHandle}
+          <p class="channel-id">YouTube handle: @{channel.youtubeHandle}</p>
+        {/if}
+        <button type="submit">Save changes</button>
       </form>
       <form
         method="post"
@@ -295,6 +256,7 @@
       >
         <input type="hidden" name="channelId" value={channel.id} />
         <input type="hidden" name="enabled" value={channel.enabled ? 'false' : 'true'} />
+        <input type="hidden" name="updatedAt" value={channel.updatedAt} />
         <button type="submit">{channel.enabled ? 'Disable channel' : 'Enable channel'}</button>
       </form>
     </li>

@@ -284,19 +284,27 @@ afterAll(async () => {
 describe('import attribution migration', () => {
   it('appends the import attribution migration after the shipped revision without backfilling runs', () => {
     const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: JournalEntry[] };
-    const latest = journal.entries.at(-1);
-
-    expect(journal.entries).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ when: shippedRevision, tag: '0012_routine_tag_proposals' }),
-      ]),
+    const shippedIndex = journal.entries.findIndex(
+      (entry) => entry.tag === '0012_routine_tag_proposals',
     );
-    expect(latest?.tag).toMatch(/^0013_/);
-    expect(latest?.when).toBeGreaterThan(shippedRevision);
-    expect(Math.max(...journal.entries.map((entry) => entry.when))).toBe(latest?.when);
+    const attributionIndex = journal.entries.findIndex(
+      (entry) => entry.tag === '0013_import_run_channel',
+    );
+    const shipped = journal.entries[shippedIndex];
+    const attribution = journal.entries[attributionIndex];
+
+    expect(shipped).toMatchObject({
+      when: shippedRevision,
+      tag: '0012_routine_tag_proposals',
+    });
+    expect(attribution).toBeDefined();
+    expect(attributionIndex).toBeGreaterThan(shippedIndex);
+    expect(attribution?.when).toBeGreaterThan(shippedRevision);
+    const whens = journal.entries.map((entry) => entry.when);
+    expect(whens).toEqual([...whens].sort((first, second) => first - second));
 
     const migrationPath = fileURLToPath(
-      new URL(`../../drizzle/${latest?.tag}.sql`, import.meta.url),
+      new URL('../../drizzle/0013_import_run_channel.sql', import.meta.url),
     );
     const migrationSql = readFileSync(migrationPath, 'utf8');
     expect(migrationSql).toMatch(/"channel_id"/);

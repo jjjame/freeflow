@@ -66,7 +66,7 @@ async function createChannel() {
   const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId: `UC${randomUUID().replaceAll('-', '').slice(0, 22)}`,
     displayName: `Source Lifecycle Channel ${randomUUID()}`,
-    defaults: [],
+    enabled: true,
     actorUserId: await seededAdminId(),
     method: 'manual',
   });
