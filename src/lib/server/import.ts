@@ -1,17 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { SourceStatus } from '../catalog';
 import type { TagKind } from '../taxonomy';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
-import {
-  classifySourceText,
-  suggestSourceTags,
-  validateSourceCandidate,
-  type ChannelDefaultTag,
-  type SourceCandidate,
-  type TagCandidate,
-} from './import-rules';
+import { matchRoutineTags, type TagAliasTag } from '../tag-rules';
+import { classifySourceText, validateSourceCandidate, type SourceCandidate } from './import-rules';
 import type { Logger } from './logger';
 import type { SentryClient } from './sentry';
 import { classifySourceAvailability } from './source-check';
@@ -50,16 +44,11 @@ interface RoutineRow {
   source_status: SourceStatus;
 }
 
-interface DefaultTagRow {
-  tag_id: string;
-  kind: TagKind;
-  tag_name: string;
-}
-
-interface TagRow {
+interface TagAliasRow {
   id: string;
   kind: TagKind;
   name: string;
+  alias: string | null;
 }
 
 const videoBatchSize = 50;
@@ -108,31 +97,27 @@ async function markRunFailed(pool: Pool, runId: string): Promise<void> {
   ]);
 }
 
-async function loadTagSuggestions(
-  client: PoolClient,
-  channelId: string,
-  title: string,
-  description: string,
-): Promise<string[]> {
-  const defaults = await client.query<DefaultTagRow>(
-    `SELECT d.tag_id, d.kind, t.name AS tag_name
-       FROM channel_default_tags d
-       JOIN tags t ON t.id = d.tag_id
-      WHERE d.channel_id = $1`,
-    [channelId],
+async function loadTagAliases(pool: Pool): Promise<TagAliasTag[]> {
+  const result = await pool.query<TagAliasRow>(
+    `SELECT t.id, t.kind, t.name, a.alias
+       FROM tags t
+       LEFT JOIN tag_aliases a ON a.tag_id = t.id
+      ORDER BY t.id, a.normalized_alias`,
   );
-  const available = await client.query<TagRow>('SELECT id, kind, name FROM tags');
-  const channelDefaults: ChannelDefaultTag[] = defaults.rows.map((row) => ({
-    tagId: row.tag_id,
-    kind: row.kind,
-    tagName: row.tag_name,
-  }));
-  const availableTags: TagCandidate[] = available.rows.map((row) => ({
-    id: row.id,
-    kind: row.kind,
-    name: row.name,
-  }));
-  return suggestSourceTags({ title, description, channelDefaults, availableTags });
+  const byId = new Map<string, TagAliasTag>();
+  for (const row of result.rows) {
+    const tag = byId.get(row.id) ?? {
+      id: row.id,
+      kind: row.kind,
+      name: row.name,
+      aliases: [],
+    };
+    if (row.alias !== null) {
+      tag.aliases.push(row.alias);
+    }
+    byId.set(row.id, tag);
+  }
+  return [...byId.values()];
 }
 
 async function processItem(
@@ -141,6 +126,7 @@ async function processItem(
   channel: ChannelRow,
   candidate: SourceCandidate,
   video: YoutubeVideo | undefined,
+  tags: TagAliasTag[],
   logger: Logger | undefined,
 ): Promise<void> {
   const validation = validateSourceCandidate(candidate, channel.youtube_channel_id);
@@ -289,11 +275,15 @@ async function processItem(
     if (!routineId) {
       throw new Error('Failed to insert routine');
     }
-    const tagIds = await loadTagSuggestions(client, channel.id, source.title, source.description);
-    for (const tagId of tagIds) {
+    const matched = matchRoutineTags({
+      title: source.title,
+      description: source.description,
+      tags,
+    });
+    for (const tag of matched) {
       await client.query(
         `INSERT INTO routine_tags (routine_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [routineId, tagId],
+        [routineId, tag.id],
       );
     }
     await client.query('COMMIT');
@@ -316,6 +306,7 @@ async function syncChannel(
   runId: string,
   channel: ChannelRow,
   youtube: YoutubeClient,
+  tags: TagAliasTag[],
   logger: Logger | undefined,
 ): Promise<void> {
   const playlistId = await youtube.resolveUploadsPlaylistId(channel.youtube_channel_id);
@@ -359,7 +350,7 @@ async function syncChannel(
 
   for (const item of items) {
     const video = item.videoId ? videosById.get(item.videoId) : undefined;
-    await processItem(pool, runId, channel, candidateFor(item, video), video, logger);
+    await processItem(pool, runId, channel, candidateFor(item, video), video, tags, logger);
   }
 
   for (const routine of storedRoutines.rows) {
@@ -453,11 +444,12 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       const channels = await pool.query<ChannelRow>(
         'SELECT id, youtube_channel_id FROM channels WHERE enabled = true ORDER BY id',
       );
+      const tags = await loadTagAliases(pool);
       let failed = false;
       for (const channel of channels.rows) {
         for (let attempt = 1; attempt <= maxChannelAttempts; attempt += 1) {
           try {
-            await syncChannel(pool, runId, channel, options.client, options.logger);
+            await syncChannel(pool, runId, channel, options.client, tags, options.logger);
             break;
           } catch (error) {
             if (!(error instanceof YoutubeRequestError)) {
