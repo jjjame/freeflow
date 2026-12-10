@@ -42,6 +42,19 @@ function normalizeHandle(value: string): string | null {
   return handlePattern.test(candidate) ? candidate : null;
 }
 
+function pathName(value: string): string | null {
+  if (!value || value.includes('%')) {
+    return null;
+  }
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+  return handlePattern.test(decoded) ? decoded : null;
+}
+
 export function isCanonicalChannelId(value: string): boolean {
   return canonicalChannelIdPattern.test(value);
 }
@@ -97,22 +110,23 @@ export function parseChannelUrlInput(value: string): ChannelUrlParseResult {
 
   const usernamePath = url.pathname.match(/^\/user\/([^/]+)\/?$/);
   if (usernamePath) {
-    const username = usernamePath[1] ?? '';
+    const username = pathName(usernamePath[1] ?? '');
     return username ? { status: 'ok', target: 'username', username } : malformed();
   }
 
   const customPath = url.pathname.match(/^\/c\/([^/]+)\/?$/);
   if (customPath) {
-    const name = customPath[1] ?? '';
+    const name = pathName(customPath[1] ?? '');
     return name ? { status: 'ok', target: 'custom', name } : malformed();
   }
 
   const bareNamePath = url.pathname.match(/^\/([^/]+)\/?$/);
   if (bareNamePath) {
-    const name = bareNamePath[1] ?? '';
-    return name && !reservedPaths.has(name.toLowerCase())
-      ? { status: 'ok', target: 'custom', name }
-      : unsupported();
+    const name = pathName(bareNamePath[1] ?? '');
+    if (!name || reservedPaths.has(name.toLowerCase())) {
+      return name ? unsupported() : malformed();
+    }
+    return { status: 'ok', target: 'custom', name };
   }
 
   return unsupported();

@@ -52,6 +52,7 @@ interface LookupProbe {
 }
 
 const defaultYoutubeApiBaseUrl = 'https://www.googleapis.com/youtube/v3';
+const lookupTimeoutMilliseconds = 5000;
 const fixtureFilePath = '.git/tech-lead/channel-lookup-fixtures.json';
 const lookupStatuses = new Set(['resolved', 'no_match', 'unavailable']);
 const lookupReasons = new Set(['missing_key', 'request_failed', 'invalid_response']);
@@ -251,7 +252,9 @@ async function fetchProbe(
 
   let response: Response;
   try {
-    response = await fetchImpl(endpoint);
+    response = await fetchImpl(endpoint, {
+      signal: AbortSignal.timeout(lookupTimeoutMilliseconds),
+    });
   } catch {
     return { status: 'unavailable', candidates: [], reason: 'request_failed' };
   }

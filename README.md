@@ -63,7 +63,7 @@ forwarded host or protocol disagrees.
 | `PORT` | `5173` | Platform port | Platform port | Optional | Server-only | Adapter-node `3000` |
 | `BETTER_AUTH_SECRET` | Empty; per-process development fallback | Set | Set | Required in staging and production `web` | Secret | None |
 | `YOUTUBE_API_KEY` | Empty | Sync worker; optional web | Sync worker; optional web | Required for `sync`; optional for web channel lookup and source checks | Secret | None |
-| `YOUTUBE_API_BASE_URL` | Empty | Optional | Optional | Optional for `web` and `sync`; production must be the official endpoint | Server-only | `https://www.googleapis.com/youtube/v3` |
+| `YOUTUBE_API_BASE_URL` | Empty | Official endpoint | Official endpoint | Optional for `web` and `sync`; only local and test may override | Server-only | `https://www.googleapis.com/youtube/v3` |
 | `SENTRY_DSN` | Empty | Set when reporting | Set when reporting | Optional | Secret | None |
 | `SENTRY_ENVIRONMENT` | Empty | `staging` | `production` | Optional | Server-only | None |
 | Pool maximum | `10` | `10` | `10` | Required (fixed) | Server-only | `10` |
@@ -391,8 +391,8 @@ sync service. `YOUTUBE_API_KEY` is required on the sync service and stays
 server-only; the web service starts and serves without it, and an optional web
 value enables admin channel lookup and manual source checks with manual
 channel-ID fallback. `YOUTUBE_API_BASE_URL` defaults to the official endpoint;
-staging may override it for fixtures and production rejects a non-official
-value.
+only local and test may override it for fixtures, while staging and production
+must use `https://www.googleapis.com/youtube/v3`.
 
 An overlapping sync skips instead of waiting: the advisory lock makes the second
 run finish as `skipped` with reason `already_running` and it makes no YouTube

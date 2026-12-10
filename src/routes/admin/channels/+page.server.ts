@@ -125,13 +125,18 @@ export const actions: Actions = {
           ? { target: 'username', username: parsed.username }
           : { target: 'custom', name: parsed.name };
 
+    const logger = createLogger({ role: 'web', identifier: locals.requestId });
     const result = await resolveChannelLookup(target, {
       apiKey: locals.youtubeApiKey,
       baseUrl: locals.youtubeApiBaseUrl,
-      logger: createLogger({ role: 'web', identifier: locals.requestId }),
+      logger,
     });
 
     if (result.status === 'no_match') {
+      logger.warn('channel.lookup.manual_fallback', {
+        reason: 'no_match',
+        source: result.source,
+      });
       return failResolve(
         'No YouTube channel matched. Check the URL or handle, or register with a channel ID.',
         channelInputField,
@@ -139,6 +144,10 @@ export const actions: Actions = {
       );
     }
     if (result.status === 'unavailable') {
+      logger.warn('channel.lookup.manual_fallback', {
+        reason: result.reason,
+        source: result.source,
+      });
       return failResolve(
         'YouTube channel lookup is unavailable. Register with a channel ID.',
         channelInputField,
@@ -250,6 +259,10 @@ export const actions: Actions = {
         return invalid('Choose valid default tags for each kind.', null);
       }
       return invalid('The channel could not be saved.', null);
+    }
+    if (method === 'manual') {
+      const logger = createLogger({ role: 'web', identifier: locals.requestId });
+      logger.info('channel.lookup.manual_fallback', { method: 'manual', outcome: lookupOutcome });
     }
     redirect(303, '/admin/channels');
   },

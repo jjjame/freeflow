@@ -40,7 +40,11 @@
   }
 
   function describedBy(inputId: string): string | undefined {
-    return fieldId === inputId ? 'channels-error' : undefined;
+    const ids = inputId === 'register-channel-input' ? ['channel-input-help'] : [];
+    if (fieldId === inputId) {
+      ids.push('channels-error');
+    }
+    return ids.length > 0 ? ids.join(' ') : undefined;
   }
 
   function defaultChecked(kind: (typeof groups)[number]['kind'], tagId: string): boolean {
@@ -106,6 +110,10 @@
       aria-invalid={invalid('register-channel-input')}
       aria-describedby={describedBy('register-channel-input')}
     />
+    <p id="channel-input-help" class="help">
+      Accepted forms: a full channel URL (youtube.com/channel/UC...), an @handle, a bare handle,
+      youtube.com/user/&lt;name&gt;, youtube.com/c/&lt;name&gt; or youtube.com/&lt;name&gt;.
+    </p>
   </div>
   <button type="submit">Resolve channel</button>
 </form>

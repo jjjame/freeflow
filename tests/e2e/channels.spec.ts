@@ -676,8 +676,6 @@ test('rejects invalid channel path segments without lookup or registration', asy
   const submittedValues = ['https://youtube.com/@', 'https://youtube.com/c/Yoga%20With%20Adriene'];
 
   await openChannels(page);
-  const beforeRows = await queryRows('SELECT count(*)::int AS count FROM channels');
-  const beforeCount = Number(beforeRows[0]?.count);
 
   for (const submittedValue of submittedValues) {
     const status = await resolveChannel(page, submittedValue);
@@ -693,8 +691,11 @@ test('rejects invalid channel path segments without lookup or registration', asy
     await expect(candidateForm(page)).toHaveCount(0);
   }
 
-  const afterRows = await queryRows('SELECT count(*)::int AS count FROM channels');
-  expect(Number(afterRows[0]?.count)).toBe(beforeCount);
+  const registered = await queryRows(
+    'SELECT id FROM channels WHERE display_name = ANY($1::text[]) OR youtube_handle = ANY($1::text[])',
+    [['@', 'Yoga With Adriene', 'Yoga%20With%20Adriene']],
+  );
+  expect(registered).toEqual([]);
 });
 
 test('rejects an unsupported channel URL, focuses the alert and preserves the input', async ({

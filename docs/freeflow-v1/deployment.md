@@ -114,7 +114,7 @@ connection string and is never echoed into documentation or logs.
 | `ORIGIN` | `https://freeflow-staging.up.railway.app` |
 | `BETTER_AUTH_SECRET` | Staging auth secret (secret) |
 | `YOUTUBE_API_KEY` | Optional staging lookup key (secret); missing or blank keeps manual fallback |
-| `YOUTUBE_API_BASE_URL` | Optional; defaults to `https://www.googleapis.com/youtube/v3` |
+| `YOUTUBE_API_BASE_URL` | Official endpoint `https://www.googleapis.com/youtube/v3` |
 | `SENTRY_DSN` | Staging Sentry DSN (secret, operator-managed) |
 | `SENTRY_ENVIRONMENT` | `staging` |
 | `PORT` | Platform-provided port |
@@ -150,8 +150,8 @@ starts without it; setting it there optionally enables admin channel lookup and
 the manual source check. A missing, blank or invalid web key keeps manual
 channel-ID entry available and never blocks startup. The key remains server-only.
 `YOUTUBE_API_BASE_URL` is optional for web and sync, defaults to the official
-`https://www.googleapis.com/youtube/v3`, may be overridden outside production,
-and must be the official endpoint in production. The sync service requires
+`https://www.googleapis.com/youtube/v3`; only local and test may override it, and
+staging and production must use the official endpoint. The sync service requires
 `SENTRY_DSN` and `SENTRY_ENVIRONMENT=staging` for `freeflow-sync` check-ins and
 correct alert environment identification; both are operator-managed and carry no
 stored value in the repository. The cron monitor slug is `freeflow-sync`,
