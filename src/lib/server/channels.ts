@@ -23,7 +23,7 @@ export interface RegisterChannelInput {
   displayName: string;
   defaults: ChannelDefaultInput[];
   actorUserId: string;
-  method: 'lookup-single' | 'manual';
+  method: 'lookup-single' | 'lookup-selected' | 'manual';
   lookupOutcome?: ChannelLookupOutcome;
 }
 

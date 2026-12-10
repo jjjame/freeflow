@@ -24,6 +24,11 @@
   let resolvedHandle = $derived(
     form && 'youtubeHandle' in form && form.youtubeHandle ? form.youtubeHandle : null,
   );
+  let resolvedMethod = $derived(
+    form && 'method' in form && form.method === 'lookup-selected'
+      ? 'lookup-selected'
+      : 'lookup-single',
+  );
   let candidates = $derived(form && 'candidates' in form && form.candidates ? form.candidates : []);
   let manualLookupOutcome = $derived(
     form && 'lookupOutcome' in form && form.lookupOutcome && !resolvedChannelId
@@ -121,7 +126,7 @@
 {#if resolvedChannelId}
   <form method="post" action="?/register" aria-label="Register channel">
     <input name="youtubeHandle" type="hidden" value={resolvedHandle ?? ''} />
-    <input name="method" type="hidden" value="lookup-single" />
+    <input name="method" type="hidden" value={resolvedMethod} />
     <input name="lookupOutcome" type="hidden" value="resolved" />
     <div class="field">
       <label for="register-youtube-channel-id">YouTube channel ID</label>
@@ -169,10 +174,12 @@
     <button type="submit">Register channel</button>
   </form>
 {:else if candidates.length > 0}
-  <form aria-label="Choose channel">
+  <form method="post" action="?/choose" aria-label="Choose channel">
     <fieldset>
       <legend>Channels that matched</legend>
-      {#each candidates as candidate (candidate.channelId)}
+      {#each candidates as candidate}
+        <input type="hidden" name="candidateChannelId" value={candidate.channelId} />
+        <input type="hidden" name="candidateDisplayName" value={candidate.displayName} />
         <div class="candidate">
           <input
             id={`candidate-${candidate.channelId}`}
@@ -185,6 +192,7 @@
         </div>
       {/each}
     </fieldset>
+    <button type="submit">Use selected channel</button>
   </form>
 {/if}
 
