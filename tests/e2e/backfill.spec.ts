@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
 import { CHANNEL_ID } from '../../src/lib/catalog-fixture';
 import { createAdminAccount, setAdminDisabled } from '../../src/lib/server/admin';
@@ -12,8 +12,8 @@ const seededAdmin = { email: 'admin@freeflow.test', password: 'freeflow-test-adm
 const appOrigin = 'http://127.0.0.1:4173';
 const e2eAdminPassword = 'freeflow-backfill-e2e-password';
 
-const createdRoutineIds = new WeakMap<TestInfo, string[]>();
-const createdActorIds = new WeakMap<TestInfo, string[]>();
+const createdRoutineIds: string[] = [];
+const createdActorIds: string[] = [];
 
 interface BackfillState {
   routine: Record<string, unknown> | undefined;
@@ -43,28 +43,24 @@ function matchingSourceTitle(): string {
   return `Core Mobility Beginner Block ${uniqueToken()}`;
 }
 
-function trackRoutine(testInfo: TestInfo, routineId: string): void {
-  const routineIds = createdRoutineIds.get(testInfo) ?? [];
-  routineIds.push(routineId);
-  createdRoutineIds.set(testInfo, routineIds);
+function trackRoutine(routineId: string): void {
+  createdRoutineIds.push(routineId);
 }
 
-function trackActor(testInfo: TestInfo, actorId: string): void {
-  const actorIds = createdActorIds.get(testInfo) ?? [];
-  actorIds.push(actorId);
-  createdActorIds.set(testInfo, actorIds);
+function trackActor(actorId: string): void {
+  createdActorIds.push(actorId);
 }
 
-async function createTestAdmin(testInfo: TestInfo, email: string): Promise<string> {
+async function createTestAdmin(email: string): Promise<string> {
   const account = await createAdminAccount(TEST_DATABASE_URL, {
     email,
     password: e2eAdminPassword,
   });
-  trackActor(testInfo, account.id);
+  trackActor(account.id);
   return account.id;
 }
 
-async function insertRoutine(testInfo: TestInfo, status: 'draft' | 'published'): Promise<string> {
+async function insertRoutine(status: 'draft' | 'published'): Promise<string> {
   const id = randomUUID();
   await queryRows(
     `INSERT INTO routines (
@@ -81,7 +77,7 @@ async function insertRoutine(testInfo: TestInfo, status: 'draft' | 'published'):
       status,
     ],
   );
-  trackRoutine(testInfo, id);
+  trackRoutine(id);
   return id;
 }
 
@@ -155,11 +151,9 @@ async function expectVisibleFocus(control: Locator): Promise<void> {
   expect(visibleOutline || style.boxShadow !== 'none').toBe(true);
 }
 
-test.afterEach(async (_fixtures, testInfo) => {
-  const routineIds = createdRoutineIds.get(testInfo) ?? [];
-  const actorIds = createdActorIds.get(testInfo) ?? [];
-  createdRoutineIds.delete(testInfo);
-  createdActorIds.delete(testInfo);
+test.afterEach(async () => {
+  const routineIds = createdRoutineIds.splice(0, createdRoutineIds.length);
+  const actorIds = createdActorIds.splice(0, createdActorIds.length);
   if (routineIds.length > 0) {
     await queryRows("DELETE FROM audit_events WHERE metadata->>'routineId' = ANY($1::text[])", [
       routineIds,
@@ -181,9 +175,9 @@ test.afterEach(async (_fixtures, testInfo) => {
 
 test('redirects an unauthenticated backfill post to login without mutation', async ({
   request,
-}, testInfo) => {
-  const draftRoutineId = await insertRoutine(testInfo, 'draft');
-  const publishedRoutineId = await insertRoutine(testInfo, 'published');
+}) => {
+  const draftRoutineId = await insertRoutine('draft');
+  const publishedRoutineId = await insertRoutine('published');
   const draftBefore = await backfillState(draftRoutineId);
   const publishedBefore = await backfillState(publishedRoutineId);
 
@@ -199,15 +193,13 @@ test('redirects an unauthenticated backfill post to login without mutation', asy
   expect(await backfillState(publishedRoutineId)).toEqual(publishedBefore);
 });
 
-test('redirects a disabled admin backfill post to login without mutation', async ({
-  page,
-}, testInfo) => {
+test('redirects a disabled admin backfill post to login without mutation', async ({ page }) => {
   const email = `backfill-disabled-${uniqueToken()}@freeflow.test`;
-  await createTestAdmin(testInfo, email);
+  await createTestAdmin(email);
   await signInAs(page, email, e2eAdminPassword);
   await setAdminDisabled(TEST_DATABASE_URL, email, true);
-  const draftRoutineId = await insertRoutine(testInfo, 'draft');
-  const publishedRoutineId = await insertRoutine(testInfo, 'published');
+  const draftRoutineId = await insertRoutine('draft');
+  const publishedRoutineId = await insertRoutine('published');
   const draftBefore = await backfillState(draftRoutineId);
   const publishedBefore = await backfillState(publishedRoutineId);
 
@@ -223,15 +215,13 @@ test('redirects a disabled admin backfill post to login without mutation', async
   expect(await backfillState(publishedRoutineId)).toEqual(publishedBefore);
 });
 
-test('redirects an expired session backfill post to login without mutation', async ({
-  page,
-}, testInfo) => {
+test('redirects an expired session backfill post to login without mutation', async ({ page }) => {
   const email = `backfill-expired-${uniqueToken()}@freeflow.test`;
-  const actorId = await createTestAdmin(testInfo, email);
+  const actorId = await createTestAdmin(email);
   await signInAs(page, email, e2eAdminPassword);
   await queryRows('DELETE FROM sessions WHERE user_id = $1', [actorId]);
-  const draftRoutineId = await insertRoutine(testInfo, 'draft');
-  const publishedRoutineId = await insertRoutine(testInfo, 'published');
+  const draftRoutineId = await insertRoutine('draft');
+  const publishedRoutineId = await insertRoutine('published');
   const draftBefore = await backfillState(draftRoutineId);
   const publishedBefore = await backfillState(publishedRoutineId);
 
@@ -247,12 +237,10 @@ test('redirects an expired session backfill post to login without mutation', asy
   expect(await backfillState(publishedRoutineId)).toEqual(publishedBefore);
 });
 
-test('rejects a cross-origin backfill post with 403 and no mutation', async ({
-  page,
-}, testInfo) => {
+test('rejects a cross-origin backfill post with 403 and no mutation', async ({ page }) => {
   await signIn(page);
-  const draftRoutineId = await insertRoutine(testInfo, 'draft');
-  const publishedRoutineId = await insertRoutine(testInfo, 'published');
+  const draftRoutineId = await insertRoutine('draft');
+  const publishedRoutineId = await insertRoutine('published');
   const draftBefore = await backfillState(draftRoutineId);
   const publishedBefore = await backfillState(publishedRoutineId);
 
