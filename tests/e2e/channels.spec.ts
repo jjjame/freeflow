@@ -672,6 +672,31 @@ test('rejects a malformed channel id URL, focuses the alert and preserves the in
   expect(await channelCount('UCshort')).toBe(0);
 });
 
+test('rejects invalid channel path segments without lookup or registration', async ({ page }) => {
+  const submittedValues = ['https://youtube.com/@', 'https://youtube.com/c/Yoga%20With%20Adriene'];
+
+  await openChannels(page);
+  const beforeRows = await queryRows('SELECT count(*)::int AS count FROM channels');
+  const beforeCount = Number(beforeRows[0]?.count);
+
+  for (const submittedValue of submittedValues) {
+    const status = await resolveChannel(page, submittedValue);
+
+    expect(status).toBeGreaterThanOrEqual(400);
+    expect(status).toBeLessThan(500);
+    const alert = await expectValidationAlert(page);
+    await expect(alert).toHaveText(/malformed|supported YouTube channel URL/i);
+    await expect(alert).not.toContainText('No YouTube channel matched.');
+    await expect(resolveInput(page)).toHaveValue(submittedValue);
+    await expect(page.getByText('Register with a channel ID', { exact: true })).toBeVisible();
+    await expect(resolvedForm(page)).toHaveCount(0);
+    await expect(candidateForm(page)).toHaveCount(0);
+  }
+
+  const afterRows = await queryRows('SELECT count(*)::int AS count FROM channels');
+  expect(Number(afterRows[0]?.count)).toBe(beforeCount);
+});
+
 test('rejects an unsupported channel URL, focuses the alert and preserves the input', async ({
   page,
 }) => {

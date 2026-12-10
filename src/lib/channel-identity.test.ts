@@ -158,6 +158,30 @@ describe('parseChannelUrlInput username and custom forms', () => {
       name: 'some-name',
     });
   });
+
+  it('keeps a hyphenated user path valid', () => {
+    expect(parseChannelUrlInput('https://youtube.com/user/some-handle')).toEqual({
+      status: 'ok',
+      target: 'username',
+      username: 'some-handle',
+    });
+  });
+
+  it('keeps a hyphenated c path valid', () => {
+    expect(parseChannelUrlInput('https://youtube.com/c/some-handle')).toEqual({
+      status: 'ok',
+      target: 'custom',
+      name: 'some-handle',
+    });
+  });
+
+  it('keeps a hyphenated bare name path valid', () => {
+    expect(parseChannelUrlInput('https://youtube.com/some-handle')).toEqual({
+      status: 'ok',
+      target: 'custom',
+      name: 'some-handle',
+    });
+  });
 });
 
 describe('parseChannelUrlInput manual entry', () => {
@@ -218,6 +242,16 @@ describe('parseChannelUrlInput malformed channel URLs', () => {
     ['an id with an invalid character', 'https://youtube.com/channel/UCabcdefghijklmnopqrstu.'],
     ['an id with internal whitespace', 'https://youtube.com/channel/UCabcdefghijklmnopqrstu v'],
     ['an empty channel id', 'https://youtube.com/channel/'],
+  ])('rejects %s as malformed', (_label, input) => {
+    expect(parseChannelUrlInput(input)).toEqual({ status: 'invalid', reason: 'malformed' });
+  });
+
+  it.each([
+    ['a bare at-handle path', 'https://youtube.com/@'],
+    ['an at-handle path with only a trailing slash', 'https://youtube.com/@/'],
+    ['a percent-encoded custom path', 'https://youtube.com/c/Yoga%20With%20Adriene'],
+    ['a percent-encoded username path', 'https://youtube.com/user/Invalid%20Name'],
+    ['a percent-encoded bare name path', 'https://youtube.com/Not%20A%20Handle'],
   ])('rejects %s as malformed', (_label, input) => {
     expect(parseChannelUrlInput(input)).toEqual({ status: 'invalid', reason: 'malformed' });
   });
