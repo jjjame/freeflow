@@ -709,9 +709,7 @@ describe('import run listing attribution', () => {
       finishedAt: new Date('2099-04-01T00:01:00Z'),
     });
 
-    const runs = (await listImportRuns(TEST_DATABASE_URL)) as Array<
-      Record<string, unknown> & { id: string; channelName: string | null }
-    >;
+    const runs = await listImportRuns(TEST_DATABASE_URL);
     const channelRun = runs.find((run) => run.id === channelRunId);
     const syncWideRun = runs.find((run) => run.id === syncWideRunId);
 
