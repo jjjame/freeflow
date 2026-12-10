@@ -2,30 +2,33 @@
   import { onMount } from 'svelte';
   import { getLocalStore, type FavouriteSnapshot } from '$lib/local-data';
 
-  type Availability = 'available' | 'unavailable' | 'missing' | 'unknown';
+  type Availability = 'available' | 'unavailable' | 'missing';
+  type EntryState = Availability | 'pending' | 'error';
 
   let favourites = $state<FavouriteSnapshot[]>([]);
-  let availability = $state<Record<string, Availability>>({});
+  let statuses = $state<Record<string, EntryState>>({});
   let message = $state('');
 
-  function unavailable(status: Availability | undefined): boolean {
-    return status === 'unavailable' || status === 'missing';
-  }
-
-  async function loadAvailability(id: string): Promise<Availability> {
+  async function loadAvailability(id: string): Promise<Availability | 'error'> {
     try {
       const response = await fetch(`/api/routines/${encodeURIComponent(id)}/status`);
       if (!response.ok) {
-        return 'unknown';
+        return 'error';
       }
       const body = (await response.json()) as { availability?: unknown };
       const status = body.availability;
       return status === 'available' || status === 'unavailable' || status === 'missing'
         ? status
-        : 'unknown';
+        : 'error';
     } catch {
-      return 'unknown';
+      return 'error';
     }
+  }
+
+  async function refresh(id: string): Promise<void> {
+    statuses = { ...statuses, [id]: 'pending' };
+    const status = await loadAvailability(id);
+    statuses = { ...statuses, [id]: status };
   }
 
   function removeFavourite(entry: FavouriteSnapshot): void {
@@ -37,9 +40,7 @@
   onMount(() => {
     favourites = getLocalStore().readFavourites();
     for (const favourite of favourites) {
-      void loadAvailability(favourite.id).then((status) => {
-        availability = { ...availability, [favourite.id]: status };
-      });
+      void refresh(favourite.id);
     }
   });
 </script>
@@ -60,11 +61,23 @@
 {:else}
   <ul role="list">
     {#each favourites as favourite (favourite.id)}
+      {@const status = statuses[favourite.id] ?? 'pending'}
       <li>
-        <a href={`/routines/${favourite.id}`}>{favourite.title}</a>
+        {#if status !== 'missing'}
+          <a href={`/routines/${favourite.id}`}>{favourite.title}</a>
+        {:else}
+          <span>{favourite.title}</span>
+        {/if}
         <span>{favourite.channel}</span>
-        {#if unavailable(availability[favourite.id])}
+        {#if status === 'unavailable'}
           <span class="unavailable">Unavailable</span>
+        {:else if status === 'missing'}
+          <p role="alert">This routine is no longer available.</p>
+        {:else if status === 'error'}
+          <p role="alert">Could not check this routine. Try again.</p>
+          <button type="button" onclick={() => refresh(favourite.id)}>
+            Retry {favourite.title}
+          </button>
         {/if}
         <button type="button" onclick={() => removeFavourite(favourite)}>
           Remove {favourite.title}
