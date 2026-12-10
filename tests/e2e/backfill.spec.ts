@@ -155,7 +155,7 @@ async function expectVisibleFocus(control: Locator): Promise<void> {
   expect(visibleOutline || style.boxShadow !== 'none').toBe(true);
 }
 
-test.afterEach(async ({}, testInfo) => {
+test.afterEach(async (_fixtures, testInfo) => {
   const routineIds = createdRoutineIds.get(testInfo) ?? [];
   const actorIds = createdActorIds.get(testInfo) ?? [];
   createdRoutineIds.delete(testInfo);
