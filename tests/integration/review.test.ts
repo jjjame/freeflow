@@ -145,7 +145,7 @@ async function createReviewChannel(youtubeChannelId = uniqueYoutubeChannelId()) 
   const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId,
     displayName: `Review Channel ${randomUUID()}`,
-    defaults: [],
+    enabled: true,
     actorUserId: await seededAdminId(),
     method: 'manual',
   });

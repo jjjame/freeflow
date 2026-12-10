@@ -105,7 +105,7 @@ async function createChannelFixture(): Promise<ChannelFixture> {
   const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId: uniqueYoutubeChannelId(),
     displayName: `Channel Removal ${uniqueToken()}`,
-    defaults: [],
+    enabled: true,
     actorUserId: await seededAdminId(),
     method: 'manual',
   });
@@ -142,6 +142,15 @@ async function readRoutine(videoId: string): Promise<Record<string, unknown> | u
     [videoId],
   );
   return rows[0];
+}
+
+async function currentUpdatedAt(channelId: string): Promise<string> {
+  const rows = await query('SELECT updated_at FROM channels WHERE id = $1', [channelId]);
+  const value = rows[0]?.updated_at;
+  if (!value) {
+    throw new Error('The channel updated_at token is required');
+  }
+  return new Date(value as string | Date).toISOString();
 }
 
 async function auditCountForActor(actorUserId: string, action: string): Promise<number> {
@@ -290,6 +299,7 @@ describe('channel enabled state', () => {
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
 
@@ -329,6 +339,7 @@ describe('disabling a channel', () => {
     const result = await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
 
@@ -365,11 +376,13 @@ describe('disabling a channel', () => {
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
     const result = await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: true,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
 
@@ -400,21 +413,25 @@ describe('disabling a channel', () => {
     const firstDisable = await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: actor.id,
     });
     const secondDisable = await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: actor.id,
     });
     const firstEnable = await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: true,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: actor.id,
     });
     const secondEnable = await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: true,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: actor.id,
     });
 
@@ -445,11 +462,13 @@ describe('channel status audit events', () => {
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: actor.id,
     });
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: true,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: actor.id,
     });
 
@@ -504,6 +523,7 @@ describe('channel status authorisation', () => {
       setChannelEnabled(TEST_DATABASE_URL, {
         channelId,
         enabled: false,
+        expectedUpdatedAt: new Date(0).toISOString(),
         actorUserId: await seededAdminId(),
       }),
     );
@@ -526,6 +546,7 @@ describe('channel status authorisation', () => {
       setChannelEnabled(TEST_DATABASE_URL, {
         channelId: channel.id,
         enabled: false,
+        expectedUpdatedAt: await currentUpdatedAt(channel.id),
         actorUserId: randomUUID(),
       }),
     );
@@ -552,6 +573,7 @@ describe('channel status authorisation', () => {
       setChannelEnabled(TEST_DATABASE_URL, {
         channelId: channel.id,
         enabled: false,
+        expectedUpdatedAt: await currentUpdatedAt(channel.id),
         actorUserId: await disabledAdminId(),
       }),
     );
@@ -571,6 +593,7 @@ describe('channel removal and sync', () => {
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
     const videoId = uniqueVideoId();
@@ -607,11 +630,13 @@ describe('channel removal and sync', () => {
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: true,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
     const newVideoId = uniqueVideoId();
@@ -664,6 +689,7 @@ describe('channel removal and public discovery', () => {
     await setChannelEnabled(TEST_DATABASE_URL, {
       channelId: channel.id,
       enabled: false,
+      expectedUpdatedAt: await currentUpdatedAt(channel.id),
       actorUserId: await seededAdminId(),
     });
 

@@ -2,17 +2,9 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { CHANNEL_ID, CHANNEL_YOUTUBE_ID } from '../../src/lib/catalog-fixture';
-import type { Tag, TagKind } from '../../src/lib/taxonomy';
 import { createAdminAccount } from '../../src/lib/server/admin';
-import {
-  ChannelError,
-  getChannelImportProfile,
-  listChannels,
-  registerChannel as registerChannelBase,
-  updateChannelDefaults,
-} from '../../src/lib/server/channels';
-import type { RegisterChannelInput } from '../../src/lib/server/channels';
-import { TaxonomyError, createTag, deleteTag } from '../../src/lib/server/taxonomy';
+import * as channelService from '../../src/lib/server/channels';
+import { ChannelError } from '../../src/lib/server/channels';
 import { TEST_DATABASE_URL } from '../fixtures/database';
 
 const { Pool } = pg;
@@ -20,37 +12,105 @@ const { Pool } = pg;
 const pool = new Pool({ connectionString: TEST_DATABASE_URL });
 const actorPassword = 'freeflow-channels-actor-password';
 
-interface ChannelDefaultRow {
-  tag_id: string;
-  kind: string;
+type LookupMethod = 'lookup-single' | 'lookup-selected' | 'manual';
+type LookupOutcome = 'resolved' | 'no_key' | 'no_match' | 'failed';
+
+interface ReducedChannel {
+  id: string;
+  youtubeChannelId: string;
+  youtubeHandle: string | null;
+  displayName: string;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastAuditAction?: string | null;
+  lastAuditAt?: string | null;
 }
 
-interface DatabaseFailure {
-  code: string | undefined;
-  message: string;
+interface ReducedRegisterInput {
+  youtubeChannelId: string;
+  youtubeHandle?: string | null;
+  displayName: string;
+  enabled: boolean;
+  actorUserId: string;
+  method: LookupMethod;
+  lookupOutcome?: LookupOutcome;
+}
+
+interface ReducedUpdateInput {
+  channelId: string;
+  displayName: string;
+  expectedUpdatedAt: string;
+  actorUserId: string;
+}
+
+interface ReducedStatusInput {
+  channelId: string;
+  enabled: boolean;
+  expectedUpdatedAt: string;
+  actorUserId: string;
+}
+
+interface ChannelState {
+  displayName: string;
+  enabled: boolean;
+  updatedAt: string;
 }
 
 interface ChannelAuditMetadata {
   channelId: string;
   youtubeChannelId: string;
+  youtubeHandle?: string | null;
   method?: string;
-  defaults: Array<{ kind: string; tagId: string; tagName: string }>;
-  previousDefaults?: Array<{ kind: string; tagId: string; tagName: string }>;
+  lookupOutcome?: string;
+  enabled?: boolean;
+  displayName?: string;
+  previousDisplayName?: string;
 }
 
-type RegisterChannelMethod = 'manual' | 'lookup-single';
-type RegisterChannelLookupOutcome = 'resolved' | 'no_key' | 'no_match' | 'failed';
-type RegisterChannelTestInput = Omit<RegisterChannelInput, 'method'> & {
-  method?: RegisterChannelMethod;
-  youtubeHandle?: string | null;
-  lookupOutcome?: RegisterChannelLookupOutcome;
-};
+async function registerChannel(
+  databaseUrl: string,
+  input: ReducedRegisterInput,
+): Promise<ReducedChannel> {
+  const implementation = channelService.registerChannel as unknown as (
+    url: string,
+    value: ReducedRegisterInput,
+  ) => Promise<ReducedChannel>;
+  try {
+    return await implementation(databaseUrl, input);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      expect.fail(
+        `registerChannel must accept the reduced registration contract: ${error.message}`,
+      );
+    }
+    throw error;
+  }
+}
 
-async function registerChannel(databaseUrl: string, input: RegisterChannelTestInput) {
-  return registerChannelBase(databaseUrl, {
-    ...input,
-    method: input.method ?? 'manual',
-  } as RegisterChannelInput);
+async function updateChannel(
+  databaseUrl: string,
+  input: ReducedUpdateInput,
+): Promise<ReducedChannel> {
+  const implementation = (channelService as { updateChannel?: unknown }).updateChannel;
+  if (typeof implementation !== 'function') {
+    expect.fail('updateChannel must be exported');
+  }
+  return (implementation as (url: string, value: ReducedUpdateInput) => Promise<ReducedChannel>)(
+    databaseUrl,
+    input,
+  );
+}
+
+async function setChannelEnabled(
+  databaseUrl: string,
+  input: ReducedStatusInput,
+): Promise<{ channel: ReducedChannel; changed: boolean; unpublishedRoutines: number }> {
+  const implementation = channelService.setChannelEnabled as unknown as (
+    url: string,
+    value: ReducedStatusInput,
+  ) => Promise<{ channel: ReducedChannel; changed: boolean; unpublishedRoutines: number }>;
+  return implementation(databaseUrl, input);
 }
 
 async function query(text: string, values: unknown[] = []): Promise<Record<string, unknown>[]> {
@@ -89,19 +149,6 @@ async function tableCount(table: 'routines' | 'import_runs' | 'import_issues'): 
   return Number(rows[0]?.count);
 }
 
-async function createChannelTag(
-  kind: TagKind,
-  label: string,
-  suffix: string,
-  actorUserId: string,
-): Promise<Tag> {
-  return createTag(TEST_DATABASE_URL, {
-    kind,
-    name: `${label} ${suffix}`,
-    actorUserId,
-  });
-}
-
 async function countChannels(youtubeChannelId: string): Promise<number> {
   const rows = await query(
     'SELECT count(*)::int AS count FROM channels WHERE youtube_channel_id = $1',
@@ -110,12 +157,14 @@ async function countChannels(youtubeChannelId: string): Promise<number> {
   return Number(rows[0]?.count);
 }
 
-async function channelDefaultsRows(channelId: string): Promise<ChannelDefaultRow[]> {
+async function channelDefaultsRows(
+  channelId: string,
+): Promise<Array<{ tag_id: string; kind: string }>> {
   const rows = await query(
     'SELECT tag_id, kind FROM channel_default_tags WHERE channel_id = $1 ORDER BY tag_id',
     [channelId],
   );
-  return rows as unknown as ChannelDefaultRow[];
+  return rows as unknown as Array<{ tag_id: string; kind: string }>;
 }
 
 async function auditCount(actorUserId: string, action: string): Promise<number> {
@@ -126,33 +175,27 @@ async function auditCount(actorUserId: string, action: string): Promise<number> 
   return Number(rows[0]?.count);
 }
 
+async function channelState(channelId: string): Promise<ChannelState> {
+  const rows = await query('SELECT display_name, enabled, updated_at FROM channels WHERE id = $1', [
+    channelId,
+  ]);
+  const row = rows[0];
+  if (!row) {
+    throw new Error('The channel is required');
+  }
+  return {
+    displayName: String(row.display_name),
+    enabled: Boolean(row.enabled),
+    updatedAt: new Date(row.updated_at as string | Date).toISOString(),
+  };
+}
+
 async function insertChannel(youtubeChannelId: string, displayName: string): Promise<string> {
   const rows = await query(
     'INSERT INTO channels (youtube_channel_id, display_name) VALUES ($1, $2) RETURNING id',
     [youtubeChannelId, displayName],
   );
   return String(rows[0]?.id);
-}
-
-async function assertChannelDefaultsTable(): Promise<void> {
-  const rows = await query("SELECT to_regclass('public.channel_default_tags')::text AS table_name");
-  expect(rows[0]?.table_name).toBe('channel_default_tags');
-}
-
-async function captureDatabaseError(operation: Promise<unknown>): Promise<DatabaseFailure> {
-  try {
-    await operation;
-  } catch (error) {
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code: unknown }).code)
-        : undefined;
-    return {
-      code,
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-  throw new Error('Expected the database to reject the statement');
 }
 
 async function captureChannelError(operation: Promise<unknown>): Promise<ChannelError> {
@@ -165,113 +208,94 @@ async function captureChannelError(operation: Promise<unknown>): Promise<Channel
   throw new Error('Expected the channel operation to fail');
 }
 
-async function captureTaxonomyError(operation: Promise<unknown>): Promise<TaxonomyError> {
-  try {
-    await operation;
-  } catch (error) {
-    expect(error).toBeInstanceOf(TaxonomyError);
-    return error as TaxonomyError;
-  }
-  throw new Error('Expected the taxonomy operation to fail');
-}
-
 afterAll(async () => {
   await pool.end();
 });
 
-describe('channel allowlist registration', () => {
-  it('registers trimmed defaults readable by the import profile', async () => {
-    const suffix = uniqueSuffix();
+describe('channel registration', () => {
+  it('registers trimmed identity and persists a disabled channel without default data', async () => {
     const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Body Default', suffix, actorUserId);
-    const disciplineTag = await createChannelTag(
-      'discipline',
-      'Discipline Default',
-      suffix,
-      actorUserId,
-    );
     const youtubeChannelId = uniqueYoutubeChannelId();
-    const displayName = `Free Flow ${suffix}`;
+    const displayName = `Free Flow ${uniqueSuffix()}`;
 
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: `  ${youtubeChannelId}  `,
       displayName: `\t${displayName}\n`,
-      defaults: [
-        { kind: 'body_focus', tagId: bodyTag.id },
-        { kind: 'discipline', tagId: disciplineTag.id },
-        { kind: 'body_focus', tagId: bodyTag.id },
-      ],
+      enabled: false,
       actorUserId,
+      method: 'manual',
     });
 
-    expect(channel.youtubeChannelId).toBe(youtubeChannelId);
-    expect(channel.displayName).toBe(displayName);
-    expect(channel.defaults).toHaveLength(2);
-    expect(channel.defaults).toEqual(
-      expect.arrayContaining([
-        { kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name },
-        { kind: 'discipline', tagId: disciplineTag.id, tagName: disciplineTag.name },
-      ]),
+    expect(channel).toMatchObject({
+      youtubeChannelId,
+      displayName,
+      enabled: false,
+    });
+    expect(Object.hasOwn(channel, 'defaults')).toBe(false);
+    expect(await channelDefaultsRows(channel.id)).toEqual([]);
+
+    const profile = await channelService.getChannelImportProfile(
+      TEST_DATABASE_URL,
+      youtubeChannelId,
     );
 
-    const profile = await getChannelImportProfile(TEST_DATABASE_URL, youtubeChannelId);
-
     expect(profile).not.toBeNull();
-    expect(profile?.channel).toMatchObject({
+    expect(profile).toMatchObject({
       id: channel.id,
       youtubeChannelId,
       displayName,
+      enabled: false,
     });
-    expect(profile?.defaults).toHaveLength(2);
-    expect(profile?.defaults).toEqual(
-      expect.arrayContaining([
-        { kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name },
-        { kind: 'discipline', tagId: disciplineTag.id, tagName: disciplineTag.name },
-      ]),
+    expect(Object.hasOwn(profile ?? {}, 'defaults')).toBe(false);
+  });
+
+  it('persists an enabled channel when the submitted status is enabled', async () => {
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Enabled Registration ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId: await seededAdminId(),
+      method: 'manual',
+    });
+
+    expect(channel.enabled).toBe(true);
+    const listed = (await channelService.listChannels(TEST_DATABASE_URL)).find(
+      (entry) => entry.id === channel.id,
     );
+    expect(listed?.enabled).toBe(true);
   });
 
   it('returns no import profile for an unknown YouTube channel id', async () => {
     await expect(
-      getChannelImportProfile(TEST_DATABASE_URL, uniqueYoutubeChannelId()),
+      channelService.getChannelImportProfile(TEST_DATABASE_URL, uniqueYoutubeChannelId()),
     ).resolves.toBeNull();
   });
 
   it('rejects a channel id outside the allowed pattern without creating a channel', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const equipmentTag = await createChannelTag(
-      'equipment',
-      'Validation Equipment',
-      suffix,
-      actorUserId,
-    );
-
+    const youtubeChannelId = 'bad id';
     const error = await captureChannelError(
       registerChannel(TEST_DATABASE_URL, {
-        youtubeChannelId: 'bad id',
-        displayName: `Rejected ${suffix}`,
-        defaults: [{ kind: 'equipment', tagId: equipmentTag.id }],
-        actorUserId,
+        youtubeChannelId,
+        displayName: `Rejected ${uniqueSuffix()}`,
+        enabled: true,
+        actorUserId: await seededAdminId(),
+        method: 'manual',
       }),
     );
 
     expect(error.code).toBe('invalid');
-    expect(await countChannels('bad id')).toBe(0);
+    expect(await countChannels(youtubeChannelId)).toBe(0);
   });
 
   it('rejects a whitespace-only display name without creating a channel', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Name Body', suffix, actorUserId);
     const youtubeChannelId = uniqueYoutubeChannelId();
-
     const error = await captureChannelError(
       registerChannel(TEST_DATABASE_URL, {
         youtubeChannelId,
         displayName: ' \t\n ',
-        defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-        actorUserId,
+        enabled: true,
+        actorUserId: await seededAdminId(),
+        method: 'manual',
       }),
     );
 
@@ -279,68 +303,25 @@ describe('channel allowlist registration', () => {
     expect(await countChannels(youtubeChannelId)).toBe(0);
   });
 
-  it('rejects an unknown default tag without creating a channel', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
+  it('rejects a duplicate channel id and keeps one stored channel without default data', async () => {
     const youtubeChannelId = uniqueYoutubeChannelId();
-
-    const error = await captureChannelError(
-      registerChannel(TEST_DATABASE_URL, {
-        youtubeChannelId,
-        displayName: `Unknown Tag ${suffix}`,
-        defaults: [{ kind: 'equipment', tagId: randomUUID() }],
-        actorUserId,
-      }),
-    );
-
-    expect(error.code).toBe('invalid');
-    expect(await countChannels(youtubeChannelId)).toBe(0);
-  });
-
-  it('rejects a default whose kind does not match the tag kind', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const disciplineTag = await createChannelTag(
-      'discipline',
-      'Cross Kind Discipline',
-      suffix,
-      actorUserId,
-    );
-    const youtubeChannelId = uniqueYoutubeChannelId();
-
-    const error = await captureChannelError(
-      registerChannel(TEST_DATABASE_URL, {
-        youtubeChannelId,
-        displayName: `Cross Kind ${suffix}`,
-        defaults: [{ kind: 'equipment', tagId: disciplineTag.id }],
-        actorUserId,
-      }),
-    );
-
-    expect(error.code).toBe('invalid');
-    expect(await countChannels(youtubeChannelId)).toBe(0);
-  });
-
-  it('rejects a duplicate channel id and keeps one stored channel', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Duplicate Body', suffix, actorUserId);
-    const youtubeChannelId = uniqueYoutubeChannelId();
-    const displayName = `Original ${suffix}`;
+    const displayName = `Original ${uniqueSuffix()}`;
 
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId,
       displayName,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId,
+      enabled: true,
+      actorUserId: await seededAdminId(),
+      method: 'manual',
     });
 
     const error = await captureChannelError(
       registerChannel(TEST_DATABASE_URL, {
         youtubeChannelId: ` ${youtubeChannelId} `,
-        displayName: `Second ${suffix}`,
-        defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-        actorUserId,
+        displayName: `Second ${uniqueSuffix()}`,
+        enabled: false,
+        actorUserId: await seededAdminId(),
+        method: 'manual',
       }),
     );
 
@@ -350,97 +331,97 @@ describe('channel allowlist registration', () => {
       [youtubeChannelId],
     );
     expect(stored).toEqual([{ id: channel.id, display_name: displayName }]);
-    expect(await channelDefaultsRows(channel.id)).toEqual([
-      { tag_id: bodyTag.id, kind: 'body_focus' },
-    ]);
+    expect(await channelDefaultsRows(channel.id)).toEqual([]);
   });
 });
 
-describe('channel default updates', () => {
-  it('replaces the stored defaults with a de-duplicated set', async () => {
-    const suffix = uniqueSuffix();
+describe('channel display-name updates', () => {
+  it('updates only the display name and advances the optimistic token', async () => {
     const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Initial Body', suffix, actorUserId);
-    const disciplineTag = await createChannelTag(
-      'discipline',
-      'Initial Discipline',
-      suffix,
-      actorUserId,
-    );
-    const equipmentTag = await createChannelTag(
-      'equipment',
-      'Replacement Equipment',
-      suffix,
-      actorUserId,
-    );
-    const youtubeChannelId = uniqueYoutubeChannelId();
-
     const channel = await registerChannel(TEST_DATABASE_URL, {
-      youtubeChannelId,
-      displayName: `Updating ${suffix}`,
-      defaults: [
-        { kind: 'body_focus', tagId: bodyTag.id },
-        { kind: 'discipline', tagId: disciplineTag.id },
-      ],
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Before ${uniqueSuffix()}`,
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
+    const displayName = `After ${uniqueSuffix()}`;
 
-    const updated = await updateChannelDefaults(TEST_DATABASE_URL, {
+    const updated = await updateChannel(TEST_DATABASE_URL, {
       channelId: channel.id,
-      defaults: [
-        { kind: 'equipment', tagId: equipmentTag.id },
-        { kind: 'equipment', tagId: equipmentTag.id },
-      ],
+      displayName: `  ${displayName}  `,
       expectedUpdatedAt: channel.updatedAt,
       actorUserId,
     });
 
-    expect(updated.defaults).toEqual([
-      { kind: 'equipment', tagId: equipmentTag.id, tagName: equipmentTag.name },
-    ]);
-    expect(await channelDefaultsRows(channel.id)).toEqual([
-      { tag_id: equipmentTag.id, kind: 'equipment' },
-    ]);
-    const profile = await getChannelImportProfile(TEST_DATABASE_URL, youtubeChannelId);
-    expect(profile?.defaults).toEqual([
-      { kind: 'equipment', tagId: equipmentTag.id, tagName: equipmentTag.name },
-    ]);
+    expect(updated).toMatchObject({
+      id: channel.id,
+      displayName,
+      enabled: true,
+    });
+    expect(updated.updatedAt).not.toBe(channel.updatedAt);
+    expect(Object.hasOwn(updated, 'defaults')).toBe(false);
+    expect(await channelState(channel.id)).toEqual({
+      displayName,
+      enabled: true,
+      updatedAt: updated.updatedAt,
+    });
+    expect(await auditCount(actorUserId, 'channel.updated')).toBe(1);
   });
 
-  it('rejects a stale update token and keeps the earlier defaults', async () => {
-    const suffix = uniqueSuffix();
-    const seededAdminUserId = await seededAdminId();
-    const actor = await createFreshActor();
-    const initialBody = await createChannelTag(
-      'body_focus',
-      'Concurrent Body',
-      suffix,
-      seededAdminUserId,
-    );
-    const firstEquipment = await createChannelTag(
-      'equipment',
-      'Concurrent Equipment',
-      suffix,
-      seededAdminUserId,
-    );
-    const staleDiscipline = await createChannelTag(
-      'discipline',
-      'Concurrent Discipline',
-      suffix,
-      seededAdminUserId,
-    );
-
+  it('rejects a blank display name without changing the channel or writing audit', async () => {
+    const actorUserId = await seededAdminId();
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Concurrent ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: initialBody.id }],
+      displayName: `Blank Guard ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId,
+      method: 'manual',
+    });
+    const before = await channelState(channel.id);
+
+    const error = await captureChannelError(
+      updateChannel(TEST_DATABASE_URL, {
+        channelId: channel.id,
+        displayName: ' \t\n ',
+        expectedUpdatedAt: channel.updatedAt,
+        actorUserId,
+      }),
+    );
+
+    expect(error.code).toBe('invalid');
+    expect(await channelState(channel.id)).toEqual(before);
+    expect(await auditCount(actorUserId, 'channel.updated')).toBe(0);
+  });
+
+  it('rejects an unknown channel with not_found', async () => {
+    const error = await captureChannelError(
+      updateChannel(TEST_DATABASE_URL, {
+        channelId: randomUUID(),
+        displayName: `Unknown ${uniqueSuffix()}`,
+        expectedUpdatedAt: new Date(0).toISOString(),
+        actorUserId: await seededAdminId(),
+      }),
+    );
+
+    expect(error.code).toBe('not_found');
+  });
+
+  it('rejects a stale token and keeps the first display-name edit', async () => {
+    const actor = await createFreshActor();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Concurrent ${uniqueSuffix()}`,
+      enabled: true,
       actorUserId: actor.id,
+      method: 'manual',
     });
     const loadedUpdatedAt = channel.updatedAt;
+    const firstDisplayName = `First ${uniqueSuffix()}`;
 
-    const updated = await updateChannelDefaults(TEST_DATABASE_URL, {
+    const updated = await updateChannel(TEST_DATABASE_URL, {
       channelId: channel.id,
-      defaults: [{ kind: 'equipment', tagId: firstEquipment.id }],
+      displayName: firstDisplayName,
       expectedUpdatedAt: loadedUpdatedAt,
       actorUserId: actor.id,
     });
@@ -448,111 +429,106 @@ describe('channel default updates', () => {
     expect(updated.updatedAt).not.toBe(loadedUpdatedAt);
 
     const error = await captureChannelError(
-      updateChannelDefaults(TEST_DATABASE_URL, {
+      updateChannel(TEST_DATABASE_URL, {
         channelId: channel.id,
-        defaults: [{ kind: 'discipline', tagId: staleDiscipline.id }],
+        displayName: `Stale ${uniqueSuffix()}`,
         expectedUpdatedAt: loadedUpdatedAt,
         actorUserId: actor.id,
       }),
     );
 
     expect(error.code).toBe('conflict');
-    expect(await channelDefaultsRows(channel.id)).toEqual([
-      { tag_id: firstEquipment.id, kind: 'equipment' },
-    ]);
-    expect(await auditCount(actor.id, 'channel.defaults.updated')).toBe(1);
+    expect(await channelState(channel.id)).toEqual({
+      displayName: firstDisplayName,
+      enabled: true,
+      updatedAt: updated.updatedAt,
+    });
+    expect(await auditCount(actor.id, 'channel.updated')).toBe(1);
   });
 
-  it('rejects an unknown channel with not_found', async () => {
-    const actorUserId = await seededAdminId();
-
-    const error = await captureChannelError(
-      updateChannelDefaults(TEST_DATABASE_URL, {
-        channelId: randomUUID(),
-        defaults: [],
-        expectedUpdatedAt: new Date().toISOString(),
-        actorUserId,
-      }),
-    );
-
-    expect(error.code).toBe('not_found');
-  });
-
-  it('keeps the existing defaults when an update assigns a cross-kind tag', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Rollback Body', suffix, actorUserId);
-    const equipmentTag = await createChannelTag(
-      'equipment',
-      'Rollback Equipment',
-      suffix,
-      actorUserId,
-    );
-
+  it('allows exactly one of two concurrent edits with the same token', async () => {
+    const actor = await createFreshActor();
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Rollback ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId,
+      displayName: `Race Base ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId: actor.id,
+      method: 'manual',
     });
+    const firstDisplayName = `Race First ${uniqueSuffix()}`;
+    const secondDisplayName = `Race Second ${uniqueSuffix()}`;
 
-    const error = await captureChannelError(
-      updateChannelDefaults(TEST_DATABASE_URL, {
+    const results = await Promise.allSettled([
+      updateChannel(TEST_DATABASE_URL, {
         channelId: channel.id,
-        defaults: [{ kind: 'body_focus', tagId: equipmentTag.id }],
+        displayName: firstDisplayName,
         expectedUpdatedAt: channel.updatedAt,
-        actorUserId,
+        actorUserId: actor.id,
       }),
-    );
-
-    expect(error.code).toBe('invalid');
-    expect(await channelDefaultsRows(channel.id)).toEqual([
-      { tag_id: bodyTag.id, kind: 'body_focus' },
+      updateChannel(TEST_DATABASE_URL, {
+        channelId: channel.id,
+        displayName: secondDisplayName,
+        expectedUpdatedAt: channel.updatedAt,
+        actorUserId: actor.id,
+      }),
     ]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const rejected = results.find((result) => result.status === 'rejected');
+    if (rejected?.status !== 'rejected') {
+      throw new Error('Expected a rejected concurrent edit');
+    }
+    expect(rejected.reason).toBeInstanceOf(ChannelError);
+    expect((rejected.reason as ChannelError).code).toBe('conflict');
+    const state = await channelState(channel.id);
+    expect([firstDisplayName, secondDisplayName]).toContain(state.displayName);
+    expect(state.enabled).toBe(true);
+    expect(await auditCount(actor.id, 'channel.updated')).toBe(1);
   });
 
-  it('keeps the existing defaults when an update assigns an unknown tag', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag(
-      'body_focus',
-      'Unknown Rollback Body',
-      suffix,
-      actorUserId,
-    );
-
+  it('audits a display-name change with the identity and both names without default data', async () => {
+    const actor = await createFreshActor();
+    const previousDisplayName = `Audit Before ${uniqueSuffix()}`;
+    const displayName = `Audit After ${uniqueSuffix()}`;
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Unknown Rollback ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId,
+      displayName: previousDisplayName,
+      enabled: true,
+      actorUserId: actor.id,
+      method: 'manual',
     });
 
-    const error = await captureChannelError(
-      updateChannelDefaults(TEST_DATABASE_URL, {
-        channelId: channel.id,
-        defaults: [{ kind: 'equipment', tagId: randomUUID() }],
-        expectedUpdatedAt: channel.updatedAt,
-        actorUserId,
-      }),
+    await updateChannel(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      displayName,
+      expectedUpdatedAt: channel.updatedAt,
+      actorUserId: actor.id,
+    });
+
+    const events = await query(
+      "SELECT action, metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'channel.updated'",
+      [actor.id],
     );
 
-    expect(error.code).toBe('invalid');
-    expect(await channelDefaultsRows(channel.id)).toEqual([
-      { tag_id: bodyTag.id, kind: 'body_focus' },
-    ]);
+    expect(events).toHaveLength(1);
+    const metadata = events[0]?.metadata as ChannelAuditMetadata;
+    expect(metadata).toMatchObject({
+      channelId: channel.id,
+      youtubeChannelId: channel.youtubeChannelId,
+      displayName,
+      previousDisplayName,
+    });
+    expect(Object.hasOwn(metadata, 'defaults')).toBe(false);
+    expect(Object.hasOwn(metadata, 'previousDefaults')).toBe(false);
+    expect(Object.hasOwn(metadata, 'tags')).toBe(false);
+    const serialised = JSON.stringify(metadata);
+    expect(serialised).not.toContain(TEST_DATABASE_URL);
+    expect(serialised).not.toContain(actor.password);
+    expect(serialised).not.toContain('postgres://');
   });
 
-  it('leaves existing routines and routine tags unchanged when defaults change', async () => {
-    const suffix = uniqueSuffix();
+  it('leaves routines and routine tags unchanged when the display name changes', async () => {
     const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Future Body', suffix, actorUserId);
-    const disciplineTag = await createChannelTag(
-      'discipline',
-      'Future Discipline',
-      suffix,
-      actorUserId,
-    );
     const routinesBefore = await query(
       'SELECT id, title, status, source_status, channel_id FROM routines ORDER BY id',
     );
@@ -562,13 +538,14 @@ describe('channel default updates', () => {
 
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Future Drafts ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
+      displayName: `Future Drafts ${uniqueSuffix()}`,
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
-    await updateChannelDefaults(TEST_DATABASE_URL, {
+    await updateChannel(TEST_DATABASE_URL, {
       channelId: channel.id,
-      defaults: [{ kind: 'discipline', tagId: disciplineTag.id }],
+      displayName: `Renamed Drafts ${uniqueSuffix()}`,
       expectedUpdatedAt: channel.updatedAt,
       actorUserId,
     });
@@ -582,72 +559,423 @@ describe('channel default updates', () => {
   });
 });
 
-describe('channel listing', () => {
-  it('orders channels by display name and defaults by kind then tag name', async () => {
-    const suffix = uniqueSuffix();
+describe('channel status changes', () => {
+  it('unpublishes only published routines and advances the optimistic token', async () => {
     const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Alpha Body', suffix, actorUserId);
-    const ableTag = await createChannelTag('discipline', 'Able Discipline', suffix, actorUserId);
-    const bravoTag = await createChannelTag('discipline', 'Bravo Discipline', suffix, actorUserId);
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Status Disable ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId,
+      method: 'manual',
+    });
+    const published = await query(
+      `INSERT INTO routines (
+         youtube_video_id, channel_id, title, source_title, source_description,
+         duration_seconds, status, source_status, classification, version
+       ) VALUES ($1, $2, $3, $3, '', 600, 'published', 'available', 'clear', 4)
+       RETURNING id`,
+      [
+        `v${uniqueSuffix().replaceAll('-', '').slice(0, 10)}`,
+        channel.id,
+        `Published ${uniqueSuffix()}`,
+      ],
+    );
+    const draft = await query(
+      `INSERT INTO routines (
+         youtube_video_id, channel_id, title, source_title, source_description,
+         duration_seconds, status, source_status, classification, version
+       ) VALUES ($1, $2, $3, $3, '', 600, 'draft', 'available', 'clear', 2)
+       RETURNING id`,
+      [
+        `v${uniqueSuffix().replaceAll('-', '').slice(0, 10)}`,
+        channel.id,
+        `Draft ${uniqueSuffix()}`,
+      ],
+    );
+
+    const result = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: false,
+      expectedUpdatedAt: channel.updatedAt,
+      actorUserId,
+    });
+
+    expect(result.changed).toBe(true);
+    expect(result.unpublishedRoutines).toBe(1);
+    expect(result.channel).toMatchObject({ id: channel.id, enabled: false });
+    expect(Object.hasOwn(result.channel, 'defaults')).toBe(false);
+    expect(result.channel.updatedAt).not.toBe(channel.updatedAt);
+    expect(
+      await query('SELECT status, version FROM routines WHERE id = $1', [published[0]?.id]),
+    ).toEqual([{ status: 'unpublished', version: 5 }]);
+    expect(
+      await query('SELECT status, version FROM routines WHERE id = $1', [draft[0]?.id]),
+    ).toEqual([{ status: 'draft', version: 2 }]);
+    expect(await channelState(channel.id)).toEqual({
+      displayName: channel.displayName,
+      enabled: false,
+      updatedAt: result.channel.updatedAt,
+    });
+  });
+
+  it('re-enables the channel without republishing any routine', async () => {
+    const actorUserId = await seededAdminId();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Status Enable ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId,
+      method: 'manual',
+    });
+    const published = await query(
+      `INSERT INTO routines (
+         youtube_video_id, channel_id, title, source_title, source_description,
+         duration_seconds, status, source_status, classification, version
+       ) VALUES ($1, $2, $3, $3, '', 600, 'published', 'available', 'clear', 1)
+       RETURNING id`,
+      [
+        `v${uniqueSuffix().replaceAll('-', '').slice(0, 10)}`,
+        channel.id,
+        `Re-enable ${uniqueSuffix()}`,
+      ],
+    );
+
+    const disabled = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: false,
+      expectedUpdatedAt: channel.updatedAt,
+      actorUserId,
+    });
+    const enabled = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: true,
+      expectedUpdatedAt: disabled.channel.updatedAt,
+      actorUserId,
+    });
+
+    expect(enabled.changed).toBe(true);
+    expect(enabled.unpublishedRoutines).toBe(0);
+    expect(enabled.channel).toMatchObject({ id: channel.id, enabled: true });
+    expect(
+      await query('SELECT status, version FROM routines WHERE id = $1', [published[0]?.id]),
+    ).toEqual([{ status: 'unpublished', version: 2 }]);
+    expect(await channelState(channel.id)).toEqual({
+      displayName: channel.displayName,
+      enabled: true,
+      updatedAt: enabled.channel.updatedAt,
+    });
+  });
+
+  it('treats repeated disable and enable calls with fresh tokens as idempotent', async () => {
+    const actor = await createFreshActor();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Repeat State ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId: actor.id,
+      method: 'manual',
+    });
+
+    const firstDisable = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: false,
+      expectedUpdatedAt: channel.updatedAt,
+      actorUserId: actor.id,
+    });
+    const secondDisable = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: false,
+      expectedUpdatedAt: firstDisable.channel.updatedAt,
+      actorUserId: actor.id,
+    });
+    const firstEnable = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: true,
+      expectedUpdatedAt: secondDisable.channel.updatedAt,
+      actorUserId: actor.id,
+    });
+    const secondEnable = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: true,
+      expectedUpdatedAt: firstEnable.channel.updatedAt,
+      actorUserId: actor.id,
+    });
+
+    expect(firstDisable).toMatchObject({ changed: true, unpublishedRoutines: 0 });
+    expect(secondDisable).toMatchObject({ changed: false, unpublishedRoutines: 0 });
+    expect(secondDisable.channel.enabled).toBe(false);
+    expect(secondDisable.channel.updatedAt).toBe(firstDisable.channel.updatedAt);
+    expect(firstEnable).toMatchObject({ changed: true, unpublishedRoutines: 0 });
+    expect(secondEnable).toMatchObject({ changed: false, unpublishedRoutines: 0 });
+    expect(secondEnable.channel.enabled).toBe(true);
+    expect(secondEnable.channel.updatedAt).toBe(firstEnable.channel.updatedAt);
+    expect(await auditCount(actor.id, 'channel.disabled')).toBe(1);
+    expect(await auditCount(actor.id, 'channel.enabled')).toBe(1);
+  });
+
+  it('rejects a stale status token before changing the channel, routines or audit', async () => {
+    const actor = await createFreshActor();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Stale Status ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId: actor.id,
+      method: 'manual',
+    });
+    const published = await query(
+      `INSERT INTO routines (
+         youtube_video_id, channel_id, title, source_title, source_description,
+         duration_seconds, status, source_status, classification, version
+       ) VALUES ($1, $2, $3, $3, '', 600, 'published', 'available', 'clear', 1)
+       RETURNING id`,
+      [
+        `v${uniqueSuffix().replaceAll('-', '').slice(0, 10)}`,
+        channel.id,
+        `Stale ${uniqueSuffix()}`,
+      ],
+    );
+    const staleToken = channel.updatedAt;
+    const disabled = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: false,
+      expectedUpdatedAt: staleToken,
+      actorUserId: actor.id,
+    });
+
+    const error = await captureChannelError(
+      setChannelEnabled(TEST_DATABASE_URL, {
+        channelId: channel.id,
+        enabled: true,
+        expectedUpdatedAt: staleToken,
+        actorUserId: actor.id,
+      }),
+    );
+
+    expect(error.code).toBe('conflict');
+    expect(await channelState(channel.id)).toEqual({
+      displayName: channel.displayName,
+      enabled: false,
+      updatedAt: disabled.channel.updatedAt,
+    });
+    expect(
+      await query('SELECT status, version FROM routines WHERE id = $1', [published[0]?.id]),
+    ).toEqual([{ status: 'unpublished', version: 2 }]);
+    expect(await auditCount(actor.id, 'channel.disabled')).toBe(1);
+    expect(await auditCount(actor.id, 'channel.enabled')).toBe(0);
+  });
+
+  it('records one audited event per effective status change with the acting admin', async () => {
+    const actor = await createFreshActor();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Audit Removal ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId: actor.id,
+      method: 'manual',
+    });
+    const published = await query(
+      `INSERT INTO routines (
+         youtube_video_id, channel_id, title, source_title, source_description,
+         duration_seconds, status, source_status, classification, version
+       ) VALUES ($1, $2, $3, $3, '', 600, 'published', 'available', 'clear', 1)
+       RETURNING id`,
+      [
+        `v${uniqueSuffix().replaceAll('-', '').slice(0, 10)}`,
+        channel.id,
+        `Audit Status ${uniqueSuffix()}`,
+      ],
+    );
+
+    const disabled = await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: false,
+      expectedUpdatedAt: channel.updatedAt,
+      actorUserId: actor.id,
+    });
+    await setChannelEnabled(TEST_DATABASE_URL, {
+      channelId: channel.id,
+      enabled: true,
+      expectedUpdatedAt: disabled.channel.updatedAt,
+      actorUserId: actor.id,
+    });
+
+    const events = await query(
+      `SELECT action, entity, actor_user_id, metadata
+         FROM audit_events
+        WHERE actor_user_id = $1 AND action IN ('channel.disabled', 'channel.enabled')
+        ORDER BY action`,
+      [actor.id],
+    );
+
+    expect(events).toHaveLength(2);
+    const disabledEvent = events.find((event) => event.action === 'channel.disabled');
+    const enabledEvent = events.find((event) => event.action === 'channel.enabled');
+    expect(disabledEvent).toMatchObject({
+      entity: 'channel',
+      actor_user_id: actor.id,
+      metadata: {
+        channelId: channel.id,
+        youtubeChannelId: channel.youtubeChannelId,
+        enabled: false,
+        previousEnabled: true,
+        unpublishedRoutines: 1,
+      },
+    });
+    expect(enabledEvent).toMatchObject({
+      entity: 'channel',
+      actor_user_id: actor.id,
+      metadata: {
+        channelId: channel.id,
+        youtubeChannelId: channel.youtubeChannelId,
+        enabled: true,
+        previousEnabled: false,
+        unpublishedRoutines: 0,
+      },
+    });
+    expect(
+      await query('SELECT status, version FROM routines WHERE id = $1', [published[0]?.id]),
+    ).toEqual([{ status: 'unpublished', version: 2 }]);
+    const serialised = JSON.stringify(events);
+    expect(serialised).not.toContain(TEST_DATABASE_URL);
+    expect(serialised).not.toContain(actor.password);
+    expect(serialised).not.toContain('postgres://');
+  });
+
+  it('returns not_found for an unknown channel without writing an audit event', async () => {
+    const channelId = randomUUID();
+    const error = await captureChannelError(
+      setChannelEnabled(TEST_DATABASE_URL, {
+        channelId,
+        enabled: false,
+        expectedUpdatedAt: new Date(0).toISOString(),
+        actorUserId: await seededAdminId(),
+      }),
+    );
+
+    expect(error.code).toBe('not_found');
+    const rows = await query(
+      `SELECT count(*)::int AS count
+         FROM audit_events
+        WHERE metadata->>'channelId' = $1
+          AND action IN ('channel.disabled', 'channel.enabled')`,
+      [channelId],
+    );
+    expect(rows[0]?.count).toBe(0);
+  });
+
+  it('rejects a non-admin actor with invalid and leaves the channel unchanged', async () => {
+    const actorUserId = await seededAdminId();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Non Admin ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId,
+      method: 'manual',
+    });
+    const before = await channelState(channel.id);
+
+    const error = await captureChannelError(
+      setChannelEnabled(TEST_DATABASE_URL, {
+        channelId: channel.id,
+        enabled: false,
+        expectedUpdatedAt: channel.updatedAt,
+        actorUserId: randomUUID(),
+      }),
+    );
+
+    expect(error.code).toBe('invalid');
+    expect(await channelState(channel.id)).toEqual(before);
+    expect(await auditCount(actorUserId, 'channel.disabled')).toBe(0);
+  });
+
+  it('rejects a disabled admin actor with invalid and leaves the channel unchanged', async () => {
+    const actorUserId = await seededAdminId();
+    const channel = await registerChannel(TEST_DATABASE_URL, {
+      youtubeChannelId: uniqueYoutubeChannelId(),
+      displayName: `Disabled Admin ${uniqueSuffix()}`,
+      enabled: true,
+      actorUserId,
+      method: 'manual',
+    });
+    const disabledRows = await query('SELECT id FROM users WHERE email = $1', [
+      'disabled@freeflow.test',
+    ]);
+    const disabledAdminId = disabledRows[0]?.id;
+    if (!disabledAdminId) {
+      throw new Error('The seeded disabled admin account is required');
+    }
+    const before = await channelState(channel.id);
+
+    const error = await captureChannelError(
+      setChannelEnabled(TEST_DATABASE_URL, {
+        channelId: channel.id,
+        enabled: false,
+        expectedUpdatedAt: channel.updatedAt,
+        actorUserId: String(disabledAdminId),
+      }),
+    );
+
+    expect(error.code).toBe('invalid');
+    expect(await channelState(channel.id)).toEqual(before);
+    expect(await auditCount(actorUserId, 'channel.disabled')).toBe(0);
+  });
+});
+
+describe('channel listing', () => {
+  it('orders channels by display name', async () => {
+    const actorUserId = await seededAdminId();
+    const suffix = uniqueSuffix();
     const alphaName = `Alpha Channel ${suffix}`;
     const zuluName = `Zulu Channel ${suffix}`;
 
     const alpha = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
       displayName: alphaName,
-      defaults: [
-        { kind: 'discipline', tagId: bravoTag.id },
-        { kind: 'body_focus', tagId: bodyTag.id },
-        { kind: 'discipline', tagId: ableTag.id },
-      ],
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
     const zulu = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
       displayName: zuluName,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
 
-    const listed = (await listChannels(TEST_DATABASE_URL)).filter((channel) =>
+    const listed = (await channelService.listChannels(TEST_DATABASE_URL)).filter((channel) =>
       [alpha.id, zulu.id].includes(channel.id),
     );
 
     expect(listed.map((channel) => channel.displayName)).toEqual([alphaName, zuluName]);
-    expect(listed[0]?.defaults).toEqual([
-      { kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name },
-      { kind: 'discipline', tagId: ableTag.id, tagName: ableTag.name },
-      { kind: 'discipline', tagId: bravoTag.id, tagName: bravoTag.name },
-    ]);
-    expect(listed[1]?.defaults).toEqual([
-      { kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name },
-    ]);
+    expect(listed.every((channel) => !Object.hasOwn(channel, 'defaults'))).toBe(true);
   });
 
   it('orders channels with the same display name by id', async () => {
-    const suffix = uniqueSuffix();
     const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Tie Body', suffix, actorUserId);
-    const displayName = `Tie Channel ${suffix}`;
+    const displayName = `Tie Channel ${uniqueSuffix()}`;
 
     const first = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
       displayName,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
     const second = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
       displayName,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
 
     const createdIds = [first.id, second.id];
-    const listed = (await listChannels(TEST_DATABASE_URL))
+    const listed = (await channelService.listChannels(TEST_DATABASE_URL))
       .filter((channel) => createdIds.includes(channel.id))
       .map((channel) => channel.id);
-    const listedAgain = (await listChannels(TEST_DATABASE_URL))
+    const listedAgain = (await channelService.listChannels(TEST_DATABASE_URL))
       .filter((channel) => createdIds.includes(channel.id))
       .map((channel) => channel.id);
 
@@ -655,398 +983,36 @@ describe('channel listing', () => {
     expect(listedAgain).toEqual(listed);
   });
 
-  it('reports the latest channel audit action and timestamp in the list', async () => {
-    const suffix = uniqueSuffix();
+  it('reports the latest channel audit action and timestamp without default data', async () => {
     const actorUserId = await seededAdminId();
-    const initialBody = await createChannelTag(
-      'body_focus',
-      'List Audit Body',
-      suffix,
-      actorUserId,
-    );
-    const replacementEquipment = await createChannelTag(
-      'equipment',
-      'List Audit Equipment',
-      suffix,
-      actorUserId,
-    );
-
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `List Audit ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: initialBody.id }],
+      displayName: `List Audit ${uniqueSuffix()}`,
+      enabled: true,
       actorUserId,
+      method: 'manual',
     });
 
-    const registered = await listChannels(TEST_DATABASE_URL);
+    const registered = await channelService.listChannels(TEST_DATABASE_URL);
     const registeredChannel = registered.find((listed) => listed.id === channel.id);
     expect(registeredChannel?.lastAuditAction).toBe('channel.registered');
     expect(typeof registeredChannel?.lastAuditAt).toBe('string');
     expect(registeredChannel?.lastAuditAt).not.toBe('');
+    expect(Object.hasOwn(registeredChannel ?? {}, 'defaults')).toBe(false);
 
-    await updateChannelDefaults(TEST_DATABASE_URL, {
+    await updateChannel(TEST_DATABASE_URL, {
       channelId: channel.id,
-      defaults: [{ kind: 'equipment', tagId: replacementEquipment.id }],
+      displayName: `List Audit Renamed ${uniqueSuffix()}`,
       expectedUpdatedAt: channel.updatedAt,
       actorUserId,
     });
 
-    const updated = await listChannels(TEST_DATABASE_URL);
+    const updated = await channelService.listChannels(TEST_DATABASE_URL);
     const updatedChannel = updated.find((listed) => listed.id === channel.id);
-    expect(updatedChannel?.lastAuditAction).toBe('channel.defaults.updated');
+    expect(updatedChannel?.lastAuditAction).toBe('channel.updated');
     expect(typeof updatedChannel?.lastAuditAt).toBe('string');
     expect(updatedChannel?.lastAuditAt).not.toBe('');
-  });
-});
-
-describe('channel default database integrity', () => {
-  it('defines the agreed columns, composite key, tag index and tag-kind uniqueness', async () => {
-    await assertChannelDefaultsTable();
-
-    const columns = await query(
-      `SELECT a.attname AS column_name,
-              format_type(a.atttypid, a.atttypmod) AS data_type,
-              a.attnotnull AS not_null,
-              pg_get_expr(d.adbin, d.adrelid) AS column_default
-         FROM pg_attribute a
-         JOIN pg_class c ON c.oid = a.attrelid
-         JOIN pg_namespace n ON n.oid = c.relnamespace
-         LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
-        WHERE n.nspname = 'public'
-          AND c.relname = 'channel_default_tags'
-          AND a.attnum > 0
-          AND NOT a.attisdropped
-        ORDER BY a.attnum`,
-    );
-    expect(columns).toHaveLength(4);
-    expect(columns).toEqual(
-      expect.arrayContaining([
-        { column_name: 'channel_id', data_type: 'uuid', not_null: true, column_default: null },
-        { column_name: 'tag_id', data_type: 'uuid', not_null: true, column_default: null },
-        { column_name: 'kind', data_type: 'tag_kind', not_null: true, column_default: null },
-        {
-          column_name: 'created_at',
-          data_type: 'timestamp with time zone',
-          not_null: true,
-          column_default: 'now()',
-        },
-      ]),
-    );
-
-    const primaryKey = await query(
-      `SELECT array_agg(a.attname::text ORDER BY k.ordinality) AS columns
-         FROM pg_index i
-         CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ordinality)
-         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-        WHERE i.indrelid = 'channel_default_tags'::regclass AND i.indisprimary
-        GROUP BY i.indexrelid`,
-    );
-    expect(primaryKey).toEqual([{ columns: ['channel_id', 'tag_id'] }]);
-
-    const indexColumns = await query(
-      `SELECT array_agg(a.attname::text ORDER BY k.ordinality) AS columns
-         FROM pg_index i
-         CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ordinality)
-         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
-        WHERE i.indrelid = 'channel_default_tags'::regclass AND NOT i.indisprimary
-        GROUP BY i.indexrelid`,
-    );
-    expect(indexColumns).toContainEqual({ columns: ['tag_id'] });
-
-    const foreignKeys = await query(
-      `SELECT pg_get_constraintdef(oid) AS definition
-         FROM pg_constraint
-        WHERE conrelid = 'channel_default_tags'::regclass AND contype = 'f'`,
-    );
-    const definitions = foreignKeys.map((row) => String(row.definition));
-    expect(
-      definitions.some((definition) =>
-        definition.includes('FOREIGN KEY (channel_id) REFERENCES channels(id) ON DELETE CASCADE'),
-      ),
-    ).toBe(true);
-    expect(
-      definitions.some((definition) =>
-        definition.includes(
-          'FOREIGN KEY (tag_id, kind) REFERENCES tags(id, kind) ON DELETE RESTRICT',
-        ),
-      ),
-    ).toBe(true);
-
-    const tagIndexes = await query(
-      `SELECT pg_get_indexdef(i.indexrelid) AS definition
-         FROM pg_index i
-        WHERE i.indrelid = 'tags'::regclass`,
-    );
-    expect(tagIndexes.some((row) => String(row.definition).includes('(id, kind)'))).toBe(true);
-  });
-
-  it('rejects a duplicate channel and tag pair with SQLSTATE 23505', async () => {
-    await assertChannelDefaultsTable();
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const bodyTag = await createChannelTag('body_focus', 'Pair Body', suffix, actorUserId);
-    const channelId = await insertChannel(uniqueYoutubeChannelId(), `Pair Channel ${suffix}`);
-    await query('INSERT INTO channel_default_tags (channel_id, tag_id, kind) VALUES ($1, $2, $3)', [
-      channelId,
-      bodyTag.id,
-      'body_focus',
-    ]);
-
-    const error = await captureDatabaseError(
-      query('INSERT INTO channel_default_tags (channel_id, tag_id, kind) VALUES ($1, $2, $3)', [
-        channelId,
-        bodyTag.id,
-        'body_focus',
-      ]),
-    );
-
-    expect(error.code).toBe('23505');
-    expect(await channelDefaultsRows(channelId)).toEqual([
-      { tag_id: bodyTag.id, kind: 'body_focus' },
-    ]);
-  });
-
-  it('rejects a cross-kind pair with SQLSTATE 23503', async () => {
-    await assertChannelDefaultsTable();
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const disciplineTag = await createChannelTag(
-      'discipline',
-      'Database Cross Kind',
-      suffix,
-      actorUserId,
-    );
-    const channelId = await insertChannel(uniqueYoutubeChannelId(), `Cross Channel ${suffix}`);
-
-    const error = await captureDatabaseError(
-      query('INSERT INTO channel_default_tags (channel_id, tag_id, kind) VALUES ($1, $2, $3)', [
-        channelId,
-        disciplineTag.id,
-        'body_focus',
-      ]),
-    );
-
-    expect(error.code).toBe('23503');
-    expect(await channelDefaultsRows(channelId)).toEqual([]);
-  });
-
-  it('rejects a duplicate YouTube channel id with SQLSTATE 23505', async () => {
-    const suffix = uniqueSuffix();
-    const youtubeChannelId = uniqueYoutubeChannelId();
-    await insertChannel(youtubeChannelId, `First Channel ${suffix}`);
-
-    const error = await captureDatabaseError(
-      insertChannel(youtubeChannelId, `Second Channel ${suffix}`),
-    );
-
-    expect(error.code).toBe('23505');
-    expect(await countChannels(youtubeChannelId)).toBe(1);
-  });
-
-  it('blocks deleting a tag that is only a channel default with in_use', async () => {
-    const suffix = uniqueSuffix();
-    const actorUserId = await seededAdminId();
-    const equipmentTag = await createChannelTag(
-      'equipment',
-      'Delete Default Equipment',
-      suffix,
-      actorUserId,
-    );
-    await registerChannel(TEST_DATABASE_URL, {
-      youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Delete Default ${suffix}`,
-      defaults: [{ kind: 'equipment', tagId: equipmentTag.id }],
-      actorUserId,
-    });
-
-    const error = await captureTaxonomyError(
-      deleteTag(TEST_DATABASE_URL, equipmentTag.id, { actorUserId }),
-    );
-
-    expect(error.code).toBe('in_use');
-    const rows = await query('SELECT id FROM tags WHERE id = $1', [equipmentTag.id]);
-    expect(rows).toEqual([{ id: equipmentTag.id }]);
-  });
-});
-
-describe('channel audit events', () => {
-  it('audits registration with the resulting defaults and without secrets', async () => {
-    const suffix = uniqueSuffix();
-    const seededAdminUserId = await seededAdminId();
-    const actor = await createFreshActor();
-    const bodyTag = await createChannelTag(
-      'body_focus',
-      'Audit Register Body',
-      suffix,
-      seededAdminUserId,
-    );
-
-    const channel = await registerChannel(TEST_DATABASE_URL, {
-      youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Audit Register ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId: actor.id,
-    });
-
-    const events = await query(
-      "SELECT action, metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'channel.registered'",
-      [actor.id],
-    );
-
-    expect(events).toHaveLength(1);
-    const metadata = events[0]?.metadata as ChannelAuditMetadata;
-    expect(metadata).toMatchObject({
-      channelId: channel.id,
-      youtubeChannelId: channel.youtubeChannelId,
-      method: 'manual',
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name }],
-    });
-    const serialised = JSON.stringify(metadata);
-    expect(serialised).not.toContain(TEST_DATABASE_URL);
-    expect(serialised).not.toContain(actor.password);
-    expect(serialised).not.toContain('postgres://');
-  });
-
-  it('audits a defaults update with the previous and resulting defaults', async () => {
-    const suffix = uniqueSuffix();
-    const seededAdminUserId = await seededAdminId();
-    const actor = await createFreshActor();
-    const bodyTag = await createChannelTag(
-      'body_focus',
-      'Audit Previous Body',
-      suffix,
-      seededAdminUserId,
-    );
-    const disciplineTag = await createChannelTag(
-      'discipline',
-      'Audit Result Discipline',
-      suffix,
-      seededAdminUserId,
-    );
-    const channel = await registerChannel(TEST_DATABASE_URL, {
-      youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Audit Update ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId: actor.id,
-    });
-
-    await updateChannelDefaults(TEST_DATABASE_URL, {
-      channelId: channel.id,
-      defaults: [{ kind: 'discipline', tagId: disciplineTag.id }],
-      expectedUpdatedAt: channel.updatedAt,
-      actorUserId: actor.id,
-    });
-
-    const events = await query(
-      "SELECT action, metadata FROM audit_events WHERE actor_user_id = $1 AND action = 'channel.defaults.updated'",
-      [actor.id],
-    );
-
-    expect(events).toHaveLength(1);
-    const metadata = events[0]?.metadata as ChannelAuditMetadata;
-    expect(metadata).toMatchObject({
-      channelId: channel.id,
-      youtubeChannelId: channel.youtubeChannelId,
-      defaults: [{ kind: 'discipline', tagId: disciplineTag.id, tagName: disciplineTag.name }],
-      previousDefaults: [{ kind: 'body_focus', tagId: bodyTag.id, tagName: bodyTag.name }],
-    });
-    const serialised = JSON.stringify(metadata);
-    expect(serialised).not.toContain(TEST_DATABASE_URL);
-    expect(serialised).not.toContain(actor.password);
-    expect(serialised).not.toContain('postgres://');
-  });
-
-  it('writes no audit row when a duplicate registration is rejected', async () => {
-    const suffix = uniqueSuffix();
-    const seededAdminUserId = await seededAdminId();
-    const actor = await createFreshActor();
-    const bodyTag = await createChannelTag(
-      'body_focus',
-      'Audit Duplicate Body',
-      suffix,
-      seededAdminUserId,
-    );
-    const youtubeChannelId = uniqueYoutubeChannelId();
-    await registerChannel(TEST_DATABASE_URL, {
-      youtubeChannelId,
-      displayName: `Audit Duplicate ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId: actor.id,
-    });
-    const before = await auditCount(actor.id, 'channel.registered');
-
-    const error = await captureChannelError(
-      registerChannel(TEST_DATABASE_URL, {
-        youtubeChannelId,
-        displayName: `Audit Duplicate Again ${suffix}`,
-        defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-        actorUserId: actor.id,
-      }),
-    );
-
-    expect(error.code).toBe('duplicate');
-    expect(await auditCount(actor.id, 'channel.registered')).toBe(before);
-    expect(await countChannels(youtubeChannelId)).toBe(1);
-  });
-
-  it('writes no audit row when registration has an invalid default tag', async () => {
-    const suffix = uniqueSuffix();
-    const actor = await createFreshActor();
-    const before = await auditCount(actor.id, 'channel.registered');
-    const youtubeChannelId = uniqueYoutubeChannelId();
-
-    const error = await captureChannelError(
-      registerChannel(TEST_DATABASE_URL, {
-        youtubeChannelId,
-        displayName: `Audit Invalid ${suffix}`,
-        defaults: [{ kind: 'equipment', tagId: randomUUID() }],
-        actorUserId: actor.id,
-      }),
-    );
-
-    expect(error.code).toBe('invalid');
-    expect(await auditCount(actor.id, 'channel.registered')).toBe(before);
-    expect(await countChannels(youtubeChannelId)).toBe(0);
-  });
-
-  it('writes no audit row or defaults change when an update is rejected', async () => {
-    const suffix = uniqueSuffix();
-    const seededAdminUserId = await seededAdminId();
-    const actor = await createFreshActor();
-    const bodyTag = await createChannelTag(
-      'body_focus',
-      'Audit Rollback Body',
-      suffix,
-      seededAdminUserId,
-    );
-    const equipmentTag = await createChannelTag(
-      'equipment',
-      'Audit Rollback Equipment',
-      suffix,
-      seededAdminUserId,
-    );
-    const channel = await registerChannel(TEST_DATABASE_URL, {
-      youtubeChannelId: uniqueYoutubeChannelId(),
-      displayName: `Audit Rollback ${suffix}`,
-      defaults: [{ kind: 'body_focus', tagId: bodyTag.id }],
-      actorUserId: actor.id,
-    });
-    const before = await auditCount(actor.id, 'channel.defaults.updated');
-
-    const error = await captureChannelError(
-      updateChannelDefaults(TEST_DATABASE_URL, {
-        channelId: channel.id,
-        defaults: [{ kind: 'body_focus', tagId: equipmentTag.id }],
-        expectedUpdatedAt: channel.updatedAt,
-        actorUserId: actor.id,
-      }),
-    );
-
-    expect(error.code).toBe('invalid');
-    expect(await auditCount(actor.id, 'channel.defaults.updated')).toBe(before);
-    expect(await channelDefaultsRows(channel.id)).toEqual([
-      { tag_id: bodyTag.id, kind: 'body_focus' },
-    ]);
+    expect(Object.hasOwn(updatedChannel ?? {}, 'defaults')).toBe(false);
   });
 });
 
@@ -1060,7 +1026,7 @@ describe('channel registration identity and method', () => {
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId: submittedChannelId,
       displayName,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'manual',
     });
@@ -1079,8 +1045,9 @@ describe('channel registration identity and method', () => {
       channelId: channel.id,
       youtubeChannelId,
       method: 'manual',
-      defaults: [],
+      enabled: true,
     });
+    expect(Object.hasOwn(metadata, 'defaults')).toBe(false);
     const serialised = JSON.stringify(metadata);
     expect(serialised).not.toContain(submittedChannelId);
     expect(serialised).not.toContain('https://');
@@ -1096,7 +1063,7 @@ describe('channel registration identity and method', () => {
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId,
       displayName: `Strict Url ${uniqueSuffix()}`,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'lookup-single',
     });
@@ -1111,8 +1078,9 @@ describe('channel registration identity and method', () => {
       channelId: channel.id,
       youtubeChannelId,
       method: 'lookup-single',
-      defaults: [],
+      enabled: true,
     });
+    expect(Object.hasOwn(metadata, 'defaults')).toBe(false);
     const serialised = JSON.stringify(metadata);
     expect(serialised).not.toContain('youtube.com');
     expect(serialised).not.toContain('https://');
@@ -1130,8 +1098,9 @@ describe('channel registration identity and method', () => {
         registerChannel(TEST_DATABASE_URL, {
           youtubeChannelId,
           displayName: `Wrong Length ${uniqueSuffix()}`,
-          defaults: [],
+          enabled: true,
           actorUserId: actor.id,
+          method: 'manual',
         }),
       );
 
@@ -1149,8 +1118,9 @@ describe('channel registration identity and method', () => {
       registerChannel(TEST_DATABASE_URL, {
         youtubeChannelId,
         displayName: `Legacy ${uniqueSuffix()}`,
-        defaults: [],
+        enabled: true,
         actorUserId: actor.id,
+        method: 'manual',
       }),
     );
 
@@ -1171,8 +1141,9 @@ describe('channel registration identity and method', () => {
     const channel = await registerChannel(TEST_DATABASE_URL, {
       youtubeChannelId,
       displayName: `No Import ${uniqueSuffix()}`,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
+      method: 'manual',
     });
 
     expect(await tableCount('routines')).toBe(before.routines);
@@ -1187,11 +1158,12 @@ describe('channel registration identity and method', () => {
   it('creates one channel and one audit for concurrent duplicate submissions', async () => {
     const actor = await createFreshActor();
     const youtubeChannelId = uniqueYoutubeChannelId();
-    const input = {
+    const input: ReducedRegisterInput = {
       youtubeChannelId,
       displayName: `Concurrent ${uniqueSuffix()}`,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
+      method: 'manual',
     };
 
     const results = await Promise.allSettled([
@@ -1238,7 +1210,7 @@ describe('channel handle context', () => {
       youtubeChannelId,
       displayName: `Handle Context ${uniqueSuffix()}`,
       youtubeHandle: '@E2E-Mixed-Handle',
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
@@ -1257,7 +1229,7 @@ describe('channel handle context', () => {
       youtubeChannelId: uniqueYoutubeChannelId(),
       displayName: `Shared Handle First ${uniqueSuffix()}`,
       youtubeHandle: sharedHandle,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
@@ -1266,7 +1238,7 @@ describe('channel handle context', () => {
       youtubeChannelId: uniqueYoutubeChannelId(),
       displayName: `Shared Handle Second ${uniqueSuffix()}`,
       youtubeHandle: sharedHandle,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
@@ -1289,7 +1261,7 @@ describe('channel handle context', () => {
       youtubeChannelId,
       displayName: `Handle Duplicate ${uniqueSuffix()}`,
       youtubeHandle: 'first-handle-context',
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
@@ -1300,7 +1272,7 @@ describe('channel handle context', () => {
         youtubeChannelId,
         displayName: `Handle Duplicate Again ${uniqueSuffix()}`,
         youtubeHandle: 'second-handle-context',
-        defaults: [],
+        enabled: true,
         actorUserId: actor.id,
         method: 'lookup-single',
         lookupOutcome: 'resolved',
@@ -1311,17 +1283,21 @@ describe('channel handle context', () => {
     expect(await countChannels(youtubeChannelId)).toBe(1);
   });
 
-  it('reads a legacy stored non-strict id through the import profile', async () => {
+  it('reads a legacy stored non-strict id through the import profile without default data', async () => {
     const youtubeChannelId = `UC-${randomUUID()}`;
     await insertChannel(youtubeChannelId, `Legacy Profile ${uniqueSuffix()}`);
 
-    const profile = await getChannelImportProfile(TEST_DATABASE_URL, youtubeChannelId);
+    const profile = await channelService.getChannelImportProfile(
+      TEST_DATABASE_URL,
+      youtubeChannelId,
+    );
 
     expect(profile).not.toBeNull();
-    expect(profile?.channel).toMatchObject({
+    expect(profile).toMatchObject({
       youtubeChannelId,
       youtubeHandle: null,
     });
+    expect(Object.hasOwn(profile ?? {}, 'defaults')).toBe(false);
   });
 
   it('lists the stored handle as context on the channel list', async () => {
@@ -1332,18 +1308,20 @@ describe('channel handle context', () => {
       youtubeChannelId,
       displayName: `Listed Handle ${uniqueSuffix()}`,
       youtubeHandle: `@${youtubeHandle}`,
-      defaults: [],
+      enabled: true,
       actorUserId: actor.id,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
     });
 
-    const listed = (await listChannels(TEST_DATABASE_URL)).find((entry) => entry.id === channel.id);
+    const listed = (await channelService.listChannels(TEST_DATABASE_URL)).find(
+      (entry) => entry.id === channel.id,
+    );
 
     expect(listed?.youtubeHandle).toBe(youtubeHandle);
   });
 
-  it('audits canonical id, handle context, method and lookup outcome without raw input or key', async () => {
+  it('audits canonical id, handle context, method, outcome and enabled without raw input or key', async () => {
     const actor = await createFreshActor();
     const youtubeChannelId = uniqueYoutubeChannelId();
     const submittedHandle = `@Audit-${uniqueSuffix()}`;
@@ -1355,7 +1333,7 @@ describe('channel handle context', () => {
       youtubeChannelId,
       displayName: `Audit Handle ${uniqueSuffix()}`,
       youtubeHandle: submittedHandle,
-      defaults: [],
+      enabled: false,
       actorUserId: actor.id,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
@@ -1366,22 +1344,16 @@ describe('channel handle context', () => {
       [actor.id],
     );
     expect(events).toHaveLength(1);
-    const metadata = events[0]?.metadata as {
-      channelId: string;
-      youtubeChannelId: string;
-      youtubeHandle: string;
-      method: string;
-      lookupOutcome: string;
-      defaults: unknown[];
-    };
+    const metadata = events[0]?.metadata as ChannelAuditMetadata;
     expect(metadata).toMatchObject({
       channelId: channel.id,
       youtubeChannelId,
       youtubeHandle: expectedHandle,
       method: 'lookup-single',
       lookupOutcome: 'resolved',
-      defaults: [],
+      enabled: false,
     });
+    expect(Object.hasOwn(metadata, 'defaults')).toBe(false);
     const serialised = JSON.stringify(metadata);
     expect(serialised).not.toContain(submittedHandle);
     expect(serialised).not.toContain(submittedUrl);

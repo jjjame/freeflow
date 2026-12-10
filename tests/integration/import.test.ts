@@ -111,14 +111,11 @@ async function createTokenTag(kind: TagKind, label: string, token: string): Prom
   return tag;
 }
 
-async function registerFixtureChannel(
-  youtubeChannelId: string,
-  defaults: Array<{ kind: TagKind; tagId: string }> = [],
-) {
+async function registerFixtureChannel(youtubeChannelId: string) {
   const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId,
     displayName: `Import Channel ${uniqueToken()}`,
-    defaults,
+    enabled: true,
     actorUserId: await seededAdminId(),
     method: 'manual',
   });

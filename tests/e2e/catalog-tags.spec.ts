@@ -202,7 +202,7 @@ test('first import auto-tags a draft with seeded aliases and keeps it out of the
   const channel = await registerChannel(TEST_DATABASE_URL, {
     youtubeChannelId: channelId,
     displayName: `First Import Channel ${token}`,
-    defaults: [],
+    enabled: true,
     actorUserId: await seededAdminId(),
     method: 'manual',
   });
