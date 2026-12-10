@@ -219,7 +219,8 @@ describe('channel default retirement migration', () => {
       tag: '0014_delete_channel_defaults',
     });
     expect(migration?.when).toBeGreaterThan(1735689600013);
-    expect(journal.entries.at(-1)?.idx).toBe(14);
+    expect(journal.entries.some((entry) => entry.idx === 14)).toBe(true);
+    expect(journal.entries.at(-1)?.idx).toBeGreaterThanOrEqual(14);
 
     const sql = readFileSync(migrationPath, 'utf8');
     expect(sql).toMatch(/DELETE\s+FROM\s+"?channel_default_tags"?/i);

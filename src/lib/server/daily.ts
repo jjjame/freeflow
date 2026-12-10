@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import { canonicalPreferences, preferencesKey, type DailyResult, type DailyStatus } from '../daily';
 import { resolveDurationRanges } from '../duration-ranges';
 import type { CatalogRoutineDetail, RoutineTag } from '../catalog';
@@ -70,7 +71,15 @@ export async function selectDailyRoutine(
   const key = preferencesKey(preferences);
   const unfiltered = emptyPreferences(preferences);
   const pool = getSharedPool({ role: 'web', databaseUrl, databaseSsl });
+  let acquiredClient: PoolClient | undefined;
   try {
+    const client = await pool.connect();
+    acquiredClient = client;
+    const commit = async <T>(value: T): Promise<T> => {
+      await client.query('COMMIT');
+      return value;
+    };
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const conditions: string[] = ["r.status = 'published'", "r.source_status = 'available'"];
     const values: unknown[] = [];
 
@@ -83,7 +92,7 @@ export async function selectDailyRoutine(
         ['equipment', preferences.equipment],
       ];
       if (preferences.body.length > 0) {
-        const bodyRows = await pool.query<{ id: string }>(
+        const bodyRows = await client.query<{ id: string }>(
           `WITH RECURSIVE selected_body_tags AS (
              SELECT id FROM tags
               WHERE kind = 'body_focus' AND slug = ANY($1::text[])
@@ -97,7 +106,7 @@ export async function selectDailyRoutine(
         );
         const bodyTagIds = bodyRows.rows.map((row) => row.id);
         if (bodyTagIds.length === 0) {
-          return resultFor('no_match', input.date, preferences, key, null);
+          return commit(resultFor('no_match', input.date, preferences, key, null));
         }
         values.push(bodyTagIds);
         conditions.push(
@@ -108,13 +117,13 @@ export async function selectDailyRoutine(
         if (slugs.length === 0) {
           continue;
         }
-        const tagRows = await pool.query<{ id: string }>(
+        const tagRows = await client.query<{ id: string }>(
           'SELECT id FROM tags WHERE kind::text = $1 AND slug = ANY($2::text[])',
           [kind, slugs],
         );
         const tagIds = tagRows.rows.map((row) => row.id);
         if (tagIds.length === 0) {
-          return resultFor('no_match', input.date, preferences, key, null);
+          return commit(resultFor('no_match', input.date, preferences, key, null));
         }
         values.push(tagIds);
         conditions.push(
@@ -122,13 +131,13 @@ export async function selectDailyRoutine(
         );
       }
       if (preferences.channel.length > 0) {
-        const channelRows = await pool.query<{ id: string }>(
+        const channelRows = await client.query<{ id: string }>(
           'SELECT id::text AS id FROM channels WHERE id::text = ANY($1::text[])',
           [preferences.channel],
         );
         const channelIds = channelRows.rows.map((row) => row.id);
         if (channelIds.length === 0) {
-          return resultFor('no_match', input.date, preferences, key, null);
+          return commit(resultFor('no_match', input.date, preferences, key, null));
         }
         values.push(channelIds);
         conditions.push(`r.channel_id::text = ANY($${values.length}::text[])`);
@@ -136,7 +145,7 @@ export async function selectDailyRoutine(
       if (preferences.duration.length > 0) {
         const ranges = resolveDurationRanges(preferences.duration);
         if (ranges.length === 0) {
-          return resultFor('no_match', input.date, preferences, key, null);
+          return commit(resultFor('no_match', input.date, preferences, key, null));
         }
         const durationConditions = ranges.map((range) => {
           values.push(range.lowerSeconds);
@@ -151,19 +160,21 @@ export async function selectDailyRoutine(
       }
     }
 
-    const candidateRows = await pool.query<CandidateRow>(
+    const candidateRows = await client.query<CandidateRow>(
       `SELECT r.id FROM routines r WHERE ${conditions.join(' AND ')} ORDER BY r.id`,
       values,
     );
     const candidateIds = candidateRows.rows.map((row) => row.id);
     if (candidateIds.length === 0) {
-      return resultFor(unfiltered ? 'pool_empty' : 'no_match', input.date, preferences, key, null);
+      return commit(
+        resultFor(unfiltered ? 'pool_empty' : 'no_match', input.date, preferences, key, null),
+      );
     }
 
     const start = stableHash(`${input.date}|${key}`) % candidateIds.length;
     const orderedIds = [...candidateIds.slice(start), ...candidateIds.slice(0, start)];
 
-    const routineRows = await pool.query<RoutineRow>(
+    const routineRows = await client.query<RoutineRow>(
       `SELECT r.id, r.title, c.display_name AS channel, r.duration_seconds,
               r.source_status, r.youtube_video_id
          FROM routines r
@@ -176,7 +187,7 @@ export async function selectDailyRoutine(
       throw new CatalogUnavailableError();
     }
 
-    const tagRows = await pool.query<TagRow>(
+    const tagRows = await client.query<TagRow>(
       `SELECT rt.routine_id, t.id, t.kind, t.name, t.slug
          FROM routine_tags rt
          JOIN tags t ON t.id = rt.tag_id
@@ -208,11 +219,16 @@ export async function selectDailyRoutine(
     const selectedId =
       currentId !== null && orderedIds.includes(currentId) ? currentId : orderedIds[0];
     const detail = candidates.find((candidate) => candidate.id === selectedId) ?? candidates[0];
-    return resultFor('selected', input.date, preferences, key, detail, candidates);
+    return commit(resultFor('selected', input.date, preferences, key, detail, candidates));
   } catch (error) {
+    if (acquiredClient) {
+      await acquiredClient.query('ROLLBACK').catch(() => undefined);
+    }
     if (error instanceof CatalogUnavailableError) {
       throw error;
     }
     throw new CatalogUnavailableError();
+  } finally {
+    acquiredClient?.release();
   }
 }

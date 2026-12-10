@@ -58,7 +58,7 @@ interface TagAliasRow {
 }
 
 const videoBatchSize = 50;
-const syncLockKey = 734021;
+export const syncLockKey = 734021;
 const maxChannelAttempts = 3;
 const defaultRetryDelayMs = 1000;
 

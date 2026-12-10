@@ -144,6 +144,22 @@ administrator reviews and republishes them explicitly. Each effective channel
 disable or enable is recorded in the audit log with the acting administrator,
 the previous and new state, and how many routines were unpublished.
 
+To hard-delete a channel, select **Delete channel** on its allowlist entry,
+review the confirmation naming the channel, then confirm the permanent removal.
+Hard deletion permanently removes the channel, all of its routines including
+published routines, routine tags, tag proposals, channel and routine audit
+events, and attributable import history. It is irreversible, with no undo or
+restore control. Each successful hard deletion writes one
+non-channel-scoped deletion audit event with the acting administrator, canonical
+channel ID, display name and deleted routine count.
+
+Deleted data is recoverable only by restoring a Railway point-in-time copy or
+database backup. A restore reintroduces the deleted channel, routines, audit
+events and import history from that backup point. Re-importing the channel
+recreates drafts only and cannot restore deleted editorial work. Backups may
+retain deleted data until their retention expiry, and the deletion audit event
+follows the 90-day audit retention schedule.
+
 The routines review list shows every draft, published and unpublished routine.
 Opening a routine shows the official source preview, its publication
 requirements, the current status, version and last audit action. Administrators

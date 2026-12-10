@@ -59,6 +59,7 @@ export const routines = pgTable(
   (table) => [
     check('routines_duration_positive', sql`status <> 'published' OR duration_seconds > 0`),
     index('routines_public_discovery_idx').on(table.status, table.sourceStatus),
+    index('routines_channel_id_idx').on(table.channelId),
   ],
 );
 
@@ -237,7 +238,7 @@ export const routineTags = pgTable(
   {
     routineId: uuid('routine_id')
       .notNull()
-      .references(() => routines.id),
+      .references(() => routines.id, { onDelete: 'cascade' }),
     tagId: uuid('tag_id')
       .notNull()
       .references(() => tags.id, { onDelete: 'restrict' }),
