@@ -5,6 +5,17 @@ import type { TagKind } from '../taxonomy';
 import { writeAuditEvent } from './audit';
 import type { DatabaseSslMode } from './config';
 import { getSharedPool } from './db/pool';
+import type { Logger } from './logger';
+
+export interface BackfillSummary {
+  status: 'completed' | 'skipped';
+  routinesProcessed: number;
+  routinesFailed: number;
+  draftsUpdated: number;
+  draftTagsAdded: number;
+  publishedRoutinesProposed: number;
+  publishedProposalsCreated: number;
+}
 
 export interface RoutineTagProposal {
   id: string;
@@ -306,6 +317,14 @@ export const applyRoutineTagProposals: ApplyRoutineTagProposals = async (
   }
   return loadProposals(pool, routineId);
 };
+
+export function backfillRoutineTags(
+  databaseUrl: string,
+  input: { actorUserId: string; logger?: Logger },
+  databaseSsl?: DatabaseSslMode,
+): Promise<BackfillSummary> {
+  throw new Error('not implemented');
+}
 
 export const dismissRoutineTagProposals: DismissRoutineTagProposals = async (
   databaseUrl,
