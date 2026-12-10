@@ -17,6 +17,12 @@ import {
   resolveSourceCheckClient,
   SourceCheckError,
 } from '$lib/server/source-check';
+import {
+  applyRoutineTagProposals,
+  dismissRoutineTagProposals,
+  listRoutineTagProposals,
+  suggestRoutineTagProposals,
+} from '$lib/server/tag-proposals';
 import { listTags } from '$lib/server/taxonomy';
 import type { TagKind } from '$lib/taxonomy';
 import type { Actions, PageServerLoad } from './$types';
@@ -45,6 +51,10 @@ function readTagIds(form: FormData): string[] {
   return tagKinds.flatMap((kind) =>
     form.getAll(kind).filter((value): value is string => typeof value === 'string'),
   );
+}
+
+function readProposalIds(form: FormData): string[] {
+  return form.getAll('proposalId').filter((value): value is string => typeof value === 'string');
 }
 
 async function requireSession(cookies: Cookies, databaseUrl: string, databaseSsl: DatabaseSslMode) {
@@ -94,6 +104,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
   return {
     routine,
     tags: await listTags(locals.databaseUrl, locals.databaseSsl),
+    proposals: await listRoutineTagProposals(locals.databaseUrl, params.id, locals.databaseSsl),
     sourceCheckAvailable: isSourceCheckConfigured(env),
   };
 };
@@ -170,6 +181,59 @@ export const actions: Actions = {
           routineId: params.id,
           expectedVersion: readVersion(form),
           generalDaily: form.get('generalDaily') === 'true',
+          actorUserId: session.userId,
+        },
+        locals.databaseSsl,
+      );
+    } catch (error) {
+      return failure(error);
+    }
+    redirect(303, `/admin/routines/${params.id}`);
+  },
+
+  suggest: async ({ cookies, locals, params }) => {
+    const session = await requireSession(cookies, locals.databaseUrl, locals.databaseSsl);
+    try {
+      await suggestRoutineTagProposals(
+        locals.databaseUrl,
+        { routineId: params.id, actorUserId: session.userId },
+        locals.databaseSsl,
+      );
+    } catch (error) {
+      return failure(error);
+    }
+    redirect(303, `/admin/routines/${params.id}`);
+  },
+
+  apply: async ({ request, cookies, locals, params }) => {
+    const session = await requireSession(cookies, locals.databaseUrl, locals.databaseSsl);
+    const form = await request.formData();
+    try {
+      await applyRoutineTagProposals(
+        locals.databaseUrl,
+        {
+          routineId: params.id,
+          expectedVersion: readVersion(form),
+          proposalIds: readProposalIds(form),
+          actorUserId: session.userId,
+        },
+        locals.databaseSsl,
+      );
+    } catch (error) {
+      return failure(error);
+    }
+    redirect(303, `/admin/routines/${params.id}`);
+  },
+
+  discard: async ({ request, cookies, locals, params }) => {
+    const session = await requireSession(cookies, locals.databaseUrl, locals.databaseSsl);
+    const form = await request.formData();
+    try {
+      await dismissRoutineTagProposals(
+        locals.databaseUrl,
+        {
+          routineId: params.id,
+          proposalIds: readProposalIds(form),
           actorUserId: session.userId,
         },
         locals.databaseSsl,

@@ -197,9 +197,10 @@ describe('tag alias migration files', () => {
       expect.arrayContaining([
         expect.objectContaining({ when: 1735689600010, tag: '0010_tag_aliases' }),
         expect.objectContaining({ when: 1735689600011, tag: '0011_seed_tag_aliases' }),
+        expect.objectContaining({ when: 1735689600012, tag: '0012_routine_tag_proposals' }),
       ]),
     );
-    expect(Math.max(...journal.entries.map((entry) => entry.when))).toBe(1735689600011);
+    expect(Math.max(...journal.entries.map((entry) => entry.when))).toBe(1735689600012);
   });
 });
 
