@@ -242,3 +242,27 @@ export const routineTags = pgTable(
     index('routine_tags_tag_id_idx').on(table.tagId),
   ],
 );
+
+export const routineTagProposals = pgTable(
+  'routine_tag_proposals',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    routineId: uuid('routine_id')
+      .notNull()
+      .references(() => routines.id, { onDelete: 'cascade' }),
+    tagId: uuid('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+    origin: text('origin').notNull(),
+    status: text('status').notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+    appliedByUserId: text('applied_by_user_id').references(() => users.id),
+  },
+  (table) => [
+    unique('routine_tag_proposals_routine_id_tag_id_unique').on(table.routineId, table.tagId),
+    index('routine_tag_proposals_routine_id_status_idx').on(table.routineId, table.status),
+    check('routine_tag_proposals_origin_check', sql`origin in ('backfill', 'suggest')`),
+    check('routine_tag_proposals_status_check', sql`status in ('pending', 'applied', 'dismissed')`),
+  ],
+);

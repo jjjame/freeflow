@@ -21,6 +21,10 @@
     return data.routine.tags.some((tag) => tag.id === tagId);
   }
 
+  const pendingProposals = $derived(
+    data.proposals.filter((proposal) => proposal.status === 'pending'),
+  );
+
   function invalid(fieldId: string): 'true' | undefined {
     return form?.fieldId === fieldId ? 'true' : undefined;
   }
@@ -176,6 +180,38 @@
     <button type="submit" formaction="?/publish">Publish</button>
   </div>
 </form>
+
+<section aria-labelledby="tag-proposals-heading">
+  <h2 id="tag-proposals-heading">Tag proposals</h2>
+  <form method="post" action="?/apply" aria-labelledby="tag-proposals-heading">
+    <input type="hidden" name="version" value={data.routine.version} />
+    <div class="actions">
+      <button type="submit" formaction="?/suggest">Suggest tags</button>
+    </div>
+    {#if pendingProposals.length === 0}
+      <p>No pending tag proposals.</p>
+    {:else}
+      <fieldset>
+        <legend>Pending tag proposals</legend>
+        {#each pendingProposals as proposal (proposal.id)}
+          <div class="checkbox">
+            <input
+              id={`proposal-${proposal.id}`}
+              name="proposalId"
+              type="checkbox"
+              value={proposal.id}
+            />
+            <label for={`proposal-${proposal.id}`}>{proposal.name}</label>
+          </div>
+        {/each}
+      </fieldset>
+      <div class="actions">
+        <button type="submit">Apply selected</button>
+        <button type="submit" formaction="?/discard">Discard selected</button>
+      </div>
+    {/if}
+  </form>
+</section>
 
 <form method="post" action="?/unpublish" aria-labelledby="unpublish-heading">
   <h2 id="unpublish-heading">Unpublish</h2>
