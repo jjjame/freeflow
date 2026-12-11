@@ -6,6 +6,7 @@ import {
   localDateKey,
   parseDailyRequest,
   preferencesKey,
+  pruneRecommendationHistory,
   sanitizePreferences,
   selectDailyCandidate,
   type DailySelectionInput,
@@ -566,5 +567,33 @@ describe('daily candidate selection', () => {
     });
 
     expect(selectDailyCandidate(input)).toEqual(selectDailyCandidate(input));
+  });
+});
+
+describe('recommendation history pruning', () => {
+  const ELIGIBLE = ['candidate-a', 'candidate-b'];
+
+  it('keeps only ids present in the eligible candidate set in stored order', () => {
+    const history = [
+      'candidate-b',
+      'deleted-routine',
+      'candidate-a',
+      'draft-routine',
+      'unavailable-routine',
+    ];
+
+    expect(pruneRecommendationHistory(history, ELIGIBLE)).toEqual(['candidate-b', 'candidate-a']);
+  });
+
+  it('removes duplicate history ids and keeps the first occurrence', () => {
+    const history = ['candidate-a', 'candidate-a', 'candidate-b', 'candidate-a'];
+
+    expect(pruneRecommendationHistory(history, ELIGIBLE)).toEqual(['candidate-a', 'candidate-b']);
+  });
+
+  it('returns no history entries when the eligible candidate set is empty', () => {
+    const history = ['deleted-routine', 'unavailable-routine'];
+
+    expect(pruneRecommendationHistory(history, [])).toEqual([]);
   });
 });

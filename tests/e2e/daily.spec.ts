@@ -1681,3 +1681,219 @@ test('AC1 show another routine uses saved preferences and keeps the chosen alter
     await removeRoutinesAndChannel([firstUnsavedId, secondUnsavedId], unsavedChannelId);
   }
 });
+
+test('AC1 recovers a deleted stored selection, prunes stale history and keeps the replacement stable on reload', async ({
+  page,
+  request,
+}) => {
+  const token = uniqueToken();
+  const channelName = `Daily Deleted Recovery ${token}`;
+  const channelId = await insertChannel(channelName);
+  const deleted = await insertDailyRoutine({
+    title: `Daily Deleted Selection ${token}`,
+    channelName: `Daily Deleted Selection Channel ${token}`,
+  });
+  const firstTitle = `Daily Recovery One ${token}`;
+  const secondTitle = `Daily Recovery Two ${token}`;
+  const firstId = await insertRoutineForChannel(channelId, { title: firstTitle });
+  const secondId = await insertRoutineForChannel(channelId, { title: secondTitle });
+  const titleById = new Map([
+    [firstId, firstTitle],
+    [secondId, secondTitle],
+  ]);
+
+  try {
+    await removeDailyRoutine(deleted);
+
+    const requestedPreferences = channelPreferences(channelId);
+    const daily = await fetchDailyBody(request, requestedPreferences, LOCAL_DATE);
+    expect(daily.status).toBe('selected');
+    const candidateIds = daily.candidates.map((candidate) => candidate.id);
+    expect(candidateIds).toHaveLength(2);
+    expect([...candidateIds].sort()).toEqual([firstId, secondId].sort());
+
+    const validHistoryId = candidateIds[0];
+    const replacementId = candidateIds[1];
+    const replacementTitle = titleById.get(replacementId) ?? '';
+
+    await seedStorage(page, {
+      [PREFERENCES_KEY]: preferencesEnvelope(requestedPreferences),
+      [DAILY_SELECTION_KEY]: selectionEnvelope({
+        date: LOCAL_DATE,
+        preferencesKey: daily.preferencesKey,
+        routineId: deleted.routineId,
+      }),
+      [HISTORY_KEY]: historyEnvelope([deleted.routineId, validHistoryId]),
+    });
+    await openDailyWithResult(page);
+
+    await expect(
+      page.getByRole('main').getByRole('link', { name: replacementTitle, exact: true }),
+    ).toHaveAttribute('href', `/routines/${replacementId}`);
+    expect(await routineHrefs(page)).not.toContain(`/routines/${deleted.routineId}`);
+
+    const selection = await readDailySelection(page);
+    expect(selection?.value).toEqual({
+      date: LOCAL_DATE,
+      preferencesKey: daily.preferencesKey,
+      routineId: replacementId,
+    });
+
+    expect((await readRecommendationHistory(page))?.entries).toEqual([
+      replacementId,
+      validHistoryId,
+    ]);
+
+    const reloadResponsePromise = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/daily' && response.request().method() === 'GET',
+    );
+    await page.reload();
+    await reloadResponsePromise;
+
+    await expect(
+      page.getByRole('main').getByRole('link', { name: replacementTitle, exact: true }),
+    ).toHaveAttribute('href', `/routines/${replacementId}`);
+    expect((await readDailySelection(page))?.value.routineId).toBe(replacementId);
+    expect((await readRecommendationHistory(page))?.entries).toEqual([
+      replacementId,
+      validHistoryId,
+    ]);
+  } finally {
+    await removeRoutinesAndChannel([firstId, secondId], channelId);
+    await removeDailyRoutine(deleted);
+  }
+});
+
+test('AC2 shows no-match recovery after discarding a deleted routine and is keyboard operable and axe clean', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const token = uniqueToken();
+  const channelName = `Daily No Match Recovery ${token}`;
+  const channelId = await insertChannel(channelName);
+  const deleted = await insertDailyRoutine({
+    title: `Daily No Match Deleted ${token}`,
+    channelName: `Daily No Match Deleted Channel ${token}`,
+  });
+
+  try {
+    await removeDailyRoutine(deleted);
+
+    const requestedPreferences = channelPreferences(channelId);
+    const daily = await fetchDailyBody(request, requestedPreferences, LOCAL_DATE);
+    expect(daily.status).toBe('no_match');
+    expect(daily.candidates).toEqual([]);
+
+    await seedStorage(page, {
+      [PREFERENCES_KEY]: preferencesEnvelope(requestedPreferences),
+      [DAILY_SELECTION_KEY]: selectionEnvelope({
+        date: LOCAL_DATE,
+        preferencesKey: daily.preferencesKey,
+        routineId: deleted.routineId,
+      }),
+      [HISTORY_KEY]: historyEnvelope([deleted.routineId]),
+    });
+    await openDailyWithResult(page);
+
+    await expect(
+      page.getByRole('status').filter({ hasText: /no routine matches these preferences/i }),
+    ).toBeVisible();
+    const adjust = page.getByRole('button', { name: /adjust preferences/i });
+    await expect(adjust).toBeVisible();
+    expect(await readDailySelection(page)).toBeNull();
+    expect(await routineHrefs(page)).toEqual([]);
+    expect((await readRecommendationHistory(page))?.entries).toEqual([]);
+
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+
+    await tabUntilFocused(page, adjust);
+    await expect(adjust).toBeFocused();
+    await expectVisibleFocus(adjust);
+    await page.keyboard.press('Enter');
+    const preferencesRegion = page.getByRole('form', { name: /daily preferences/i });
+    expect(
+      await preferencesRegion.evaluate((element) => element.contains(document.activeElement)),
+    ).toBe(true);
+  } finally {
+    await removeRoutinesAndChannel([], channelId);
+    await removeDailyRoutine(deleted);
+  }
+});
+
+test('AC3 keeps the stored selection and history through a 503 and retries with the keyboard', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const token = uniqueToken();
+  const channelName = `Daily Service Failure ${token}`;
+  const channelId = await insertChannel(channelName);
+  const routineTitle = `Daily Service Failure Routine ${token}`;
+  const routineId = await insertRoutineForChannel(channelId, { title: routineTitle });
+  const staleHistoryId = randomUUID();
+  let failed = false;
+  await page.route('**/api/daily**', async (route) => {
+    if (!failed) {
+      failed = true;
+      await route.fulfill({ status: 503, body: '' });
+      return;
+    }
+    await route.continue();
+  });
+
+  try {
+    const requestedPreferences = channelPreferences(channelId);
+    const daily = await fetchDailyBody(request, requestedPreferences, LOCAL_DATE);
+    expect(daily.status).toBe('selected');
+    expect(daily.routine?.id).toBe(routineId);
+
+    await seedStorage(page, {
+      [PREFERENCES_KEY]: preferencesEnvelope(requestedPreferences),
+      [DAILY_SELECTION_KEY]: selectionEnvelope({
+        date: LOCAL_DATE,
+        preferencesKey: daily.preferencesKey,
+        routineId,
+      }),
+      [HISTORY_KEY]: historyEnvelope([staleHistoryId]),
+    });
+
+    const failureResponse = await openDailyWithResult(page);
+    expect(failureResponse.status()).toBe(503);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(/could not be loaded/i);
+    const retry = page.getByRole('button', { name: /try again|retry/i });
+    await expect(retry).toBeVisible();
+    expect((await readDailySelection(page))?.value).toEqual({
+      date: LOCAL_DATE,
+      preferencesKey: daily.preferencesKey,
+      routineId,
+    });
+    expect((await readRecommendationHistory(page))?.entries).toEqual([staleHistoryId]);
+
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+
+    await tabUntilFocused(page, retry);
+    await expect(retry).toBeFocused();
+    await expectVisibleFocus(retry);
+    const retryResponsePromise = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === '/api/daily' && response.request().method() === 'GET',
+    );
+    await page.keyboard.press('Enter');
+    const retryResponse = await retryResponsePromise;
+    expect(retryResponse.status()).toBe(200);
+
+    await expect(
+      page.getByRole('main').getByRole('link', { name: routineTitle, exact: true }),
+    ).toHaveAttribute('href', `/routines/${routineId}`);
+    expect((await readDailySelection(page))?.value.routineId).toBe(routineId);
+    expect((await readRecommendationHistory(page))?.entries).toEqual([routineId]);
+  } finally {
+    await page.unroute('**/api/daily**');
+    await removeRoutinesAndChannel([routineId], channelId);
+  }
+});

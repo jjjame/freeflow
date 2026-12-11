@@ -65,6 +65,15 @@ export function selectDailyCandidate(input: DailySelectionInput): DailySelection
   return { status: 'selected', routine: chosen };
 }
 
+export function pruneRecommendationHistory(
+  history: readonly string[],
+  eligibleCandidateIds: readonly string[],
+): string[] {
+  throw new Error(
+    `pruneRecommendationHistory is not implemented for ${history.length} history ids and ${eligibleCandidateIds.length} candidates`,
+  );
+}
+
 export interface KnownFacetValues {
   body: string[];
   discipline: string[];
