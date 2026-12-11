@@ -4,6 +4,7 @@
   import {
     canonicalPreferences,
     localDateKey,
+    pruneRecommendationHistory,
     sanitizePreferences,
     selectDailyCandidate,
     type DailyResult,
@@ -99,6 +100,12 @@
         preferencesKey: result.preferencesKey,
         alternative,
       });
+      store.saveRecommendationHistory(
+        pruneRecommendationHistory(
+          store.readRecommendationHistory(),
+          result.candidates.map((candidate) => candidate.id),
+        ),
+      );
       if (outcome.status === 'no_match') {
         routine = null;
         noMatch = true;

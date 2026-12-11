@@ -69,9 +69,16 @@ export function pruneRecommendationHistory(
   history: readonly string[],
   eligibleCandidateIds: readonly string[],
 ): string[] {
-  throw new Error(
-    `pruneRecommendationHistory is not implemented for ${history.length} history ids and ${eligibleCandidateIds.length} candidates`,
-  );
+  const eligible = new Set(eligibleCandidateIds);
+  const seen = new Set<string>();
+  const pruned: string[] = [];
+  for (const id of history) {
+    if (eligible.has(id) && !seen.has(id)) {
+      seen.add(id);
+      pruned.push(id);
+    }
+  }
+  return pruned;
 }
 
 export interface KnownFacetValues {
