@@ -65,6 +65,22 @@ export function selectDailyCandidate(input: DailySelectionInput): DailySelection
   return { status: 'selected', routine: chosen };
 }
 
+export function pruneRecommendationHistory(
+  history: readonly string[],
+  eligibleCandidateIds: readonly string[],
+): string[] {
+  const eligible = new Set(eligibleCandidateIds);
+  const seen = new Set<string>();
+  const pruned: string[] = [];
+  for (const id of history) {
+    if (eligible.has(id) && !seen.has(id)) {
+      seen.add(id);
+      pruned.push(id);
+    }
+  }
+  return pruned;
+}
+
 export interface KnownFacetValues {
   body: string[];
   discipline: string[];
